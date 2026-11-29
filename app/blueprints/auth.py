@@ -69,6 +69,7 @@ def reload_config_and_auth():
             '/api/supabase/auth/me',
             '/api/supabase/auth/logout',
             '/api/supabase/client-config',
+            '/api/supabase/auth/handoff',
         }
         if path in public_api_paths or path.startswith('/api/invite/'):
             return None
@@ -88,6 +89,8 @@ def reload_config_and_auth():
         'main.api_supabase_client_config',
         'main.invite_accept_page',
         'main.api_invite_accept',
+        'main.auth_handoff_page',
+        'main.api_supabase_auth_handoff',
     }
 
     if supabase_auth:

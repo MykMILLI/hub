@@ -497,6 +497,7 @@ def create_app(test_config: dict | None = None):
     
     # Register modular route modules to attach endpoints to main_bp
     from .blueprints import auth  # noqa: F401
+    from .blueprints import mavae  # noqa: F401
     from .blueprints import dashboard  # noqa: F401
     from .blueprints import gold_stars  # noqa: F401
     from .blueprints import home_screen  # noqa: F401
