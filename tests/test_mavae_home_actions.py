@@ -67,11 +67,13 @@ def test_shopping_asks_which_list_then_plans_the_add(client):
 
 def test_named_list_needs_no_question(client):
     as_member(client, 'Rachel')
-    reply = chat(client, "we're out of paper towels and dish soap, add them to groceries")
-    # Not every phrasing names the list the same way; either Mavae plans it
-    # or asks, but she never claims something she didn't do.
-    reply = chat(client, 'add paper towels to groceries')
-    assert reply['do']['list_name'] == 'Groceries'
+    assert chat(client, 'add paper towels to groceries')['do']['list_name'] == 'Groceries'
+    assert chat(client, 'add chips to the grocery list')['do']['list_name'] == 'Groceries'
+    assert chat(client, 'we need diapers from costco')['do']['list_name'] == 'Costco'
+    # Not naming a list (or naming one that doesn't exist) still asks.
+    assert chat(client, 'add milk to the shopping list')['do'] is None
+    unknown = chat(client, 'add milk to the walmart list')
+    assert unknown['do'] is None and 'walmart' in unknown['text'].lower()
 
 
 def test_chore_asks_who_and_supports_up_for_grabs(client):

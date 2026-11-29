@@ -168,6 +168,17 @@ def split_items(raw: str) -> list[str]:
     return unique[:MAX_ITEMS]
 
 
+def _stem(word: str) -> str:
+    """groceries/grocery, lists/list, boxes/box: compare the same word."""
+    if word.endswith('ies') and len(word) > 4:
+        return word[:-3] + 'y'
+    if word.endswith('es') and word[:-2].endswith(('x', 'ch', 'sh')):
+        return word[:-2]
+    if word.endswith('s') and not word.endswith('ss') and len(word) > 3:
+        return word[:-1]
+    return word
+
+
 def match_list(hint: str, lists: list[dict]) -> dict | None:
     h = re.sub(r'\b(?:the|my|our|list|lists|shopping|cart)\b', ' ', (hint or '').lower())
     h = re.sub(r'\s+', ' ', h).strip()
@@ -182,6 +193,8 @@ def match_list(hint: str, lists: list[dict]) -> dict | None:
         name = lst['name'].lower()
         name_words = set(re.findall(r'[a-z0-9]+', name))
         score = 0
+        if {_stem(w) for w in words} & {_stem(w) for w in name_words}:
+            score = 3
         if h in name or (len(name) > 2 and name in h):
             score = 3
         overlap = len(words & name_words)
@@ -215,7 +228,9 @@ def _shopping_plan(actor: str, items: list[str], hint: str = '') -> dict:
     if not items:
         return _reply(_pick('Sure! What should I add?', 'Of course. What do you need?'),
                       pending={'kind': 'shopping.items', 'hint': hint})
-    chosen = match_list(hint, lists) if hint and hint.lower().strip() not in _GENERIC_LIST_WORDS else None
+    # A list they named always wins ("groceries" when there's a Groceries list);
+    # generic words ("the shopping list") only count when they match a list.
+    chosen = match_list(hint, lists) if hint else None
     if not chosen and len(lists) == 1:
         chosen = lists[0]
     things = _join([_disp(i) for i in items])
@@ -385,7 +400,7 @@ _RE_CHORE = [
     re.compile(r"^have\s+(?P<who>[a-z]+)\s+(?P<text>.+)$", re.I),
 ]
 _RE_SHOP = [
-    re.compile(r"^(?:add|put|throw|stick|toss|pop)\s+(?P<items>.+?)\s+(?:to|on|onto|in|into)\s+(?:the\s+|my\s+|our\s+|a\s+)?(?P<list>.*?)\s*(?:shopping\s+|grocery\s+)?(?:list|cart)\b.*$", re.I),
+    re.compile(r"^(?:add|put|throw|stick|toss|pop)\s+(?P<items>.+?)\s+(?:to|on|onto|in|into)\s+(?:the\s+|my\s+|our\s+|a\s+)?(?P<list>.*?)\s*(?:shopping\s+)?(?:list|cart)\b.*$", re.I),
     re.compile(r"^(?:add|put)\s+(?P<items>.+?)\s+(?:to|on|for)\s+(?:the\s+)?(?P<list>shopping|groceries|grocery|costco|target|walmart|sam'?s(?: club)?|aldi|kroger|publix|the store)$", re.I),
     re.compile(r"^(?:we(?:'re| are)|i'?m|im)\s+(?:all\s+)?(?:out of|low on|running low on|running out of|almost out of)\s+(?P<items>.+)$", re.I),
     re.compile(r"^(?:we|i)\s+need\s+(?:to\s+(?:buy|get|pick up)\s+)?(?:some\s+|more\s+)?(?P<items>.+?)(?:\s+(?:from|at)\s+(?P<list>.+))?$", re.I),
