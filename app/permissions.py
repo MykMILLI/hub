@@ -327,6 +327,11 @@ def can_access_app_module(module_key: str, member: str | None = None) -> bool:
     if has_resource_permission('app_module', resource_key=key, member=member_name, action='read'):
         return True
 
+    if key == 'reward_system' and has_resource_permission('gold_stars', resource_key='give', member=member_name, action='write'):
+        # An admin allowed this grown-up (e.g. a grandparent) to give stars,
+        # so they see the star chart on the Home screen.
+        return True
+
     member_row = FamilyMember.query.filter_by(name=member_name).first()
     role = sanitize_text(getattr(member_row, 'role', '') or '').strip().lower()
     if role == 'child':

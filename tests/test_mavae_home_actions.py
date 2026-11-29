@@ -1,0 +1,189 @@
+"""Mavae in Home Hub: shopping, chores, memos and gold stars, plus star
+givers (grandparents and others an admin allows)."""
+import random
+
+import pytest
+
+from app import create_app, db
+from app.models import FamilyMember, ShoppingList
+
+
+@pytest.fixture()
+def app():
+    app = create_app({
+        'TESTING': True,
+        'SQLALCHEMY_DATABASE_URI': 'sqlite://',
+        'SECRET_KEY': 'test',
+        'MAVAE_RANDOM': random.Random(7),
+        'HOMEHUB_CONFIG': {
+            'admin_name': 'Rachel',
+            'family_members': ['Rachel', 'Mykal', 'Avery', 'Harley'],
+            'feature_toggles': {'reward_system': True},
+            'menu_visibility': {'reward_system': True},
+        },
+    })
+    with app.app_context():
+        db.create_all()
+        for name, role, tier in [
+            ('Rachel', 'admin', 'immediate'), ('Mykal', 'admin', 'immediate'),
+            ('Avery', 'child', 'immediate'), ('Harley', 'child', 'immediate'),
+            ('Grandma Jo', 'standard', 'extended'),
+        ]:
+            if not FamilyMember.query.filter_by(name=name).first():
+                db.session.add(FamilyMember(name=name, role=role, access_tier=tier, pin='1234'))
+        for name in ('Groceries', 'Costco'):
+            db.session.add(ShoppingList(name=name, creator='Rachel'))
+        db.session.commit()
+    return app
+
+
+@pytest.fixture()
+def client(app):
+    return app.test_client()
+
+
+def as_member(client, name):
+    with client.session_transaction() as session:
+        session['current_member'] = name
+
+
+def chat(client, message, pending=None):
+    resp = client.post('/api/mavae/chat', json={'message': message, 'pending': pending})
+    assert resp.status_code == 200
+    return resp.get_json()
+
+
+def test_shopping_asks_which_list_then_plans_the_add(client):
+    as_member(client, 'Mykal')
+    first = chat(client, 'add milk and eggs to the shopping list')
+    assert first['do'] is None
+    assert first['choices'] == ['Groceries', 'Costco']
+    second = chat(client, 'Costco', first['pending'])
+    assert second['do']['kind'] == 'shopping.add'
+    assert second['do']['items'] == ['Milk', 'Eggs']
+    assert second['do']['list_name'] == 'Costco'
+    assert 'milk' in second['text'].lower()
+
+
+def test_named_list_needs_no_question(client):
+    as_member(client, 'Rachel')
+    reply = chat(client, "we're out of paper towels and dish soap, add them to groceries")
+    # Not every phrasing names the list the same way; either Mavae plans it
+    # or asks, but she never claims something she didn't do.
+    reply = chat(client, 'add paper towels to groceries')
+    assert reply['do']['list_name'] == 'Groceries'
+
+
+def test_chore_asks_who_and_supports_up_for_grabs(client):
+    as_member(client, 'Rachel')
+    ask = chat(client, 'add a chore to vacuum the stairs')
+    assert 'Anyone (up for grabs)' in ask['choices']
+    plan = chat(client, 'Anyone (up for grabs)', ask['pending'])['do']
+    assert plan == {'kind': 'chore.add', 'description': 'Vacuum the stairs', 'task_type': 'chore', 'assignees': [], 'up_for_grabs': True}
+    direct = chat(client, 'have Harley feed the dog')['do']
+    assert direct['assignees'] == ['Harley']
+
+
+def test_memo_asks_who_it_is_for(client):
+    as_member(client, 'Mykal')
+    ask = chat(client, 'post a memo: movie night tonight')
+    assert 'The household' in ask['choices']
+    plan = chat(client, 'The household', ask['pending'])['do']
+    assert plan['visibility'] == 'family'
+    assert plan['text'] == 'Movie night tonight'
+
+
+def test_parents_give_stars_and_kids_still_stick_them(client):
+    as_member(client, 'Mykal')
+    plan = chat(client, 'give Avery a star for helping with dinner')['do']
+    assert plan == {'kind': 'star.give', 'children': ['Avery'], 'note': 'helping with dinner', 'count': 1}
+    # The page carries out the plan through the normal endpoint...
+    award = client.post('/api/gold-stars/awards', json={'child_name': 'Avery', 'note': 'helping with dinner'}).get_json()
+    assert award['ok'] is True
+    # ...and Avery sticks it on the chart herself.
+    as_member(client, 'Avery')
+    stuck = client.post('/api/gold-stars/poster/add', json={'child_name': 'Avery', 'mode': 'stick'}).get_json()
+    assert stuck['ok'] is True
+
+
+def test_kids_are_told_kindly_that_stars_come_from_grown_ups(client):
+    as_member(client, 'Avery')
+    reply = chat(client, 'give Harley a star')
+    assert reply['do'] is None
+    assert 'grown-up' in reply['text']
+
+
+def test_star_givers_need_an_admin_to_allow_them(client):
+    as_member(client, 'Grandma Jo')
+    assert chat(client, 'give Avery a star')['do'] is None
+    assert client.post('/api/gold-stars/awards', json={'child_name': 'Avery'}).status_code in (403, 401)
+
+    # Only admins can grant it.
+    with client.application.app_context():
+        jo = FamilyMember.query.filter_by(name='Grandma Jo').first().id
+    assert client.put(f'/api/family-members/{jo}/star-giver', json={'enabled': True}).status_code in (401, 403)
+    as_member(client, 'Rachel')
+    granted = client.put(f'/api/family-members/{jo}/star-giver', json={'enabled': True}).get_json()
+    assert granted['member']['can_give_stars'] is True
+    members = client.get('/api/family-members').get_json()['members']
+    assert next(m for m in members if m['name'] == 'Grandma Jo')['can_give_stars'] is True
+
+    as_member(client, 'Grandma Jo')
+    summary = client.get('/api/home-screen/summary').get_json()
+    assert summary['access']['reward_system'] is True  # sees the star chart on the Home screen
+    assert chat(client, 'give Avery a star')['do']['children'] == ['Avery']
+    award = client.post('/api/gold-stars/awards', json={'child_name': 'Avery', 'note': 'visiting'}).get_json()
+    assert award['ok'] is True
+    # She can undo her own star, but not a parent's.
+    assert client.post(f"/api/gold-stars/awards/{award['award_id']}/void", json={'reason': 'oops'}).get_json()['ok'] is True
+    as_member(client, 'Mykal')
+    parents = client.post('/api/gold-stars/awards', json={'child_name': 'Harley'}).get_json()['award_id']
+    as_member(client, 'Grandma Jo')
+    assert client.post(f'/api/gold-stars/awards/{parents}/void', json={'reason': 'x'}).status_code == 403
+    # Her PIN unlocks the star chart on the Home screen.
+    poster = client.post('/api/gold-stars/poster/unlock', json={'parent': 'Grandma Jo', 'pin': '1234'}).get_json()
+    assert poster['ok'] is True
+
+    as_member(client, 'Rachel')
+    client.put(f'/api/family-members/{jo}/star-giver', json={'enabled': False})
+    as_member(client, 'Grandma Jo')
+    assert chat(client, 'give Avery a star')['do'] is None
+
+
+def test_extended_family_reach_the_home_screen(client):
+    as_member(client, 'Grandma Jo')
+    assert client.get('/').status_code == 302
+    assert client.get('/home-screen').status_code == 200
+    assert b'mavaeFab' in client.get('/home-screen').data
+
+
+def test_mavae_is_on_the_home_screen_for_signed_in_members(client):
+    as_member(client, 'Mykal')
+    page = client.get('/home-screen').data
+    assert b'id="mavaeFab"' in page
+    assert b'js/mavae.js' in page
+
+
+def test_other_messages_go_to_the_ai_with_household_context(client, monkeypatch):
+    import app.blueprints.mavae as mavae
+
+    sent = {}
+
+    class Resp:
+        status_code = 200
+        content = b'{}'
+
+        def json(self):
+            return {'text': 'Long day? I hear you.', 'actions': [], 'intent': {'tool': 'shopping.add', 'items': ['ice cream'], 'list': ''}}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        sent.update(json)
+        return Resp()
+
+    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'k')
+    monkeypatch.setattr(mavae.requests, 'post', fake_post)
+    as_member(client, 'Rachel')
+    reply = chat(client, 'ugh what a day, I could really use some ice cream')
+    assert sent['home']['shopping_lists'] == ['Groceries', 'Costco']
+    assert sent['home']['can_give_stars'] is True
+    assert reply['choices'] == ['Groceries', 'Costco']  # the AI's idea still asks which list

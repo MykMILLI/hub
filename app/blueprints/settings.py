@@ -307,6 +307,11 @@ def api_get_family_members():
     """Get all family members"""
     members = FamilyMember.query.order_by(FamilyMember.added_at).all()
     current_admin = _current_member_is_admin()
+    try:
+        from ..services.gold_stars import star_givers
+        givers = {n.lower() for n in star_givers()}
+    except Exception:
+        givers = set()
     return jsonify({
         "ok": True,
         "members": [
@@ -321,6 +326,7 @@ def api_get_family_members():
                 "role": _normalize_role(m.role),
                 "is_admin": _normalize_role(m.role) == 'admin' or _is_config_admin_name(m.name),
                 "access_tier": normalize_tier(getattr(m, 'access_tier', 'immediate')),
+                "can_give_stars": (m.name or '').lower() in givers,
                 "invite": _latest_invite_status(m.id),
             }
             for m in members

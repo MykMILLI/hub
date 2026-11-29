@@ -1836,6 +1836,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return `
             <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
                 <span>Access:</span> ${tierControl}
+                ${special ? '' : `<label class="ml-2 inline-flex items-center gap-1" title="Lets ${esc(member.name)} give the kids gold stars on the Home screen and through Mavae. Kids still stick their own stars on the chart.">
+                    <input type="checkbox" class="member-star-giver" data-member-id="${member.id}" data-member-name="${esc(member.name)}" ${member.can_give_stars ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}> ⭐ Can give gold stars</label>`}
                 <span class="ml-2">${esc(invite)}</span>
                 ${canInvite ? `<button type="button" class="send-invite-btn btn btn-primary" style="padding:.25rem .6rem;font-size:.75rem" data-member-id="${member.id}" data-member-name="${esc(member.name)}">${member.invite && member.invite.status !== 'joined' ? 'Resend invite' : (member.invite ? 'Send new invite' : 'Send invite')}</button>
                 <button type="button" class="preview-invite-btn btn btn-secondary" style="padding:.25rem .6rem;font-size:.75rem" data-member-id="${member.id}">Preview email</button>` : ''}
@@ -1863,6 +1865,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const membersList = document.getElementById('membersList');
     membersList.addEventListener('change', async (e) => {
+        const giver = e.target.closest('.member-star-giver');
+        if (giver) {
+            const res = await fetch(`/api/family-members/${giver.dataset.memberId}/star-giver`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: giver.checked }) });
+            const body = await res.json().catch(() => ({}));
+            if (!body.ok) giver.checked = !giver.checked;
+            toastFn(body.ok ? (giver.checked ? `${giver.dataset.memberName} can now give gold stars` : `${giver.dataset.memberName} can no longer give gold stars`) : (body.error || 'Could not save'), body.ok ? 'success' : 'error');
+            return;
+        }
         const select = e.target.closest('.member-tier-select');
         if (!select) return;
         const res = await fetch(`/api/family-members/${select.dataset.memberId}/access-tier`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ access_tier: select.value }) });

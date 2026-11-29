@@ -106,6 +106,23 @@ def api_member_access_tier(member_id: int):
     return jsonify({'ok': True, 'member': {'id': member.id, 'name': member.name, 'access_tier': member.access_tier}})
 
 
+@main_bp.route('/api/family-members/<int:member_id>/star-giver', methods=['PUT'])
+def api_member_star_giver(member_id: int):
+    """Admins let a grown-up (a grandparent, aunt, uncle...) give gold stars."""
+    denied = _admin_required()
+    if denied:
+        return denied
+    member = db.session.get(FamilyMember, member_id)
+    if not member:
+        return jsonify({'ok': False, 'error': 'Family member not found'}), 404
+    if (member.role or '') in {'admin', 'child'}:
+        return jsonify({'ok': False, 'error': 'Admins can always give stars, and children cannot.'}), 400
+    from ..services import gold_stars as gs
+    enabled = bool((request.get_json(silent=True) or {}).get('enabled'))
+    gs.set_star_giver(member.name, enabled, _actor())
+    return jsonify({'ok': True, 'member': {'id': member.id, 'name': member.name, 'can_give_stars': gs.is_star_giver(member.name)}})
+
+
 @main_bp.route('/api/family-members/<int:member_id>/can-see', methods=['GET'])
 def api_member_can_see(member_id: int):
     """Plain-language preview of what a member can open (used in Settings)."""
