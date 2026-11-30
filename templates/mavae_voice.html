@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+{# Teach Mavae my voice. Keep a space after every "{" in CSS: "{" followed by "#" starts a Jinja comment. #}
+<style>
+.mv-wrap { max-width: 720px; margin: 0 auto; }
+.mv-card { border-radius: 18px; padding: 20px; margin-bottom: 16px; background: rgba(255,255,255,.85); border: 1px solid rgba(139,92,246,.2); }
+.dark .mv-card { background: #15172e; border-color: #2a2d52; color: #e8e9f7; }
+.mv-phrase { font-size: 1.5rem; font-weight: 800; line-height: 1.3; margin: 12px 0; }
+.mv-steps { display: flex; gap: 6px; margin: 8px 0 4px; }
+.mv-steps span { flex: 1; height: 6px; border-radius: 3px; background: #ddd6fe; }
+.mv-steps span.done { background: #8b5cf6; }
+.mv-steps span.now { background: #c4b5fd; }
+.mv-meter { height: 10px; border-radius: 5px; background: #ede9fe; overflow: hidden; margin: 10px 0; }
+.mv-meter div { height: 100%; width: 0; background: linear-gradient(90deg, #8b5cf6, #22d3ee); transition: width .08s; }
+.mv-btn { border: 0; border-radius: 999px; padding: 12px 22px; font-weight: 800; font-size: 1rem; cursor: pointer; background: #8b5cf6; color: #fff; }
+.mv-btn.secondary { background: none; color: #6d28d9; border: 2px solid #c4b5fd; }
+.mv-btn.rec { background: #be185d; }
+.mv-btn[disabled] { opacity: .5; cursor: default; }
+.mv-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.mv-status { margin-top: 10px; font-weight: 600; }
+.mv-voices li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+</style>
+<div class="mv-wrap" id="mavaeVoice" data-me="{{ actor }}" data-admin="{{ 'yes' if is_admin else '' }}">
+  <h2 class="text-xl font-bold mb-2">Teach Mavae your voice</h2>
+  <p class="mb-4">Mavae learns what each person sounds like, so she knows who's talking (even on a shared screen) and only wakes up for the family. It takes about a minute. Recordings are turned into a voiceprint on our own server and aren't kept.</p>
+
+  <div class="mv-card">
+    <div class="mv-row">
+      <label for="mvPerson"><b>Who's recording?</b></label>
+      <select id="mvPerson" class="p-2 border rounded">
+        {% for p in people %}<option value="{{ p.name }}" data-kid="{{ 'yes' if p.kid else '' }}" {% if p.name == actor %}selected{% endif %}>{{ p.name }}{% if p.kid %} (kid){% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <p class="text-sm mt-2" id="mvTip">Find a quiet spot and talk the way you normally would, about an arm's length from the device.</p>
+  </div>
+
+  <div class="mv-card" id="mvRecorder">
+    <div class="mv-steps" id="mvSteps"></div>
+    <div class="text-sm" id="mvCount"></div>
+    <div class="mv-phrase" id="mvPhrase"></div>
+    <div class="mv-meter"><div id="mvMeter"></div></div>
+    <div class="mv-row">
+      <button type="button" class="mv-btn" id="mvRecord">Start recording</button>
+      <button type="button" class="mv-btn secondary" id="mvRedo" hidden>Say it again</button>
+    </div>
+    <div class="mv-status" id="mvStatus" aria-live="polite"></div>
+  </div>
+
+  <div class="mv-card">
+    <h3 class="font-bold mb-2">Voices Mavae knows</h3>
+    <ul class="mv-voices" id="mvVoices"><li>Loading…</li></ul>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/mavae_mic.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mavae_voice.js') }}"></script>
+{% endblock %}

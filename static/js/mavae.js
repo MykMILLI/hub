@@ -18,6 +18,7 @@
   var history = [];
   var pending = null;
   var lastUndo = null; // undo steps for the last thing she did, if a correction says it was wrong
+  var actingAs = me;   // who she answered as (a recognized voice can be one of the kids)
   var lastAsked = '';
   var busy = false;
   var audio = null;
@@ -292,18 +293,18 @@
       var undo = [];
       return (plan.items || []).reduce(function (chain, item) {
         return chain.then(function () {
-          return call('POST', '/api/shopping/items', { item: item, list_id: plan.list_id, creator: me }).then(function (data) {
-            if (data.item && data.item.id) undo.push(['DELETE', '/api/shopping/items/' + data.item.id + '?user=' + encodeURIComponent(me)]);
+          return call('POST', '/api/shopping/items', { item: item, list_id: plan.list_id, creator: actingAs }).then(function (data) {
+            if (data.item && data.item.id) undo.push(['DELETE', '/api/shopping/items/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]);
           });
         });
       }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
     },
     'chore.add': function (plan) {
       return call('POST', '/api/chores', {
-        description: plan.description, creator: me, task_type: plan.task_type || 'chore',
+        description: plan.description, creator: actingAs, task_type: plan.task_type || 'chore',
         assignees: plan.assignees || [], tags: plan.up_for_grabs ? ['up-for-grabs'] : []
       }).then(function (data) {
-        return data.item && data.item.id ? [['DELETE', '/api/chores/' + data.item.id + '?user=' + encodeURIComponent(me)]] : [];
+        return data.item && data.item.id ? [['DELETE', '/api/chores/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]] : [];
       });
     },
     'memo.add': function (plan) {
@@ -396,7 +397,7 @@
   }
 
   // ------------------------------------------------------------ the chat
-  function ask(text) {
+  function ask(text, speaker) {
     text = (text || '').trim();
     if (!text || busy) return;
     busy = true;
@@ -410,13 +411,14 @@
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending })
+      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null })
     }).then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (data) {
         waiting.remove();
         var answer = data.text || data.error || 'Sorry, I lost my train of thought. Could you say that again?';
         history.push({ role: 'user', text: text });
         pending = data.pending || null;
+        actingAs = data.as || me;
         // A correction ("no, I meant Costco") can mean the last thing she did was wrong.
         var undoFirst = data.undo_last && lastUndo ? lastUndo : null;
         if (undoFirst) lastUndo = null;
@@ -449,6 +451,7 @@
     micBtn.hidden = false;
     var rec = null;
     micBtn.addEventListener('click', function () {
+      if (earsReady()) { pushToTalk(); return; }
       if (rec) { rec.stop(); return; }
       stopSpeaking();
       rec = new Recognition();
@@ -477,6 +480,136 @@
       rec.start();
     });
   }
+
+  // ------------------------------------------------------- "Hey Mavae"
+  // When listening is on for this device, the microphone streams to Mavae's
+  // ears on the family's own server. They answer {type:"wake"} when someone
+  // says "Hey Mavae" and {type:"heard", text, speaker} with the request.
+  var earBtn = document.getElementById('mavaeEar');
+  var ears = null;
+  var stopEarMic = null;
+  var earPing = null;
+  var earRetry = 1000;
+  var listeningBubble = null;
+  var listenOn = false;
+  try { listenOn = localStorage.getItem('mavae.listen') === 'on'; } catch (_) {}
+
+  function earsReady() { return !!(ears && ears.readyState === 1 && stopEarMic); }
+
+  function chime() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      var ctx = new Ctx();
+      [660, 880].forEach(function (hz, i) {
+        var o = ctx.createOscillator();
+        var g = ctx.createGain();
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + i * 0.12 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.12 + 0.18);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + i * 0.12); o.stop(ctx.currentTime + i * 0.12 + 0.2);
+      });
+      setTimeout(function () { ctx.close(); }, 600);
+    } catch (_) {}
+  }
+
+  function showListening(speaker) {
+    toggle(true);
+    stopSpeaking();
+    fab.classList.add('awake');
+    if (!listeningBubble) {
+      listeningBubble = bubble(speaker ? 'Yes, ' + speaker.split(' ')[0] + '? I’m listening…' : 'I’m listening…', false);
+      listeningBubble.classList.add('mavae-typing-note');
+    }
+  }
+
+  function clearListening() {
+    fab.classList.remove('awake');
+    if (listeningBubble) { listeningBubble.remove(); listeningBubble = null; }
+  }
+
+  function pushToTalk() {
+    if (!earsReady()) return;
+    ears.send(JSON.stringify({ type: 'ptt' }));
+    chime();
+    showListening();
+  }
+
+  function paintEar() {
+    earBtn.setAttribute('aria-pressed', listenOn ? 'true' : 'false');
+    earBtn.title = listenOn ? 'Listening for “Hey Mavae” on this device (tap to stop)' : 'Listen for “Hey Mavae” on this device';
+    fab.classList.toggle('ears-on', listenOn && earsReady());
+  }
+
+  function closeEars() {
+    if (earPing) { clearInterval(earPing); earPing = null; }
+    if (stopEarMic) { stopEarMic(); stopEarMic = null; }
+    if (ears) { try { ears.onclose = null; ears.close(); } catch (_) {} ears = null; }
+    clearListening();
+    paintEar();
+  }
+
+  function openEars() {
+    if (!listenOn || ears) return;
+    fetch('/api/mavae/ears/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        if (!data.ok || !data.url) throw new Error(data.error || 'no ticket');
+        var socket = new WebSocket(data.url);
+        socket.binaryType = 'arraybuffer';
+        ears = socket;
+        socket.onopen = function () {
+          earRetry = 1000;
+          MavaeMic.start(function (chunk) {
+            if (socket.readyState !== 1) return;
+            if (fab.classList.contains('speaking')) return; // don't hear herself
+            socket.send(chunk.buffer);
+          }).then(function (stop) {
+            stopEarMic = stop;
+            paintEar();
+          }).catch(function (err) {
+            listenOn = false;
+            try { localStorage.setItem('mavae.listen', 'off'); } catch (_) {}
+            closeEars();
+            bubble('I can’t use the microphone here: ' + err.message, false);
+          });
+          earPing = setInterval(function () { if (socket.readyState === 1) socket.send('{"type":"ping"}'); }, 25000);
+        };
+        socket.onmessage = function (e) {
+          if (typeof e.data !== 'string') return;
+          var ev = {};
+          try { ev = JSON.parse(e.data); } catch (_) { return; }
+          if (ev.type === 'wake') { chime(); showListening(ev.speaker); }
+          else if (ev.type === 'listening') { showListening(); }
+          else if (ev.type === 'timeout') { clearListening(); }
+          else if (ev.type === 'heard' && ev.text) { clearListening(); toggle(true); ask(ev.text, ev.speaker); }
+        };
+        socket.onclose = function () {
+          closeEars();
+          if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
+        };
+      })
+      .catch(function () {
+        ears = null;
+        if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
+      });
+  }
+
+  earBtn.addEventListener('click', function () {
+    listenOn = !listenOn;
+    try { localStorage.setItem('mavae.listen', listenOn ? 'on' : 'off'); } catch (_) {}
+    if (listenOn) {
+      openEars();
+      bubble('Okay! On this device, just say “Hey Mavae” whenever you need me.', false);
+    } else {
+      closeEars();
+      bubble('Got it, I’ve stopped listening on this device.', false);
+    }
+    paintEar();
+  });
+  paintEar();
+  if (listenOn) openEars();
 
   // --------------------------------------------------------------- wiring
   paintVoice();

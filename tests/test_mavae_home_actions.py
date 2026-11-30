@@ -204,6 +204,8 @@ class _FakeMillitop:
         self.calls.append((url, json))
         body = {'shortcuts': self.shortcuts, 'lessons': []} if url.endswith('/api/hub/mavae/lessons') else \
             self.home_reply if url.endswith('/api/hub/home/command') else \
+            {'ok': True, 'ticket': 'T1', 'path': '/api/mavae/ears'} if url.endswith('/api/hub/ears/ticket') else \
+            {'ok': True, 'person': (json or {}).get('person')} if url.endswith('/api/hub/ears/enroll') else \
             {'ok': True, 'saved': True} if url.endswith('/notice') else self.chat_reply
 
         class Resp:
@@ -371,3 +373,33 @@ def test_ordinary_chat_does_not_touch_the_house(client, millitop):
     as_member(client, 'Rachel')
     chat(client, 'tell me something fun')
     assert not any(url.endswith('/api/hub/home/command') for url, _ in millitop.calls)
+
+
+def test_voice_profiles_page_and_who_may_record(client, millitop):
+    as_member(client, 'Rachel')
+    page = client.get('/mavae/voice').data.decode()
+    assert 'Teach Mavae your voice' in page and 'Avery (kid)' in page  # admins can record for the kids
+    ok = client.post('/api/mavae/voice/enroll', json={'person': 'Avery', 'samples': ['AA==', 'AA==', 'AA==']}).get_json()
+    assert ok['ok'] is True
+    sent = [body for url, body in millitop.calls if url.endswith('/api/hub/ears/enroll')][-1]
+    assert sent['person'] == 'Avery' and sent['member']['is_admin'] is True
+    as_member(client, 'Avery')
+    assert 'Harley' not in client.get('/mavae/voice').data.decode()  # kids only see themselves
+    assert client.post('/api/mavae/voice/enroll', json={'person': 'Harley', 'samples': ['AA=='] * 3}).status_code == 403
+
+
+def test_listening_ticket_becomes_a_secure_websocket_address(client, millitop):
+    as_member(client, 'Mykal')
+    data = client.post('/api/mavae/ears/ticket', json={}).get_json()
+    assert data['url'] == 'wss://tvadmin.millitop.net/api/mavae/ears?ticket=T1'
+
+
+def test_a_recognized_voice_can_only_make_mavae_more_careful(client, millitop):
+    as_member(client, 'Mykal')  # the wall tablet is signed in as a parent
+    reply = chat(client, 'give Harley a star')
+    assert reply['do'] is not None and reply['as'] == 'Mykal'
+    kid = client.post('/api/mavae/chat', json={'message': 'give Harley a star', 'speaker': 'Avery'}).get_json()
+    assert kid['do'] is None and 'grown-up' in kid['text']  # Avery spoke, so Avery's rules apply
+    as_member(client, 'Avery')
+    still_kid = client.post('/api/mavae/chat', json={'message': 'give Harley a star', 'speaker': 'Mykal'}).get_json()
+    assert still_kid['do'] is None  # a parent's voice on a kid's screen doesn't unlock parent things

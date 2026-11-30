@@ -11,7 +11,7 @@ import re
 import time
 
 import requests
-from flask import Response, current_app, jsonify, request, session
+from flask import Response, current_app, jsonify, render_template, request, session
 
 from . import main_bp
 
@@ -113,12 +113,122 @@ def _clean_actions(raw) -> list[dict]:
     return actions[:3]
 
 
+def _rank(name: str) -> int:
+    """How much someone may do: child 0, extended family 1, grown-up 2, admin 3."""
+    from ..permissions import is_admin_name, is_extended_member
+    from ..services import gold_stars as gs
+    if gs.resolve_child(name):
+        return 0
+    if is_admin_name(name):
+        return 3
+    return 1 if is_extended_member(name) else 2
+
+
+def _speaking(member: str, spoken_by) -> str:
+    """Who Mavae answers as. A recognized voice can only make her more careful,
+    never give more access than the signed-in account (Avery's voice on Mykal's
+    tablet acts as Avery; Mykal's voice on Avery's tablet still acts as Avery)."""
+    from ..models import FamilyMember
+    name = str(spoken_by or '').strip()[:64]
+    if not name or name == member:
+        return member
+    row = FamilyMember.query.filter_by(name=name).first()
+    if row is None:
+        return member
+    return row.name if _rank(row.name) <= _rank(member) else member
+
+
+def _ears_call(path: str, member: str, body: dict, timeout: int = 30):
+    url, key = _bridge()
+    if not key:
+        return {'ok': False, 'error': "Mavae isn't connected to MILLITOP yet."}, 503
+    try:
+        response = requests.post(f"{url}{path}", json={**body, **_who(member)},
+                                 headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=timeout)
+        data = response.json()
+    except (requests.RequestException, ValueError):
+        return {'ok': False, 'error': "I can't reach Mavae's ears right now."}, 502
+    return (data if isinstance(data, dict) else {'ok': False}), response.status_code
+
+
+@main_bp.route('/mavae/voice', methods=['GET'])
+def mavae_voice_page():
+    from ..models import FamilyMember
+    from ..permissions import is_admin_name, is_system_account
+    from ..services import gold_stars as gs
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    admin = is_admin_name(member)
+    people = [
+        {'name': m.name, 'kid': bool(gs.resolve_child(m.name))}
+        for m in FamilyMember.query.order_by(FamilyMember.added_at).all()
+        if m.name and not is_system_account(m.name) and (admin or m.name == member)
+    ]
+    return render_template('mavae_voice.html', actor=member, is_admin=admin, people=people)
+
+
+def _may_manage_voice(member: str, person: str) -> bool:
+    from ..permissions import is_admin_name
+    return bool(person) and (person == member or is_admin_name(member))
+
+
+@main_bp.route('/api/mavae/voice/enroll', methods=['POST'])
+def api_mavae_voice_enroll():
+    member = (session.get('current_member') or '').strip()
+    data = request.get_json(silent=True) or {}
+    person = str(data.get('person') or '').strip()[:64]
+    if not member or not _may_manage_voice(member, person):
+        return jsonify({'ok': False, 'error': 'You can record your own voice (Mykal or Rachel can record for the kids).'}), 403
+    samples = [s for s in (data.get('samples') if isinstance(data.get('samples'), list) else []) if isinstance(s, str)][:12]
+    if len(samples) < 3 or sum(len(s) for s in samples) > 6_000_000:
+        return jsonify({'ok': False, 'error': 'Please record all the phrases.'}), 400
+    body, status = _ears_call('/api/hub/ears/enroll', member, {'person': person, 'samples': samples}, timeout=150)
+    return jsonify(body), status
+
+
+@main_bp.route('/api/mavae/voice/list', methods=['POST'])
+def api_mavae_voice_list():
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    body, status = _ears_call('/api/hub/ears/voices', member, {})
+    return jsonify(body), status
+
+
+@main_bp.route('/api/mavae/voice/forget', methods=['POST'])
+def api_mavae_voice_forget():
+    member = (session.get('current_member') or '').strip()
+    person = str((request.get_json(silent=True) or {}).get('person') or '').strip()[:64]
+    if not member or not _may_manage_voice(member, person):
+        return jsonify({'ok': False, 'error': 'Not allowed.'}), 403
+    body, status = _ears_call('/api/hub/ears/forget', member, {'person': person})
+    return jsonify(body), status
+
+
+@main_bp.route('/api/mavae/ears/ticket', methods=['POST'])
+def api_mavae_ears_ticket():
+    """A one-time ticket for this page to stream its microphone to Mavae's ears."""
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    data = request.get_json(silent=True) or {}
+    body, status = _ears_call('/api/hub/ears/ticket', member, {
+        'name_only': data.get('name_only') is True, 'voices_only': data.get('voices_only') is not False}, timeout=10)
+    if status == 200 and body.get('ticket'):
+        url, _ = _bridge()
+        ws = re.sub(r'^http', 'ws', url)
+        return jsonify({'ok': True, 'url': f"{ws}{body.get('path') or '/api/mavae/ears'}?ticket={body['ticket']}"})
+    return jsonify(body), status
+
+
 @main_bp.route('/api/mavae/chat', methods=['POST'])
 def api_mavae_chat():
     member = (session.get('current_member') or '').strip()
     if not member:
         return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
     data = request.get_json(silent=True) or {}
+    member = _speaking(member, data.get('speaker'))
     message = str(data.get('message') or '').strip()[:800]
     if not message:
         return jsonify({'ok': False, 'error': 'Ask me something.'}), 400
@@ -142,6 +252,7 @@ def api_mavae_chat():
         current_app.logger.exception('Mavae action planning failed')
         planned = None
     if planned:
+        planned['as'] = member
         return jsonify(planned)
 
     if key and isinstance(pending, dict) and pending.get('kind') == 'home.confirm':
