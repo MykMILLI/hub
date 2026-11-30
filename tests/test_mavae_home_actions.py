@@ -404,3 +404,9 @@ def test_a_recognized_voice_can_only_make_mavae_more_careful(client, millitop):
     as_member(client, 'Avery')
     still_kid = client.post('/api/mavae/chat', json={'message': 'give Harley a star', 'speaker': 'Mykal'}).get_json()
     assert still_kid['do'] is None  # a parent's voice on a kid's screen doesn't unlock parent things
+
+
+def test_settings_links_to_voice_training(client):
+    as_member(client, 'Rachel')
+    page = client.get('/settings').data.decode()
+    assert 'href="/mavae/voice"' in page and 'Teach Mavae my voice' in page
