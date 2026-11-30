@@ -289,7 +289,16 @@ def go_millitop():
     email = str(session.get('supabase_email') or '').strip()
     token = supabase_service.one_time_sign_in_hash(email) if email else None
     if not token:
+        # Say why in the log, so "I had to sign in again" can be traced.
+        if not email:
+            reason = 'this session has no sign-in email (signed in with a PIN, not email and password)'
+        elif not supabase_service._admin_ready():
+            reason = "Home Hub has no Supabase service role key, so it can't make one-time sign-in links"
+        else:
+            reason = f'Supabase would not make a sign-in link for {email}'
+        current_app.logger.warning('Open MILLITOP TV: not signed in automatically: %s', reason)
         return redirect(app_url)
+    current_app.logger.info('Open MILLITOP TV: one-time sign-in link made for %s', email)
     # Query, not #: the web app uses the # part for its own pages. The token
     # works once and expires; the app removes it from the address at once.
     base = app_url.split('#', 1)[0]
