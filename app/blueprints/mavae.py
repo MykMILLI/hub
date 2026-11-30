@@ -23,6 +23,11 @@ def _bridge() -> tuple[str, str]:
     millitop = cfg.get('millitop') if isinstance(cfg.get('millitop'), dict) else {}
     url = str(os.environ.get('MILLITOP_API_URL') or millitop.get('api_url') or 'https://tvadmin.millitop.net').strip().rstrip('/')
     key = str(os.environ.get('MILLITOP_BRIDGE_KEY') or millitop.get('bridge_key') or '').strip()
+    if key and not re.fullmatch(r'[A-Za-z0-9_-]{20,200}', key):
+        # Never log the key itself.
+        current_app.logger.warning('Mavae: MILLITOP_BRIDGE_KEY looks damaged (%d characters, unexpected characters). '
+                                   'Re-run tools\\setup-homehub-bridge.ps1 from the MILLITOP repo.', len(key))
+        return url, ''
     return url, key
 
 
