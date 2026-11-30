@@ -122,19 +122,49 @@
     fab.classList.remove('speaking');
   }
 
+  // Backup voice when hers can't be reached: always a woman's voice. Browsers
+  // load their voice list late, so wait for it instead of taking the default
+  // (on Windows that's "Microsoft David", a man).
+  var FEMALE = ['Microsoft Ava', 'Microsoft Emma', 'Microsoft Jenny', 'Microsoft Aria', 'Microsoft Michelle', 'Google US English',
+    'Samantha', 'Ava', 'Allison', 'Susan', 'Microsoft Zira', 'Google UK English Female', 'Karen', 'Moira', 'Tessa', 'Fiona', 'Victoria'];
+  var MALE = /\b(david|mark|guy|george|james|daniel|alex|fred|ryan|eric|christopher|andrew|brian|roger|steffan|tony|thomas|male)\b/i;
+
+  function femaleVoice(voices) {
+    var english = voices.filter(function (v) { return /^en/i.test(v.lang || ''); });
+    for (var i = 0; i < FEMALE.length; i++) {
+      var hit = english.filter(function (v) { return v.name.indexOf(FEMALE[i]) === 0 || v.name.indexOf(FEMALE[i] + ' ') >= 0; })
+        .sort(function (a, b) { return (/natural|online|neural/i.test(b.name) ? 1 : 0) - (/natural|online|neural/i.test(a.name) ? 1 : 0); })[0];
+      if (hit) return hit;
+    }
+    return english.filter(function (v) { return /female|woman/i.test(v.name) && !MALE.test(v.name); })[0] || null;
+  }
+
+  function voicesReady() {
+    var synth = window.speechSynthesis;
+    var now = synth.getVoices() || [];
+    if (now.length) return Promise.resolve(now);
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function () { if (!done) { done = true; resolve(synth.getVoices() || []); } };
+      synth.addEventListener('voiceschanged', finish, { once: true });
+      setTimeout(finish, 1500);
+    });
+  }
+
   function browserVoice(text) {
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-    var u = new SpeechSynthesisUtterance(text);
-    var voices = window.speechSynthesis.getVoices() || [];
-    var preferred = ['Microsoft Aria', 'Microsoft Jenny', 'Google US English', 'Samantha', 'Microsoft Zira'];
-    var pick = null;
-    preferred.some(function (name) { pick = voices.filter(function (v) { return v.name.indexOf(name) === 0; })[0]; return !!pick; });
-    if (pick) u.voice = pick;
-    u.rate = 1.0;
-    u.pitch = 1.05;
-    u.onend = function () { fab.classList.remove('speaking'); };
-    fab.classList.add('speaking');
-    window.speechSynthesis.speak(u);
+    voicesReady().then(function (voices) {
+      var pick = femaleVoice(voices);
+      if (!pick) return; // no woman's voice on this device: stay quiet rather than sound like someone else
+      var u = new SpeechSynthesisUtterance(text);
+      u.voice = pick;
+      u.lang = pick.lang;
+      u.rate = 1.0;
+      u.pitch = /natural|online|neural/i.test(pick.name) ? 1.0 : 1.1;
+      u.onend = function () { fab.classList.remove('speaking'); };
+      fab.classList.add('speaking');
+      window.speechSynthesis.speak(u);
+    });
   }
 
   function speak(text) {
@@ -200,6 +230,17 @@
     'memo.add': function (plan) {
       return call('POST', '/api/home-screen/memos', { text: plan.text, visibility: plan.visibility, for: plan['for'] || [] }).then(function (data) {
         return data.memo && data.memo.id ? [['POST', '/api/home-screen/memos/' + data.memo.id + '/done', {}]] : [];
+      });
+    },
+    'reminder.add': function (plan) {
+      var forWho = plan['for'] || [];
+      return call('POST', '/api/calendar/events', {
+        title: plan.title, event_type: 'reminder', start_date: plan.date, end_date: plan.date,
+        start_time: plan.start_time, end_time: plan.end_time, is_all_day: false,
+        visibility: forWho.length ? 'restricted' : 'family', invited_members: forWho, for_members: forWho,
+        reminder_at: plan.reminder_at
+      }).then(function (data) {
+        return data.event && data.event.id ? [['DELETE', '/api/calendar/events/' + data.event.id]] : [];
       });
     },
     'star.give': function (plan) {

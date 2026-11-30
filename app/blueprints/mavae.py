@@ -120,9 +120,19 @@ def api_mavae_chat():
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=55,
         )
+    except requests.Timeout:
+        current_app.logger.warning('Mavae: MILLITOP at %s took too long to answer', url)
+        return jsonify({'ok': True, 'text': "Sorry, I'm thinking slowly right now. Could you ask me again in a moment?", 'actions': []})
+    except requests.RequestException as error:
+        current_app.logger.warning('Mavae: cannot reach MILLITOP at %s: %s', url, error)
+        return jsonify({'ok': True, 'text': "I can't reach my MILLITOP side right now, so I can only help with Home Hub things like lists, chores, memos, stars and bedtime. Try again in a moment?", 'actions': []})
+    try:
         reply = response.json() if response.content else {}
-    except (requests.RequestException, ValueError):
-        return jsonify({'ok': True, 'text': "I can't reach MILLITOP right now. Try again in a moment.", 'actions': []})
+    except ValueError:
+        # Usually a web page instead of an answer (e.g. a Cloudflare challenge).
+        current_app.logger.warning('Mavae: MILLITOP at %s answered %s with %s instead of JSON: %.160s', url, response.status_code,
+                                   response.headers.get('Content-Type', '?'), response.text.replace('\n', ' '))
+        return jsonify({'ok': True, 'text': "I can't reach my MILLITOP side right now, so I can only help with Home Hub things like lists, chores, memos, stars and bedtime. Try again in a moment?", 'actions': []})
     if response.status_code >= 400 or not isinstance(reply, dict):
         error = reply.get('error') if isinstance(reply, dict) else None
         return jsonify({'ok': True, 'text': error or "I couldn't answer that right now. Try again in a moment.", 'actions': []})

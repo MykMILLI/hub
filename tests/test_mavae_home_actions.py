@@ -250,3 +250,62 @@ def test_undo_is_reported_as_something_she_noticed(client, millitop):
     assert url.endswith('/api/hub/mavae/notice')
     assert body['said'] == 'add paper towels'
     assert client.post('/api/mavae/feedback', json={'kind': 'other'}).status_code == 400
+
+
+def _at(client, hour, minute=0):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo('America/New_York')).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    client.application.config['MAVAE_NOW'] = now
+    return now
+
+
+def test_bedtime_reader_answer_and_reminder(client):
+    _at(client, 19, 52)
+    as_member(client, 'Mykal')
+    reply = chat(client, 'Who is the bed time reader tonight?')
+    # A fresh Home Hub starts the rotation with Rachel today.
+    assert 'Rachel' in reply['text']
+    assert 'Avery picks the movie' in reply['text']
+    assert 'Harley picks the book' in reply['text']
+    assert reply['choices'] == ['Yes, remind Avery', 'No thanks']
+    plan = chat(client, 'Yes, remind Avery', reply['pending'])['do']
+    assert plan['kind'] == 'reminder.add'
+    assert plan['start_time'] == '20:15' and plan['end_time'] == '20:30'
+    assert plan['for'] == ['Avery', 'Rachel']
+    assert plan['reminder_at'].endswith('Z')
+    # The page creates it through the calendar like anyone would.
+    made = client.post('/api/calendar/events', json={
+        'title': plan['title'], 'event_type': 'reminder', 'start_date': plan['date'], 'end_date': plan['date'],
+        'start_time': plan['start_time'], 'end_time': plan['end_time'], 'is_all_day': False,
+        'visibility': 'restricted', 'invited_members': plan['for'], 'for_members': plan['for'], 'reminder_at': plan['reminder_at'],
+    }).get_json()
+    assert made['ok'] is True
+
+
+def test_bedtime_for_the_reader_kids_and_late_at_night(client):
+    _at(client, 18)
+    as_member(client, 'Rachel')
+    mine = chat(client, "who's reading tonight")['text']
+    assert "your night to read" in mine or "reader tonight" in mine
+    as_member(client, 'Avery')
+    kid = chat(client, 'who picks the movie tonight')['text']
+    assert 'Mommy' in kid and 'you get to pick the movie' in kid
+    _at(client, 22, 15)
+    as_member(client, 'Mykal')
+    late = chat(client, 'who was the bedtime reader tonight')['text']
+    assert 'Tomorrow' in late and 'Mykal' in late
+    assert 'your night to read' in chat(client, "who's reading tomorrow")['text']
+    as_member(client, 'Grandma Jo')
+    assert 'household' in chat(client, 'who is the bedtime reader tonight')['text']
+
+
+def test_mavae_gets_todays_household_facts(client, millitop):
+    _at(client, 17)
+    as_member(client, 'Rachel')
+    chat(client, 'what should we do this evening?')
+    sent = next(body for url, body in millitop.calls if url.endswith('/api/hub/mavae'))
+    today = ' '.join(sent['home']['today'])
+    assert 'Bedtime is 8:30 PM' in today
+    assert 'reads tonight' in today
+    assert 'calendar' in today

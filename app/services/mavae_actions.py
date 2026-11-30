@@ -131,7 +131,13 @@ def context_for_ai(actor: str) -> dict:
     """What the AI is told about this person's Home Hub, so it can pick the
     right list or person (names only, no private data)."""
     from . import gold_stars as gs
+    from . import mavae_home_facts
+    try:
+        today = mavae_home_facts.facts_for_ai(actor)
+    except Exception:
+        today = []
     return {
+        'today': today,
         'shopping_lists': [l['name'] for l in _shopping_lists(actor)],
         'people': _people(actor),
         'kids': _kids(),
@@ -461,6 +467,11 @@ def handle(message: str, actor: str, pending: dict | None = None) -> dict | None
     raw = _clean_text(message, 400)
     if not raw or not actor:
         return None
+    # Things she simply knows about the house (who reads at bedtime…).
+    from . import mavae_home_facts
+    known = mavae_home_facts.handle(raw, actor, pending)
+    if known:
+        return known
     if isinstance(pending, dict) and pending.get('kind'):
         answered = _resolve_pending(raw, actor, pending)
         if answered:
