@@ -557,6 +557,13 @@ def create_app(test_config: dict | None = None):
         except Exception as sched_err:
             print(f"[NOTIFY SCHEDULER] failed to start: {sched_err}")
 
+    # Mavae's journal: successful family actions go to MILLITOP in the background.
+    try:
+        from .services.mavae_journal import install as install_mavae_journal
+        install_mavae_journal(app)
+    except Exception as journal_err:
+        print(f"[MAVAE JOURNAL] failed to start: {journal_err}")
+
     @app.before_request
     def enforce_module_permissions():
         kiosk_admin_names = {'rachel', 'mykal'}
