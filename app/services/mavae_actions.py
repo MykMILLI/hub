@@ -131,13 +131,18 @@ def context_for_ai(actor: str) -> dict:
     """What the AI is told about this person's Home Hub, so it can pick the
     right list or person (names only, no private data)."""
     from . import gold_stars as gs
-    from . import mavae_home_facts
+    from . import mavae_family, mavae_home_facts
     try:
         today = mavae_home_facts.facts_for_ai(actor)
     except Exception:
         today = []
+    try:
+        speaker = mavae_family.about(actor)
+    except Exception:
+        speaker = {'name': actor, 'kind': 'adult', 'facts': []}
     return {
         'today': today,
+        'speaker': speaker,
         'shopping_lists': [l['name'] for l in _shopping_lists(actor)],
         'people': _people(actor),
         'kids': _kids(),
@@ -376,12 +381,19 @@ def _star_plan(actor: str, who: str = '', note: str = '', count: int = 1, asked:
     reason = f' for {_strip_end(note)}' if note else ''
     sticker = 'They' if len(chosen) > 1 else chosen[0]
     it = 'it' if count == 1 else 'them'
+    if note and len(chosen) == 1:
+        cheer = _pick(f' Great job, {_first(chosen[0])}!', f' Way to go, {_first(chosen[0])}!', f' So proud of you, {_first(chosen[0])}!')
+    elif len(chosen) > 1:
+        from .mavae_family import kids_word
+        cheer = _pick(f' Great job, {kids_word()}!', ' Way to go, you two!')
+    else:
+        cheer = ''
     done = _pick(
         f'Yay! {kid_names} just got {stars}{reason}. {sticker} can stick {it} on the chart whenever {"they’re" if len(chosen) > 1 else "they’re"} ready. ⭐',
         f'Done! {_cap(stars)} for {kid_names}{reason}. That’s going to make {"their" if len(chosen) > 1 else _first(chosen[0]) + "’s"} day.',
         f'{kid_names} earned {stars}{reason}! {_cap(it)}’s waiting on the star chart for {"them" if len(chosen) > 1 else _first(chosen[0])} to stick on.'.replace('Them’s waiting', 'They’re waiting'),
     )
-    return _reply(done, do={'kind': 'star.give', 'children': chosen, 'note': _strip_end(note)[:140], 'count': count},
+    return _reply(done + cheer, do={'kind': 'star.give', 'children': chosen, 'note': _strip_end(note)[:140], 'count': count},
                   actions=[{'label': 'Open star chart', 'url': '/home-screen', 'open': False}])
 
 
@@ -468,8 +480,8 @@ def handle(message: str, actor: str, pending: dict | None = None) -> dict | None
     if not raw or not actor:
         return None
     # Things she simply knows about the house (who reads at bedtime…).
-    from . import mavae_home_facts
-    known = mavae_home_facts.handle(raw, actor, pending)
+    from . import mavae_family, mavae_home_facts
+    known = mavae_home_facts.handle(raw, actor, pending) or mavae_family.handle(raw, actor)
     if known:
         return known
     if isinstance(pending, dict) and pending.get('kind'):

@@ -198,10 +198,12 @@ class _FakeMillitop:
         self.calls = []
         self.chat_reply = chat_reply or {'text': 'Hi!', 'actions': []}
         self.shortcuts = shortcuts or []
+        self.home_reply = {'handled': False}
 
     def __call__(self, url, json=None, headers=None, timeout=None):
         self.calls.append((url, json))
         body = {'shortcuts': self.shortcuts, 'lessons': []} if url.endswith('/api/hub/mavae/lessons') else \
+            self.home_reply if url.endswith('/api/hub/home/command') else \
             {'ok': True, 'saved': True} if url.endswith('/notice') else self.chat_reply
 
         class Resp:
@@ -309,3 +311,63 @@ def test_mavae_gets_todays_household_facts(client, millitop):
     assert 'Bedtime is 8:30 PM' in today
     assert 'reads tonight' in today
     assert 'calendar' in today
+
+
+def test_goodnight_remembers_todays_stars(client):
+    _at(client, 20, 25)
+    as_member(client, 'Mykal')
+    client.post('/api/gold-stars/awards', json={'child_name': 'Avery', 'note': 'helping with dinner'})
+    client.post('/api/gold-stars/awards', json={'child_name': 'Harley', 'note': 'kindness'})
+    as_member(client, 'Avery')
+    night = chat(client, 'goodnight Mavae')['text']
+    assert 'helping with dinner' in night and 'Avery' in night
+    as_member(client, 'Mykal')
+    both = chat(client, 'say goodnight to the girls')['text']
+    assert 'Avery' in both and 'Harley' in both and 'kindness' in both
+    me = chat(client, "I'm going to bed")['text']
+    assert 'Mykal' in me and 'Avery' in me  # the parent hears the girls' star news
+
+
+def test_kids_can_ask_about_their_stars_and_favorites(client):
+    _at(client, 18)
+    as_member(client, 'Mykal')
+    client.post('/api/gold-stars/awards', json={'child_name': 'Harley', 'note': 'reading'})
+    as_member(client, 'Harley')
+    reply = chat(client, 'how many stars do I have?')['text']
+    assert 'reading' in reply and 'waiting' in reply
+    with client.application.app_context():
+        row = FamilyMember.query.filter_by(name='Harley').first()
+        row.favorite_color = 'purple'
+        db.session.commit()
+    assert 'purple' in chat(client, "what's my favorite color?")['text']
+
+
+def test_mavae_knows_who_she_is_talking_to(client, millitop):
+    as_member(client, 'Avery')
+    chat(client, 'tell me a joke')
+    sent = next(body for url, body in millitop.calls if url.endswith('/api/hub/mavae'))
+    assert sent['home']['speaker']['kind'] == 'child'
+
+
+def test_house_controls_go_through_home_assistant_with_a_yes_for_locks(client, millitop):
+    as_member(client, 'Avery')
+    millitop.home_reply = {'text': 'Done! Kids Room Light is on.'}
+    assert chat(client, 'turn on the kids room light')['text'] == 'Done! Kids Room Light is on.'
+    sent = [body for url, body in millitop.calls if url.endswith('/api/hub/home/command')][-1]
+    assert sent['member']['kind'] == 'child' and sent['confirm'] is False
+
+    as_member(client, 'Rachel')
+    millitop.home_reply = {'text': 'Just to be sure: unlock Front Door?', 'confirm': True}
+    ask = chat(client, 'unlock the front door')
+    assert ask['choices'] == ['Yes', 'No']
+    millitop.home_reply = {'text': 'Unlocked Front Door.'}
+    assert chat(client, 'Yes', ask['pending'])['text'] == 'Unlocked Front Door.'
+    sent = [body for url, body in millitop.calls if url.endswith('/api/hub/home/command')][-1]
+    assert sent['confirm'] is True and sent['text'] == 'unlock the front door'
+    assert chat(client, 'no', ask['pending'])['text'].startswith('Okay')
+
+
+def test_ordinary_chat_does_not_touch_the_house(client, millitop):
+    as_member(client, 'Rachel')
+    chat(client, 'tell me something fun')
+    assert not any(url.endswith('/api/hub/home/command') for url, _ in millitop.calls)

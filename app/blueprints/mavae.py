@@ -71,6 +71,35 @@ def _apply_shortcuts(text: str, shortcuts: list) -> str:
     return text
 
 
+_HOME_COMMAND = re.compile(
+    r"\b(?:turn|switch|shut|power|flip|dim|brighten|lock|unlock)\b|^(?:open|close)\b"
+    r"|^(?:is|are)\b.*\b(?:on|off|open|closed|locked|unlocked|playing)\??$|\b(?:lights?|lamps?|tv|fan)\s+(?:on|off)$",
+    re.I,
+)
+_YES = re.compile(r"^(?:y|yes|yeah|yep|sure|ok(?:ay)?|do it|go ahead|please do)\b", re.I)
+
+
+def _home_command(url: str, key: str, who: dict, member: str, text: str, confirm: bool = False) -> dict | None:
+    """Lights, the TV, locks... through Home Assistant (via MILLITOP)."""
+    from ..services import mavae_family
+    kind = mavae_family.about(member).get('kind', 'adult')
+    try:
+        reply = requests.post(
+            f"{url}/api/hub/home/command",
+            json={'text': text, 'confirm': confirm, 'member': {**who['member'], 'kind': kind}},
+            headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=20,
+        ).json()
+    except (requests.RequestException, ValueError):
+        return {'ok': True, 'text': "I couldn't reach the house controls just now. Try again in a moment?", 'actions': [],
+                'choices': [], 'pending': None, 'do': None}
+    if not isinstance(reply, dict) or not reply.get('text'):
+        return None
+    asking = reply.get('confirm') is True
+    return {'ok': True, 'text': str(reply['text'])[:600], 'actions': [], 'do': None,
+            'choices': ['Yes', 'No'] if asking else [],
+            'pending': {'kind': 'home.confirm', 'text': text[:300]} if asking else None}
+
+
 def _clean_actions(raw) -> list[dict]:
     actions = []
     for item in raw if isinstance(raw, list) else []:
@@ -114,6 +143,18 @@ def api_mavae_chat():
         planned = None
     if planned:
         return jsonify(planned)
+
+    if key and isinstance(pending, dict) and pending.get('kind') == 'home.confirm':
+        if _YES.match(message.strip()):
+            confirmed = _home_command(url, key, who, member, str(pending.get('text') or ''), confirm=True)
+            if confirmed:
+                return jsonify(confirmed)
+        elif re.match(r"^(?:no|nope|nah|cancel|never ?mind)\b", message.strip(), re.I):
+            return jsonify({'ok': True, 'text': "Okay, I'll leave it.", 'actions': [], 'choices': [], 'pending': None, 'do': None})
+    if key and _HOME_COMMAND.search(message):
+        home = _home_command(url, key, who, member, message)
+        if home:
+            return jsonify(home)
 
     if not key:
         return jsonify({'ok': True, 'text': "I'm not set up in Home Hub yet. Ask your admin to add the MILLITOP bridge key.", 'actions': []})

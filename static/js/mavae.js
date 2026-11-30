@@ -116,7 +116,10 @@
       .slice(0, 600);
   }
 
+  var speechToken = 0;
+
   function stopSpeaking() {
+    speechToken++;
     if (audio) { try { audio.pause(); } catch (_) {} audio = null; }
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (_) {} }
     fab.classList.remove('speaking');
@@ -167,26 +170,102 @@
     });
   }
 
-  function speak(text) {
-    if (!voiceOn) return;
-    var say = forSpeech(text);
-    if (!say) return;
-    stopSpeaking();
-    fetch('/api/mavae/speech', {
+  // Her replies are spoken a sentence at a time: the first (short) sentence
+  // starts playing as soon as it's ready while the next one is being made, so
+  // she starts talking almost right away instead of after the whole reply.
+  function sentences(text) {
+    var raw = String(text || '').match(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g) || [String(text || '')];
+    var out = [];
+    raw.forEach(function (p) {
+      p = p.trim();
+      if (!p) return;
+      if (out.length && (out[out.length - 1].length < 18 || out.length >= 6)) out[out.length - 1] += ' ' + p;
+      else out.push(p);
+    });
+    return out.length ? out : [String(text || '')];
+  }
+
+  function speechClip(text) {
+    return fetch('/api/mavae/speech', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: say })
+      body: JSON.stringify({ text: forSpeech(text) })
     }).then(function (r) {
       if (r.status !== 200) throw new Error('no voice');
       return r.blob();
-    }).then(function (blob) {
-      if (!voiceOn) return;
-      var url = URL.createObjectURL(blob);
-      audio = new Audio(url);
-      fab.classList.add('speaking');
-      audio.onended = function () { fab.classList.remove('speaking'); URL.revokeObjectURL(url); };
-      return audio.play();
-    }).catch(function () { browserVoice(say); });
+    });
+  }
+
+  // Speaks parts in order. onPart(i) fires when part i starts playing,
+  // onDone when everything has been said (or handed to the backup voice).
+  function speakParts(parts, onPart, onDone) {
+    stopSpeaking();
+    var token = speechToken;
+    var finished = false;
+    function done() { if (!finished) { finished = true; fab.classList.remove('speaking'); onDone(); } }
+    function fail(i) {
+      if (token !== speechToken) return;
+      onPart(parts.length - 1);
+      browserVoice(forSpeech(parts.slice(i).join(' ')));
+      done();
+    }
+    function play(i, clip) {
+      clip.then(function (blob) {
+        if (token !== speechToken) return;
+        var following = i + 1 < parts.length ? speechClip(parts[i + 1]) : null;
+        if (following) following.catch(function () {});
+        var url = URL.createObjectURL(blob);
+        audio = new Audio(url);
+        audio.onplaying = function () { fab.classList.add('speaking'); onPart(i); };
+        audio.onended = function () {
+          URL.revokeObjectURL(url);
+          if (token !== speechToken) return;
+          if (following) play(i + 1, following); else done();
+        };
+        audio.onerror = function () { fail(i); };
+        var started = audio.play();
+        if (started && started.catch) started.catch(function () { fail(i); });
+      }).catch(function () { fail(i); });
+    }
+    play(0, speechClip(parts[0]));
+  }
+
+  function speak(text) {
+    if (!voiceOn || !forSpeech(text)) return;
+    speakParts(sentences(text), function () {}, function () {});
+  }
+
+  // Shows a reply in a bubble. With her voice on, each sentence appears as
+  // she starts saying it; `after` adds buttons once the words are all shown.
+  function present(div, text, after) {
+    after = after || function () {};
+    if (!voiceOn || !forSpeech(text)) { div.textContent = text; after(); return; }
+    var parts = sentences(text);
+    div.textContent = '';
+    var words = document.createElement('span');
+    var dots = document.createElement('span');
+    dots.className = 'mavae-typing';
+    dots.innerHTML = '<span></span><span></span><span></span>';
+    div.appendChild(words);
+    div.appendChild(dots);
+    var shown = 0;
+    var completed = false;
+    function reveal(upTo) {
+      if (dots.parentNode) dots.remove();
+      while (shown <= upTo && shown < parts.length) {
+        words.textContent += (shown ? ' ' : '') + parts[shown];
+        shown++;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+    function finish() { if (completed) return; completed = true; reveal(parts.length - 1); after(); }
+    // Never leave the words waiting long if her voice is slow to start.
+    var safety = setTimeout(finish, 3500);
+    speakParts(parts, function (i) {
+      if (i === 0) clearTimeout(safety);
+      reveal(i);
+      if (i === parts.length - 1) finish();
+    }, function () { clearTimeout(safety); finish(); });
   }
 
   // ------------------------------------------------------------ doing things
@@ -285,11 +364,10 @@
     var before = undoFirst && undoFirst.length ? runUndo(undoFirst).then(function () { changed(plan.kind); }, function () {}) : Promise.resolve();
     before.then(function () { return run(plan); }).then(function (undo) {
       lastUndo = undo.length ? undo : null;
-      div.textContent = doneText;
-      speak(doneText);
       changed(plan.kind);
       history.push({ role: 'assistant', text: doneText });
-      if (undo.length) {
+      present(div, doneText, function () { if (undo.length) addUndo(); });
+      function addUndo() {
         var row = addRow(div);
         var b = document.createElement('button');
         b.type = 'button';
@@ -301,9 +379,7 @@
             b.textContent = 'Undone';
             if (lastUndo === undo) lastUndo = null;
             tellUndo(said, doneText);
-            var note = 'Okay, I took that back. No harm done!';
-            bubble(note, false);
-            speak(note);
+            present(bubble('', false), 'Okay, I took that back. No harm done!');
             changed(plan.kind);
           }).catch(function (err) {
             b.disabled = false;
@@ -314,8 +390,7 @@
       }
     }).catch(function (err) {
       var sorry = 'Oh no, that didn’t go through. ' + (err.message || '') + ' Want to try again?';
-      div.textContent = sorry;
-      speak(sorry);
+      present(div, sorry);
       if (err.undo && err.undo.length) runUndo(err.undo).catch(function () {});
     });
   }
@@ -352,11 +427,12 @@
           return;
         }
         if (undoFirst) runUndo(undoFirst).then(function () { changed('undo'); }, function () {});
-        var reply = bubble(answer, false);
-        addChoices(reply, data.choices);
-        addLinks(reply, data.actions);
+        var reply = bubble('', false);
         history.push({ role: 'assistant', text: answer });
-        speak(answer);
+        present(reply, answer, function () {
+          addChoices(reply, data.choices);
+          addLinks(reply, data.actions);
+        });
         var go = (data.actions || []).filter(function (a) { return a.open; })[0];
         if (go) setTimeout(function () { location.href = go.url; }, 1200);
       })
