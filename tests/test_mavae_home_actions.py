@@ -384,7 +384,8 @@ def test_voice_profiles_page_and_who_may_record(client, millitop):
     sent = [body for url, body in millitop.calls if url.endswith('/api/hub/ears/enroll')][-1]
     assert sent['person'] == 'Avery' and sent['member']['is_admin'] is True
     as_member(client, 'Avery')
-    assert 'Harley' not in client.get('/mavae/voice').data.decode()  # kids only see themselves
+    kid_page = client.get('/mavae/voice').data.decode()
+    assert '<option value="Avery"' in kid_page and '<option value="Harley"' not in kid_page  # kids only record themselves
     assert client.post('/api/mavae/voice/enroll', json={'person': 'Harley', 'samples': ['AA=='] * 3}).status_code == 403
 
 
