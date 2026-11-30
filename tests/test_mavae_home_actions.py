@@ -182,7 +182,7 @@ def test_other_messages_go_to_the_ai_with_household_context(client, monkeypatch)
         sent.update(json)
         return Resp()
 
-    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'k')
+    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'test-bridge-key-' + 'x' * 32)
     monkeypatch.setattr(mavae.requests, 'post', fake_post)
     as_member(client, 'Rachel')
     reply = chat(client, 'ugh what a day, I could really use some ice cream')
@@ -218,7 +218,7 @@ def millitop(monkeypatch):
     import app.blueprints.mavae as mavae
     mavae._SHORTCUTS.clear()
     fake = _FakeMillitop()
-    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'k')
+    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'test-bridge-key-' + 'x' * 32)
     monkeypatch.setattr(mavae.requests, 'post', fake)
     return fake
 
