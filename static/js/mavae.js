@@ -17,6 +17,8 @@
   var me = panel.getAttribute('data-member') || '';
   var history = [];
   var pending = null;
+  var lastUndo = null; // undo steps for the last thing she did, if a correction says it was wrong
+  var lastAsked = '';
   var busy = false;
   var audio = null;
   var voiceOn = true;
@@ -226,10 +228,22 @@
     try { window.dispatchEvent(new CustomEvent('mavae:changed', { detail: { kind: kind } })); } catch (_) {}
   }
 
-  function perform(plan, doneText, div) {
+  function tellUndo(said, did) {
+    // She notes it for the trainers to look at; nothing changes until they approve.
+    fetch('/api/mavae/feedback', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'undo', said: said, did: did })
+    }).catch(function () {});
+  }
+
+  function perform(plan, doneText, div, undoFirst) {
     var run = runners[plan.kind];
     if (!run) { div.textContent = 'I’m not able to do that one yet.'; return; }
-    run(plan).then(function (undo) {
+    var said = lastAsked;
+    var before = undoFirst && undoFirst.length ? runUndo(undoFirst).then(function () { changed(plan.kind); }, function () {}) : Promise.resolve();
+    before.then(function () { return run(plan); }).then(function (undo) {
+      lastUndo = undo.length ? undo : null;
       div.textContent = doneText;
       speak(doneText);
       changed(plan.kind);
@@ -244,6 +258,8 @@
           b.disabled = true;
           runUndo(undo).then(function () {
             b.textContent = 'Undone';
+            if (lastUndo === undo) lastUndo = null;
+            tellUndo(said, doneText);
             var note = 'Okay, I took that back. No harm done!';
             bubble(note, false);
             speak(note);
@@ -273,6 +289,7 @@
     var waiting = typing();
     var sentPending = pending;
     pending = null;
+    lastAsked = text;
     fetch('/api/mavae/chat', {
       method: 'POST',
       credentials: 'same-origin',
@@ -284,12 +301,16 @@
         var answer = data.text || data.error || 'Sorry, I lost my train of thought. Could you say that again?';
         history.push({ role: 'user', text: text });
         pending = data.pending || null;
+        // A correction ("no, I meant Costco") can mean the last thing she did was wrong.
+        var undoFirst = data.undo_last && lastUndo ? lastUndo : null;
+        if (undoFirst) lastUndo = null;
         if (data['do']) {
           var div = bubble('On it…', false);
           addLinks(div, data.actions);
-          perform(data['do'], answer, div);
+          perform(data['do'], answer, div, undoFirst);
           return;
         }
+        if (undoFirst) runUndo(undoFirst).then(function () { changed('undo'); }, function () {});
         var reply = bubble(answer, false);
         addChoices(reply, data.choices);
         addLinks(reply, data.actions);

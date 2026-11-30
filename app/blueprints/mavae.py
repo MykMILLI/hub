@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 
 import requests
 from flask import Response, current_app, jsonify, request, session
@@ -23,6 +24,46 @@ def _bridge() -> tuple[str, str]:
     url = str(os.environ.get('MILLITOP_API_URL') or millitop.get('api_url') or 'https://tvadmin.millitop.net').strip().rstrip('/')
     key = str(os.environ.get('MILLITOP_BRIDGE_KEY') or millitop.get('bridge_key') or '').strip()
     return url, key
+
+
+def _who(member: str) -> dict:
+    """Who is talking, for Mavae's lessons: Home Hub admins are her trainers,
+    and the admins' emails tell MILLITOP which household this is."""
+    from ..models import FamilyMember
+    from ..permissions import is_admin_name
+    row = FamilyMember.query.filter_by(name=member).first()
+    admins = [m for m in FamilyMember.query.all() if is_admin_name(m.name) and (m.email or '').strip()]
+    return {
+        'member': {'name': member, 'email': (getattr(row, 'email', '') or '').strip().lower() or None, 'is_admin': is_admin_name(member)},
+        'admin_emails': [m.email.strip().lower() for m in admins][:10],
+        'admin_names': [m.name.split(' ')[0] for m in admins][:4],
+    }
+
+
+_SHORTCUTS: dict[str, tuple[float, list]] = {}
+
+
+def _shortcuts(url: str, key: str, who: dict, text: str) -> list:
+    """Taught shortcuts ("the big list" means Costco), cached for 2 minutes."""
+    cache_key = (who['member'].get('email') or '') + '|' + ','.join(who['admin_emails'])
+    hit = _SHORTCUTS.get(cache_key)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        reply = requests.post(f"{url}/api/hub/mavae/lessons", json={'text': text, **who},
+                              headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=4).json()
+        found = [s for s in reply.get('shortcuts') or [] if isinstance(s, dict) and s.get('phrase') and s.get('means')][:100]
+    except (requests.RequestException, ValueError, AttributeError):
+        found = hit[1] if hit else []
+    _SHORTCUTS[cache_key] = (time.time() + 120, found)
+    return found
+
+
+def _apply_shortcuts(text: str, shortcuts: list) -> str:
+    for item in shortcuts:
+        phrase = str(item['phrase'])[:80]
+        text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(phrase)}(?![A-Za-z0-9])", lambda _m: str(item['means'])[:200], text, flags=re.I)
+    return text
 
 
 def _clean_actions(raw) -> list[dict]:
@@ -57,6 +98,10 @@ def api_mavae_chat():
     pending = data.get('pending') if isinstance(data.get('pending'), dict) else None
 
     from ..services import mavae_actions
+    url, key = _bridge()
+    who = _who(member)
+    if key:
+        message = _apply_shortcuts(message, _shortcuts(url, key, who, message))
     try:
         planned = mavae_actions.handle(message, member, pending)
     except Exception:
@@ -65,13 +110,12 @@ def api_mavae_chat():
     if planned:
         return jsonify(planned)
 
-    url, key = _bridge()
     if not key:
         return jsonify({'ok': True, 'text': "I'm not set up in Home Hub yet. Ask your admin to add the MILLITOP bridge key.", 'actions': []})
     try:
         response = requests.post(
             f"{url}/api/hub/mavae",
-            json={'message': message, 'history': history, 'page': page, 'member': {'name': member},
+            json={'message': message, 'history': history, 'page': page, **who,
                   'home': _safe_context(mavae_actions, member)},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=55,
@@ -82,6 +126,23 @@ def api_mavae_chat():
     if response.status_code >= 400 or not isinstance(reply, dict):
         error = reply.get('error') if isinstance(reply, dict) else None
         return jsonify({'ok': True, 'text': error or "I couldn't answer that right now. Try again in a moment.", 'actions': []})
+    # She learned from a correction: say so, and redo it the right way if asked.
+    if reply.get('learned') is not None or reply.get('redo') or reply.get('undo_last'):
+        said = str(reply.get('text') or '')[:600]
+        redo = str(reply.get('redo') or '')[:300]
+        undo_last = reply.get('undo_last') is True
+        planned = None
+        if redo:
+            try:
+                planned = mavae_actions.handle(_apply_shortcuts(redo, _shortcuts(url, key, who, redo)), member, None)
+            except Exception:
+                current_app.logger.exception('Mavae redo failed')
+        if planned:
+            planned['text'] = f"{said} {planned['text']}".strip()
+            planned['undo_last'] = undo_last
+            return jsonify(planned)
+        return jsonify({'ok': True, 'text': said or 'Thanks for telling me!', 'actions': [], 'choices': [], 'pending': None,
+                        'do': None, 'undo_last': undo_last})
     intent = reply.get('intent') if isinstance(reply.get('intent'), dict) else None
     if intent:
         try:
@@ -104,6 +165,28 @@ def _safe_context(actions_module, member: str) -> dict:
         return actions_module.context_for_ai(member)
     except Exception:
         return {}
+
+
+@main_bp.route('/api/mavae/feedback', methods=['POST'])
+def api_mavae_feedback():
+    """Someone undid what Mavae did: she notes it as a suggestion for the
+    trainers to look at (nothing changes until they approve)."""
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    data = request.get_json(silent=True) or {}
+    if data.get('kind') != 'undo':
+        return jsonify({'ok': False, 'error': 'Unknown feedback.'}), 400
+    url, key = _bridge()
+    if not key:
+        return jsonify({'ok': True, 'saved': False})
+    try:
+        requests.post(f"{url}/api/hub/mavae/notice",
+                      json={'said': str(data.get('said') or '')[:400], 'did': str(data.get('did') or '')[:400], **_who(member)},
+                      headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=8)
+    except requests.RequestException:
+        return jsonify({'ok': True, 'saved': False})
+    return jsonify({'ok': True, 'saved': True})
 
 
 @main_bp.route('/api/mavae/speech', methods=['POST'])

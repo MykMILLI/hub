@@ -189,3 +189,64 @@ def test_other_messages_go_to_the_ai_with_household_context(client, monkeypatch)
     assert sent['home']['shopping_lists'] == ['Groceries', 'Costco']
     assert sent['home']['can_give_stars'] is True
     assert reply['choices'] == ['Groceries', 'Costco']  # the AI's idea still asks which list
+
+
+class _FakeMillitop:
+    """Stands in for the MILLITOP dashboard's Mavae endpoints."""
+
+    def __init__(self, chat_reply=None, shortcuts=None):
+        self.calls = []
+        self.chat_reply = chat_reply or {'text': 'Hi!', 'actions': []}
+        self.shortcuts = shortcuts or []
+
+    def __call__(self, url, json=None, headers=None, timeout=None):
+        self.calls.append((url, json))
+        body = {'shortcuts': self.shortcuts, 'lessons': []} if url.endswith('/api/hub/mavae/lessons') else \
+            {'ok': True, 'saved': True} if url.endswith('/notice') else self.chat_reply
+
+        class Resp:
+            status_code = 200
+            content = b'{}'
+
+            def json(self_inner):
+                return body
+        return Resp()
+
+
+@pytest.fixture()
+def millitop(monkeypatch):
+    import app.blueprints.mavae as mavae
+    mavae._SHORTCUTS.clear()
+    fake = _FakeMillitop()
+    monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'k')
+    monkeypatch.setattr(mavae.requests, 'post', fake)
+    return fake
+
+
+def test_taught_shortcuts_are_used(client, millitop):
+    millitop.shortcuts = [{'phrase': 'the big list', 'means': 'Costco'}]
+    as_member(client, 'Rachel')
+    assert chat(client, 'add eggs to the big list')['do']['list_name'] == 'Costco'
+
+
+def test_corrections_go_to_mavae_and_get_redone(client, millitop):
+    millitop.chat_reply = {'text': 'Ah, Costco! Thanks, Rachel.', 'learned': {'status': 'active'},
+                           'redo': 'add eggs to the Costco list', 'undo_last': True, 'actions': []}
+    as_member(client, 'Rachel')
+    reply = chat(client, 'no, the big list is Costco')
+    assert reply['do']['list_name'] == 'Costco'
+    assert reply['undo_last'] is True
+    assert reply['text'].startswith('Ah, Costco!')
+    sent = next(body for url, body in millitop.calls if url.endswith('/api/hub/mavae'))
+    assert sent['member']['is_admin'] is True  # Home Hub admins are Mavae's trainers
+    assert 'admin_names' in sent
+
+
+def test_undo_is_reported_as_something_she_noticed(client, millitop):
+    as_member(client, 'Rachel')
+    resp = client.post('/api/mavae/feedback', json={'kind': 'undo', 'said': 'add paper towels', 'did': 'Added paper towels to Groceries'})
+    assert resp.get_json()['saved'] is True
+    url, body = millitop.calls[-1]
+    assert url.endswith('/api/hub/mavae/notice')
+    assert body['said'] == 'add paper towels'
+    assert client.post('/api/mavae/feedback', json={'kind': 'other'}).status_code == 400
