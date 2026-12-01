@@ -1497,3 +1497,27 @@ class MavaeRoutineCheck(db.Model):
     day = db.Column(db.Date, nullable=False, index=True)
     checked_by = db.Column(db.String(128), default='')
     checked_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class MavaeConversation(db.Model):
+    """A conversation with Mavae, kept for the person it was with, so they can pick it
+    up again in the Mavae app or on any Mavae Home device."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    title = db.Column(db.String(120), default='')
+    started_on = db.Column(db.String(32), default='')  # app | device | hub
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    archived = db.Column(db.Boolean, default=False, nullable=False)
+
+
+class MavaeTurn(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(db.Integer, nullable=False, index=True)
+    role = db.Column(db.String(16), nullable=False)  # user | assistant
+    text = db.Column(db.Text, default='')
+    speaker = db.Column(db.String(128), default='')
+    mood = db.Column(db.String(16), default='')
+    sources_json = db.Column(db.Text, default='[]')
+    actions_json = db.Column(db.Text, default='[]')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

@@ -233,6 +233,33 @@ def api_mavae_ears_ticket():
 
 @main_bp.route('/api/mavae/chat', methods=['POST'])
 def api_mavae_chat():
+    """Mavae's chat, with memory: every exchange is saved to a conversation for the
+    person she was talking with (a recognized voice, else whoever is signed in), so it
+    can be picked up again in the Mavae app or on any Mavae Home device."""
+    from . import mavae_conversations as convo
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return _mavae_chat_core()
+    data = request.get_json(silent=True) or {}
+    who = _speaking(member, data.get('speaker'))
+    message = str(data.get('message') or '').strip()[:800]
+    resumed = convo.maybe_resume(who, message, data.get('conversation_id'))
+    if resumed:
+        return jsonify(resumed)
+    conversation = convo.open_conversation(who, data.get('conversation_id'), data.get('surface'))
+    if conversation is not None and not data.get('history'):
+        data['history'] = convo.history_for(conversation)  # the saved conversation is her memory
+    response = _mavae_chat_core()
+    payload = response.get_json(silent=True) if hasattr(response, 'get_json') else None
+    if conversation is None or not isinstance(payload, dict) or not message:
+        return response
+    convo.save_exchange(conversation, who, message, payload)
+    payload['conversation_id'] = conversation.id
+    payload['conversation_title'] = conversation.title
+    return jsonify(payload)
+
+
+def _mavae_chat_core():
     member = (session.get('current_member') or '').strip()
     if not member:
         return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
@@ -248,7 +275,7 @@ def api_mavae_chat():
     if not message:
         return jsonify({'ok': False, 'error': 'Ask me something.'}), 400
     history = []
-    for item in (data.get('history') if isinstance(data.get('history'), list) else [])[-6:]:
+    for item in (data.get('history') if isinstance(data.get('history'), list) else [])[-12:]:
         if isinstance(item, dict) and isinstance(item.get('text'), str):
             role = 'assistant' if item.get('role') == 'assistant' else 'user'
             history.append({'role': role, 'text': item['text'][:800]})
@@ -288,6 +315,7 @@ def api_mavae_chat():
         response = requests.post(
             f"{url}/api/hub/mavae",
             json={'message': message, 'history': history, 'page': page, **who,
+                  'surface': 'app' if data.get('surface') == 'app' else 'voice',
                   'home': _safe_context(mavae_actions, member)},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=55,
@@ -339,7 +367,24 @@ def api_mavae_chat():
         'text': str(reply.get('text') or '')[:1500],
         'actions': _clean_actions(reply.get('actions')),
         'choices': [], 'pending': None, 'do': None,
+        'mood': reply.get('mood') if reply.get('mood') in _MOODS else None,
+        'sources': _clean_sources(reply.get('sources')),
     })
+
+
+_MOODS = {'warm', 'excited', 'playful', 'calm', 'gentle', 'sympathetic', 'serious'}
+
+
+def _clean_sources(raw) -> list[dict]:
+    out = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get('url') or '')
+        if not re.match(r'^https?://[^\s]{3,500}$', url):
+            continue
+        out.append({'title': str(item.get('title') or '')[:160], 'url': url, 'source': str(item.get('source') or '')[:80]})
+    return out[:5]
 
 
 def _safe_context(actions_module, member: str) -> dict:
@@ -378,7 +423,9 @@ def api_mavae_speech():
     (the page then stays quiet or uses the browser's own voice)."""
     if not (session.get('current_member') or '').strip():
         return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
-    text = str((request.get_json(silent=True) or {}).get('text') or '').strip()[:600]
+    body = request.get_json(silent=True) or {}
+    text = str(body.get('text') or '').strip()[:600]
+    mood = str(body.get('mood') or '').strip().lower()
     if not text:
         return Response(status=204)
     url, key = _bridge()
@@ -387,7 +434,7 @@ def api_mavae_speech():
     try:
         upstream = requests.post(
             f"{url}/api/hub/mavae/speech",
-            json={'text': text},
+            json={'text': text, **({'mood': mood} if mood in _MOODS else {})},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=30,
         )

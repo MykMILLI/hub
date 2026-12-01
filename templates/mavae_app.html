@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0b0716" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Mavae" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/mavae/app/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <title>Mavae</title>
+  <style>
+    :root { --bg: #0b0716; --panel: #151029; --panel2: #1d1638; --line: rgba(167,139,250,.18); --text: #ede9fe; --muted: #a59ccf; --purple: #8b5cf6; --pink: #ec4899; --cyan: #22d3ee; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden;
+      background: radial-gradient(circle at 20% -10%, rgba(139,92,246,.25), transparent 45%), radial-gradient(circle at 110% 110%, rgba(236,72,153,.16), transparent 45%), var(--bg); }
+    button, textarea, input { font: inherit; color: inherit; }
+    header { display: flex; align-items: center; gap: .6rem; padding: calc(.6rem + env(safe-area-inset-top)) .9rem .6rem; }
+    header h1 { flex: 1; margin: 0; font-size: 1.15rem; letter-spacing: .02em; display: flex; align-items: center; gap: .5rem; }
+    .ibtn { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; cursor: pointer; font-size: 1.05rem; }
+    .ibtn.on { background: var(--purple); border-color: var(--purple); }
+    .orb { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, var(--purple) 55%, var(--pink) 100%); box-shadow: 0 0 18px rgba(139,92,246,.7); }
+    .orb.big { width: 5rem; height: 5rem; margin: 0 auto 1.2rem; animation: breathe 4s ease-in-out infinite; }
+    .orb.thinking { animation: breathe 1s ease-in-out infinite; }
+    @keyframes breathe { 50% { transform: scale(1.08); box-shadow: 0 0 36px rgba(236,72,153,.6); } }
+
+    main { overflow-y: auto; padding: 0 1rem 1rem; scroll-behavior: smooth; }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .hello { text-align: center; padding: 10vh 0 1.5rem; }
+    .hello h2 { margin: 0; font-size: 1.7rem; font-weight: 800; }
+    .hello p { color: var(--muted); margin: .4rem 0 1.4rem; }
+    .suggest { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; text-align: left; }
+    .suggest button { border: 1px solid var(--line); background: var(--panel); border-radius: 1rem; padding: .85rem 1rem; cursor: pointer; text-align: left; }
+    .suggest button small { display: block; color: var(--muted); margin-top: .2rem; }
+    .turn { margin: 1.2rem 0; }
+    .q { font-size: 1.25rem; font-weight: 700; line-height: 1.3; margin-bottom: .6rem; }
+    .q small { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
+    .a { display: grid; grid-template-columns: auto 1fr; gap: .7rem; }
+    .a .orb { margin-top: .15rem; }
+    .a .body { line-height: 1.55; white-space: pre-wrap; }
+    .a .body.err { color: #fda4af; }
+    .typing span { display: inline-block; width: .45rem; height: .45rem; margin-right: .25rem; border-radius: 50%; background: var(--muted); animation: dot 1.2s infinite ease-in-out; }
+    .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+    @keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+    .srcs { display: flex; gap: .45rem; overflow-x: auto; margin: .7rem 0 .2rem; padding-bottom: .2rem; }
+    .src { flex: 0 0 auto; max-width: 14rem; border: 1px solid var(--line); background: var(--panel); border-radius: .8rem; padding: .5rem .7rem; text-decoration: none; color: var(--text); font-size: .82rem; }
+    .src b { display: block; color: var(--cyan); font-size: .75rem; }
+    .src span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .tools { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .6rem; }
+    .chip { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: .4rem .8rem; cursor: pointer; font-size: .85rem; text-decoration: none; color: var(--text); }
+    .chip.primary { background: var(--purple); border-color: var(--purple); }
+    .chip:disabled { opacity: .45; }
+
+    footer { padding: .6rem .8rem calc(.7rem + env(safe-area-inset-bottom)); }
+    .composer { max-width: 760px; margin: 0 auto; display: flex; align-items: flex-end; gap: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1.4rem; padding: .45rem .45rem .45rem 1rem; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+    .composer textarea { flex: 1; border: 0; background: transparent; resize: none; outline: none; max-height: 9rem; padding: .55rem 0; font-size: 1.02rem; line-height: 1.4; }
+    .composer textarea::placeholder { color: var(--muted); }
+    .send { width: 2.7rem; height: 2.7rem; border-radius: 50%; border: 0; background: var(--purple); color: #fff; cursor: pointer; font-size: 1.1rem; flex: 0 0 auto; }
+    .send:disabled { opacity: .4; }
+    .mic { width: 2.7rem; height: 2.7rem; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; font-size: 1.15rem; flex: 0 0 auto; }
+    .mic.live { background: var(--pink); border-color: var(--pink); animation: breathe 1s ease-in-out infinite; }
+    .hint { text-align: center; color: var(--muted); font-size: .78rem; margin-top: .35rem; min-height: 1em; }
+
+    /* drawer & sheets */
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 40; }
+    .drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(22rem, 86vw); background: var(--panel); border-right: 1px solid var(--line); z-index: 41; display: flex; flex-direction: column; padding: calc(1rem + env(safe-area-inset-top)) .9rem 1rem; transform: translateX(-105%); transition: transform .25s ease; }
+    .drawer.open { transform: none; }
+    .drawer h3 { margin: 0 0 .7rem; display: flex; justify-content: space-between; align-items: center; }
+    .drawer input { width: 100%; border: 1px solid var(--line); background: var(--panel2); border-radius: .8rem; padding: .6rem .8rem; margin-bottom: .6rem; }
+    .convos { overflow-y: auto; flex: 1; }
+    .convo { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: .8rem; padding: .6rem .7rem; cursor: pointer; }
+    .convo:hover, .convo.on { background: var(--panel2); }
+    .convo b { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .convo small { color: var(--muted); }
+    .drawer .links { border-top: 1px solid var(--line); padding-top: .7rem; display: grid; gap: .4rem; }
+    .drawer .links a { color: var(--text); text-decoration: none; padding: .45rem .3rem; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--panel); border-top: 1px solid var(--line); border-radius: 1.4rem 1.4rem 0 0; padding: 1.1rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); max-height: 70vh; overflow-y: auto; }
+    .sheet h3 { margin: 0 0 .7rem; }
+    .devlist { display: grid; gap: .45rem; }
+    .devlist button { text-align: left; border: 1px solid var(--line); background: var(--panel2); border-radius: .9rem; padding: .7rem .9rem; cursor: pointer; }
+    .devlist small { color: var(--muted); }
+    /* the shared Mavae panel is here only for its helpers */
+    #mavaeFab, #mavaePanel { display: none !important; }
+    .toast { position: fixed; left: 50%; bottom: calc(6rem + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2e1065; border: 1px solid var(--line); padding: .6rem 1rem; border-radius: 999px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <button class="ibtn" type="button" id="menuBtn" aria-label="Conversations">☰</button>
+    <h1><span class="orb" aria-hidden="true"></span> Mavae</h1>
+    <button class="ibtn" type="button" id="voiceBtn" aria-label="Read answers aloud" title="Read answers aloud">🔈</button>
+    <button class="ibtn" type="button" id="newBtn" aria-label="New chat" title="New chat">＋</button>
+  </header>
+
+  <main id="main"><div class="wrap" id="thread">
+    <section class="hello" id="hello">
+      <div class="orb big" aria-hidden="true"></div>
+      <h2 id="helloTitle">Hi!</h2>
+      <p>Ask me anything: the family's day, the house, or the wider world.</p>
+      <div class="suggest">
+        <button type="button" data-suggest="What's going on at home today?">📅 What's going on today?<small>Calendar, chores and plans</small></button>
+        <button type="button" data-suggest="What's the weather going to be like tomorrow?">🌤️ Tomorrow's weather<small>I'll look it up</small></button>
+        <button type="button" data-suggest="Add milk and eggs to the grocery list">🛒 Add to the grocery list<small>"Add milk and eggs"</small></button>
+        <button type="button" data-suggest="Pick up where we left off">🕘 Pick up where we left off<small>Our last conversation</small></button>
+      </div>
+    </section>
+  </div></main>
+
+  <footer>
+    <form class="composer" id="composer" autocomplete="off">
+      <textarea id="input" rows="1" maxlength="800" placeholder="Ask Mavae…" aria-label="Ask Mavae"></textarea>
+      <button class="mic" type="button" id="micBtn" aria-label="Talk to Mavae" title="Talk to Mavae">🎙️</button>
+      <button class="send" type="submit" id="sendBtn" aria-label="Send" disabled>↑</button>
+    </form>
+    <div class="hint" id="hint"></div>
+  </footer>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <nav class="drawer" id="drawer" aria-label="Conversations">
+    <h3><span>Conversations</span><button class="ibtn" type="button" id="drawerNew" aria-label="New chat">＋</button></h3>
+    <input type="search" id="search" placeholder="Search conversations">
+    <div class="convos" id="convos"></div>
+    <div class="links">
+      <a href="/mavae">📟 Mavae Home screen</a>
+      <a href="/mavae/send">📣 Message a Mavae device</a>
+      <a href="/">☰ Home Hub</a>
+    </div>
+  </nav>
+
+  <div class="sheet" id="sendSheet" hidden>
+    <h3>📣 Send this to a Mavae device</h3>
+    <div class="devlist" id="devList"></div>
+    <div class="tools"><button class="chip" type="button" id="sendCancel">Cancel</button></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  {% if actor_name %}{% include '_mavae.html' %}{% endif %}
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const ME = {{ (actor_name or '')|tojson }};
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+    const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+    if (!ME) { location.href = '/login?next=/mavae/app'; return; }
+    const state = { id: Number(new URLSearchParams(location.search).get('c')) || null, history: [], pending: null, busy: false,
+      voice: store.get('mavaeAppVoice', '1') === '1', convos: [], sending: '' };
+    const first = /^(administrator|admin)$/i.test(ME) ? 'there' : ME.split(' ')[0];
+    const h = new Date().getHours();
+    $('helloTitle').textContent = `${h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${first}.`;
+    function toast(m) { $('toast').textContent = m; $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2400); }
+    async function api(url, opts) {
+      const o = Object.assign({ credentials: 'same-origin' }, opts || {});
+      if (o.body && !(o.body instanceof FormData)) o.headers = { 'Content-Type': 'application/json' };
+      const r = await fetch(url, o);
+      const b = await r.json().catch(() => ({}));
+      if (r.status === 401) { location.href = '/login?next=/mavae/app'; throw new Error('Please sign in'); }
+      if (!r.ok || b.ok === false) throw Object.assign(new Error(b.error || 'Something went wrong'), { body: b });
+      return b;
+    }
+
+    // ---------------------------------------------------------------- the thread
+    const thread = $('thread');
+    function scrollDown() { requestAnimationFrame(() => { $('main').scrollTop = $('main').scrollHeight; }); }
+    function addTurn(question, label) {
+      $('hello').hidden = true;
+      const el = document.createElement('section');
+      el.className = 'turn';
+      el.innerHTML = `<div class="q">${label ? `<small>${esc(label)}</small>` : ''}${esc(question)}</div>
+        <div class="a"><span class="orb thinking" aria-hidden="true"></span><div><div class="body"><span class="typing"><span></span><span></span><span></span></span></div><div class="extra"></div></div></div>`;
+      thread.appendChild(el);
+      scrollDown();
+      return el;
+    }
+    function fillTurn(el, data, opts = {}) {
+      el.querySelector('.orb').classList.remove('thinking');
+      const body = el.querySelector('.body');
+      body.textContent = data.text || data.error || 'Sorry, I lost my train of thought.';
+      body.classList.toggle('err', !data.text && !!data.error);
+      const extra = el.querySelector('.extra');
+      let html = '';
+      if (data.sources && data.sources.length) {
+        html += `<div class="srcs">${data.sources.map((s, i) => `<a class="src" href="${esc(s.url)}" target="_blank" rel="noopener"><b>${i + 1} · ${esc(s.source || '')}</b><span>${esc(s.title || s.url)}</span></a>`).join('')}</div>`;
+      }
+      html += '<div class="tools">';
+      (data.choices || []).forEach((c) => { html += `<button class="chip primary" type="button" data-say="${esc(c)}">${esc(c)}</button>`; });
+      (data.actions || []).forEach((a) => { html += `<a class="chip" href="${esc(a.url)}">${esc(a.label)}</a>`; });
+      if (data.text) html += `<button class="chip" type="button" data-listen>🔊 Listen</button><button class="chip" type="button" data-copy>📋 Copy</button><button class="chip" type="button" data-device>📣 Send to a device</button>`;
+      html += '</div>';
+      extra.innerHTML = html;
+      el.dataset.text = data.text || '';
+      el.dataset.mood = data.mood || '';
+      if (!opts.quiet) scrollDown();
+    }
+    thread.addEventListener('click', async (e) => {
+      const turn = e.target.closest('.turn');
+      const say = e.target.closest('[data-say]');
+      if (say) return ask(say.dataset.say);
+      if (e.target.closest('[data-listen]')) return speak(turn.dataset.text, turn.dataset.mood, true);
+      if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(turn.dataset.text); toast('Copied'); } catch (_) { toast("Couldn't copy"); } return; }
+      if (e.target.closest('[data-device]')) return openSend(turn.dataset.text);
+      const undo = e.target.closest('[data-undo]');
+      if (undo && undo._steps) { undo.disabled = true; try { await window.Mavae.undo(undo._steps); undo.textContent = 'Undone'; } catch (err) { undo.disabled = false; toast(err.message); } }
+    });
+
+    // ---------------------------------------------------------------- asking
+    async function ask(text, speaker) {
+      text = String(text || '').trim();
+      if (!text || state.busy) return;
+      state.busy = true; $('sendBtn').disabled = true;
+      $('input').value = ''; autosize();
+      const el = addTurn(text, speaker && speaker !== ME ? `${speaker} asked` : '');
+      let data;
+      try {
+        data = await api('/api/mavae/chat', { method: 'POST', body: JSON.stringify({
+          message: text, history: state.history.slice(-10), page: '/mavae/app', pending: state.pending, speaker: speaker || null,
+          conversation_id: state.id, surface: 'app' }) });
+      } catch (err) { data = { error: err.message }; }
+      state.pending = data.pending || null;
+      if (data.conversation_id && data.conversation_id !== state.id) { state.id = data.conversation_id; history.replaceState(null, '', `/mavae/app?c=${state.id}`); loadConvos(); }
+      if (data.resume && data.resume.turns) { renderConversation(data.resume.turns); }
+      state.history.push({ role: 'user', text });
+      if (data['do'] && window.Mavae && window.Mavae.run) {
+        fillTurn(el, { text: 'On it…' });
+        try {
+          const steps = await window.Mavae.run(data['do'], data.as);
+          fillTurn(el, data);
+          if (steps && steps.length) {
+            const b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = 'Undo'; b.dataset.undo = '1'; b._steps = steps;
+            el.querySelector('.tools').prepend(b);
+          }
+        } catch (err) { fillTurn(el, { error: `I couldn't do that: ${err.message}` }); }
+      } else {
+        fillTurn(el, data);
+      }
+      if (data.text) { state.history.push({ role: 'assistant', text: data.text }); if (state.voice) speak(data.text, data.mood); }
+      state.busy = false; $('sendBtn').disabled = !$('input').value.trim();
+      if (data.actions && data.actions.some((a) => a.open)) toast('Tap the link to open it');
+    }
+    $('composer').addEventListener('submit', (e) => { e.preventDefault(); ask($('input').value); });
+    $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask($('input').value); } });
+    function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 144) + 'px'; $('sendBtn').disabled = !t.value.trim() || state.busy; }
+    $('input').addEventListener('input', autosize);
+    document.querySelectorAll('[data-suggest]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.suggest)));
+
+    // ---------------------------------------------------------------- her voice
+    let player = null;
+    function chunks(text) {
+      const parts = String(text).match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [text];
+      const out = []; let cur = '';
+      parts.forEach((p) => { if ((cur + p).length > 480 && cur) { out.push(cur.trim()); cur = p; } else cur += p; });
+      if (cur.trim()) out.push(cur.trim());
+      return out.slice(0, 6);
+    }
+    async function speak(text, mood, force) {
+      if (!text || (!state.voice && !force)) return;
+      if (player) { player.pause(); player = null; }
+      const token = (speak.token = (speak.token || 0) + 1);
+      for (const part of chunks(text)) {
+        if (token !== speak.token) return;
+        try {
+          const r = await fetch('/api/mavae/speech', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: part, mood: mood || null }) });
+          if (r.status !== 200) throw new Error('no voice');
+          const url = URL.createObjectURL(await r.blob());
+          await new Promise((resolve) => { player = new Audio(url); player.onended = resolve; player.onerror = resolve; player.play().catch(resolve); });
+          URL.revokeObjectURL(url);
+        } catch (_) {
+          if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(part); speechSynthesis.speak(u); }
+          return;
+        }
+      }
+    }
+    function paintVoice() { $('voiceBtn').classList.toggle('on', state.voice); $('voiceBtn').textContent = state.voice ? '🔊' : '🔈'; }
+    $('voiceBtn').addEventListener('click', () => { state.voice = !state.voice; store.set('mavaeAppVoice', state.voice ? '1' : '0'); if (!state.voice && player) player.pause(); paintVoice(); });
+    paintVoice();
+
+    // ---------------------------------------------------------------- talking (Mavae's ears, push to talk)
+    const mic = { ws: null, stop: null, live: false, rec: null };
+    function setLive(on, hint) { mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
+    function stopTalking() {
+      if (mic.stop) { mic.stop(); mic.stop = null; }
+      if (mic.ws) { try { mic.ws.close(); } catch (_) {} mic.ws = null; }
+      if (mic.rec) { try { mic.rec.stop(); } catch (_) {} mic.rec = null; }
+      setLive(false);
+    }
+    async function talkWithEars() {
+      const t = await api('/api/mavae/ears/ticket', { method: 'POST', body: '{}' });
+      if (!t.url || !window.MavaeMic) throw new Error('no ears');
+      return new Promise((resolve, reject) => {
+        const ws = new WebSocket(t.url);
+        ws.binaryType = 'arraybuffer';
+        mic.ws = ws;
+        const timer = setTimeout(() => { stopTalking(); reject(new Error('timeout')); }, 20000);
+        ws.onopen = () => {
+          window.MavaeMic.start((chunk) => { if (ws.readyState === 1) ws.send(chunk.buffer); }).then((stop) => {
+            mic.stop = stop; ws.send(JSON.stringify({ type: 'ptt' })); setLive(true, 'Listening… just talk');
+          }).catch((err) => { clearTimeout(timer); stopTalking(); reject(err); });
+        };
+        ws.onmessage = (e) => {
+          if (typeof e.data !== 'string') return;
+          let ev = {}; try { ev = JSON.parse(e.data); } catch (_) { return; }
+          if (ev.type === 'heard' && ev.text) { clearTimeout(timer); stopTalking(); resolve({ text: ev.text, speaker: ev.speaker }); }
+          if (ev.type === 'timeout') { clearTimeout(timer); stopTalking(); resolve(null); }
+        };
+        ws.onerror = () => { clearTimeout(timer); stopTalking(); reject(new Error('ears')); };
+      });
+    }
+    function talkWithBrowser() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return Promise.reject(new Error("This phone can't take voice here. Type instead?"));
+      return new Promise((resolve, reject) => {
+        const r = new SR(); mic.rec = r; r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 1;
+        r.onresult = (e) => { const text = e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ''; stopTalking(); resolve(text ? { text } : null); };
+        r.onerror = (e) => { stopTalking(); reject(new Error(e.error === 'not-allowed' ? 'Allow the microphone for this site.' : 'I didn’t catch that.')); };
+        r.onend = () => { if (mic.live) { stopTalking(); resolve(null); } };
+        r.start(); setLive(true, 'Listening… just talk');
+      });
+    }
+    $('micBtn').addEventListener('click', async () => {
+      if (mic.live) { stopTalking(); return; }
+      if (player) player.pause();
+      let heard = null;
+      try { heard = await talkWithEars(); }
+      catch (_) {
+        try { heard = await talkWithBrowser(); } catch (err) { setLive(false, err.message); return; }
+      }
+      if (heard && heard.text) ask(heard.text.replace(/^\W*(hey|hi|ok(ay)?)?[\s,]*ma\s?v\w*[,!.\s]*/i, ''), heard.speaker);
+      else setLive(false, 'I didn’t catch that. Tap 🎙️ and try again.');
+    });
+
+    // ---------------------------------------------------------------- conversations
+    function renderConversation(turns) {
+      thread.querySelectorAll('.turn').forEach((t) => t.remove());
+      $('hello').hidden = turns.length > 0;
+      state.history = [];
+      let q = null;
+      turns.forEach((t) => {
+        if (t.role === 'user') { q = t.text; return; }
+        const el = addTurn(q || '…');
+        fillTurn(el, t, { quiet: true });
+        state.history.push({ role: 'user', text: q || '' }, { role: 'assistant', text: t.text });
+        q = null;
+      });
+      scrollDown();
+    }
+    async function openConversation(id) {
+      try {
+        const c = await api(`/api/mavae/conversations/${id}`);
+        state.id = c.id; state.pending = null;
+        history.replaceState(null, '', `/mavae/app?c=${c.id}`);
+        renderConversation(c.turns || []);
+        closeDrawer(); paintConvos();
+      } catch (err) { toast(err.message); }
+    }
+    function newChat() {
+      state.id = null; state.history = []; state.pending = null;
+      history.replaceState(null, '', '/mavae/app');
+      thread.querySelectorAll('.turn').forEach((t) => t.remove());
+      $('hello').hidden = false; closeDrawer(); paintConvos(); $('input').focus();
+    }
+    async function loadConvos() {
+      try { state.convos = (await api('/api/mavae/conversations')).conversations || []; } catch (_) { state.convos = []; }
+      paintConvos();
+    }
+    function paintConvos() {
+      const term = $('search').value.trim().toLowerCase();
+      const list = state.convos.filter((c) => !term || c.title.toLowerCase().includes(term) || (c.preview || '').toLowerCase().includes(term));
+      const where = { app: '📱', device: '📟', hub: '🏠' };
+      $('convos').innerHTML = list.map((c) => `<button class="convo ${c.id === state.id ? 'on' : ''}" type="button" data-convo="${c.id}"><b>${esc(c.title)}</b>
+        <small>${where[c.started_on] || ''} ${esc(new Date(c.updated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</small></button>`).join('')
+        || '<p style="color:var(--muted)">No conversations yet. Everything you talk about with Mavae (here or on a Mavae Home screen) shows up here.</p>';
+    }
+    $('convos').addEventListener('click', (e) => { const b = e.target.closest('[data-convo]'); if (b) openConversation(Number(b.dataset.convo)); });
+    $('search').addEventListener('input', paintConvos);
+    function openDrawer() { $('drawer').classList.add('open'); $('scrim').hidden = false; loadConvos(); }
+    function closeDrawer() { $('drawer').classList.remove('open'); $('scrim').hidden = true; $('sendSheet').hidden = true; }
+    $('menuBtn').addEventListener('click', openDrawer);
+    $('scrim').addEventListener('click', closeDrawer);
+    $('newBtn').addEventListener('click', newChat);
+    $('drawerNew').addEventListener('click', newChat);
+
+    // ---------------------------------------------------------------- send to a Mavae Home device
+    async function openSend(text) {
+      state.sending = text;
+      $('devList').innerHTML = '<small>Loading devices…</small>';
+      $('sendSheet').hidden = false; $('scrim').hidden = false;
+      try {
+        const d = (await api('/api/mavae/devices')).devices || [];
+        $('devList').innerHTML = (d.length ? `<button type="button" data-to="all">📣 All Mavae devices</button>` : '<small>No Mavae Home devices yet.</small>')
+          + d.map((x) => `<button type="button" data-to="${esc(x.key)}">${x.online ? '🟢' : '⚪'} ${esc(x.name)}${x.room && x.room !== x.name ? ` · ${esc(x.room)}` : ''}${x.signed_in ? ` <small>(${esc(x.signed_in)})</small>` : ''}</button>`).join('');
+      } catch (err) { $('devList').innerHTML = `<small>${esc(err.message)}</small>`; }
+    }
+    $('devList').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-to]'); if (!b) return;
+      const fd = new FormData();
+      fd.append('to', b.dataset.to); fd.append('text', state.sending.slice(0, 500)); fd.append('from', /^(administrator|admin)$/i.test(ME) ? '' : ME); fd.append('kind', 'message');
+      try { const r = await api('/api/mavae/messages', { method: 'POST', body: fd }); toast(`Sent to ${r.sent_to.join(', ')}`); closeDrawer(); }
+      catch (err) { toast(err.message); }
+    });
+    $('sendCancel').addEventListener('click', closeDrawer);
+
+    // ---------------------------------------------------------------- start
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if (state.id) openConversation(state.id);
+    loadConvos();
+    autosize();
+  })();
+  </script>
+</body>
+</html>

@@ -16,6 +16,23 @@
   if (!fab || !panel) return;
   var me = panel.getAttribute('data-member') || '';
   var history = [];
+  // The saved conversation this panel is in (kept for 2 hours of quiet, across pages).
+  var CONVO_KEY = 'mavae.conversation';
+  var conversationId = null;
+  var currentMood = null;
+  try {
+    var saved = JSON.parse(localStorage.getItem(CONVO_KEY) || 'null');
+    if (saved && saved.id && Date.now() - saved.at < 2 * 3600 * 1000) conversationId = saved.id;
+  } catch (_) {}
+  function rememberConversation(id) {
+    conversationId = id || null;
+    try { if (id) localStorage.setItem(CONVO_KEY, JSON.stringify({ id: id, at: Date.now() })); else localStorage.removeItem(CONVO_KEY); } catch (_) {}
+  }
+  function surface() {
+    if (location.pathname.indexOf('/mavae/app') === 0) return 'app';
+    try { if (location.pathname === '/mavae' || localStorage.getItem('mavaeDeviceKey')) return 'device'; } catch (_) {}
+    return 'hub';
+  }
   var pending = null;
   var lastUndo = null; // undo steps for the last thing she did, if a correction says it was wrong
   var actingAs = me;   // who she answered as (a recognized voice can be one of the kids)
@@ -83,6 +100,19 @@
       var a = document.createElement('a');
       a.href = action.url;
       a.textContent = action.label;
+      row.appendChild(a);
+    });
+  }
+
+  // Where a web answer came from.
+  function addSources(div, sources) {
+    if (!sources || !sources.length) return;
+    var row = addRow(div);
+    sources.forEach(function (s, i) {
+      var a = document.createElement('a');
+      a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = (i + 1) + '. ' + (s.source || s.title || 'source');
+      a.title = s.title || s.url;
       row.appendChild(a);
     });
   }
@@ -190,7 +220,7 @@
     return fetch('/api/mavae/speech', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: forSpeech(text) })
+      body: JSON.stringify({ text: forSpeech(text), mood: currentMood })
     }).then(function (r) {
       if (r.status !== 200) throw new Error('no voice');
       return r.blob();
@@ -430,12 +460,16 @@
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null })
+      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null,
+        conversation_id: conversationId, surface: surface() })
     }).then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (data) {
         waiting.remove();
         var answer = data.text || data.error || 'Sorry, I lost my train of thought. Could you say that again?';
         history.push({ role: 'user', text: text });
+        currentMood = data.mood || null;
+        if (data.conversation_id) rememberConversation(data.conversation_id);
+        if (data.resume && data.resume.turns) showConversation(data.resume.turns, true);
         pending = data.pending || null;
         actingAs = data.as || me;
         // A correction ("no, I meant Costco") can mean the last thing she did was wrong.
@@ -453,6 +487,7 @@
         present(reply, answer, function () {
           addChoices(reply, data.choices);
           addLinks(reply, data.actions);
+          addSources(reply, data.sources);
         });
         var go = (data.actions || []).filter(function (a) { return a.open; })[0];
         if (go) setTimeout(function () { location.href = go.url; }, 1200);
@@ -654,6 +689,59 @@
     if (e.key === 'Escape' && panel.classList.contains('open')) { toggle(false); fab.focus(); }
   });
 
+  // ------------------------------------------------- past conversations
+  // Shows a saved conversation in the panel (from "pick up where we left off", or the list).
+  function showConversation(turns, keepLast) {
+    log.innerHTML = '';
+    history = [];
+    turns.forEach(function (t) {
+      var d = bubble(t.text, t.role === 'user');
+      if (t.role !== 'user') { addLinks(d, t.actions); addSources(d, t.sources); }
+      history.push({ role: t.role === 'user' ? 'user' : 'assistant', text: t.text });
+    });
+    if (keepLast) bubble(lastAsked, true);
+  }
+  function showConversationList() {
+    toggle(true);
+    log.innerHTML = '';
+    var head = bubble('Your conversations with me (any device):', false);
+    var row = addRow(head);
+    var fresh = document.createElement('button');
+    fresh.type = 'button'; fresh.className = 'mavae-chip'; fresh.textContent = '＋ New chat';
+    fresh.addEventListener('click', newChat);
+    row.appendChild(fresh);
+    fetch('/api/mavae/conversations', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (data) {
+      var list = (data && data.conversations) || [];
+      if (!list.length) { bubble('Nothing saved yet. Ask me anything and I’ll remember our chat.', false); return; }
+      var box = addRow(bubble('', false));
+      list.slice(0, 15).forEach(function (c) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'mavae-chip'; b.style.textAlign = 'left';
+        b.textContent = c.title + ' · ' + new Date(c.updated_at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+        b.addEventListener('click', function () {
+          fetch('/api/mavae/conversations/' + c.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (conv) {
+            if (!conv.ok) return;
+            rememberConversation(conv.id);
+            showConversation(conv.turns || [], false);
+            bubble('We’re back in “' + conv.title + '”. Go ahead!', false);
+          });
+        });
+        box.appendChild(b);
+      });
+    }).catch(function () { bubble('I couldn’t open your conversations just now.', false); });
+  }
+  function newChat() {
+    rememberConversation(null);
+    history = [];
+    log.innerHTML = '';
+    bubble('Fresh start! What’s on your mind?', false);
+    toggle(true);
+  }
+  var histBtn = document.getElementById('mavaeHistory');
+  if (histBtn) histBtn.addEventListener('click', showConversationList);
+  var newBtn = document.getElementById('mavaeNew');
+  if (newBtn) newBtn.addEventListener('click', newChat);
+
   // ------------------------------------------------- offers from the page
   // A page can have Mavae ask a yes/no question out loud, e.g. the Mavae Screen in
   // the morning: window.Mavae.offer({ text, yes: { label, url, say }, no: { label, say } }).
@@ -673,6 +761,13 @@
     if (typeof o.onAnswer === 'function') { try { o.onAnswer(yes); } catch (_) {} }
   }
   window.Mavae = window.Mavae || {};
+  // For the Mavae app: carry out a plan (shopping, chores, memos, stars) as `as`.
+  window.Mavae.run = function (plan, as) {
+    if (as) actingAs = as;
+    var run = runners[plan && plan.kind];
+    return run ? run(plan).then(function (undo) { changed(plan.kind); return undo; }) : Promise.reject(new Error('I can’t do that one here yet.'));
+  };
+  window.Mavae.undo = function (steps) { return runUndo(steps || []); };
   window.Mavae.offer = function (opts) {
     if (!opts || !opts.text) return;
     toggle(true);
