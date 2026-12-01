@@ -164,3 +164,35 @@ def test_mavae_pages_render(app):
     as_member(c, 'Mykal')
     assert c.get('/mavae').status_code == 200
     assert c.get('/mavae/send').status_code == 200
+
+
+def test_morning_channel_is_a_personal_setting(app):
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    me = c.put('/api/mavae/me', json={'prefs': {'morning_channel': 'Good Morning America'}}).get_json()['me']
+    assert me['prefs']['morning_channel'] == 'Good Morning America'
+    as_member(c, 'Mykal')
+    assert c.get('/api/mavae/me').get_json()['me']['prefs']['morning_channel'] == ''
+
+
+def test_weather_uses_a_household_location_and_news_survives_a_dead_feed(app, monkeypatch):
+    from app.blueprints import mavae_home
+    from app.services.weather_service import DailyForecast, WeatherData, WeatherService
+    mavae_home._CACHE.clear()
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    assert c.get('/api/mavae/weather').status_code == 404  # nobody has set a location yet
+    with app.app_context():
+        row = FamilyMember.query.filter_by(name='Rachel').first()
+        row.weather_latitude, row.weather_longitude, row.weather_location_name = 35.78, -78.64, 'Raleigh'
+        db.session.commit()
+    fake = WeatherData('Raleigh', 35.78, -78.64, 41.2, 2, 'Partly cloudy', 5.5, 60, 37.0, '', '',
+                       [DailyForecast('2026-12-01', 51, 34, 2, 'Partly cloudy', 10)])
+    monkeypatch.setattr(WeatherService, 'fetch_weather', classmethod(lambda cls, *a, **k: fake))
+    w = c.get('/api/mavae/weather').get_json()['weather']
+    assert w['temp'] == 41 and w['location'] == 'Raleigh' and w['days'][0]['high'] == 51
+
+    def boom(url):
+        raise OSError('feed down')
+    monkeypatch.setattr(mavae_home, '_read_feed', boom)
+    assert c.get('/api/mavae/news').get_json() == {'ok': True, 'headlines': []}

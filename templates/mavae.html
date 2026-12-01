@@ -10,12 +10,16 @@
     :root {
       --bg: radial-gradient(circle at 0% 0%, #fff8db 0%, #fdf2f8 30%, #f3ecff 62%, #e0e7ff 100%);
       --card: rgba(255,255,255,.88); --border: rgba(139,92,246,.16); --text: #2e1065; --muted: #6b5b8a; --purple: #7c3aed;
-      --bar: rgba(255,255,255,.72); --radius: 1.3rem; --gap: clamp(.5rem, .9vw, .9rem);
+      --bar: rgba(255,255,255,.72); --radius: 1.3rem; --gap: clamp(.5rem, .9vw, .9rem); --accent: #f59e0b;
       --fs: clamp(14px, .75vw + 6px, 20px);
     }
+    body.mode-morning { --bg: radial-gradient(circle at 10% 0%, #fff3c4 0%, #ffe4e6 35%, #fde7f3 60%, #e0e7ff 100%); --accent: #f97316; }
     body.mode-bedtime {
       --bg: radial-gradient(circle at 20% 0%, #312e81 0%, #1e1b4b 45%, #0f0a24 100%);
-      --card: rgba(30, 27, 75, .82); --border: rgba(165, 180, 252, .18); --text: #e0e7ff; --muted: #a5b4fc; --purple: #818cf8; --bar: rgba(15, 10, 36, .7);
+      --card: rgba(30, 27, 75, .82); --border: rgba(165, 180, 252, .18); --text: #e0e7ff; --muted: #a5b4fc; --purple: #818cf8; --bar: rgba(15, 10, 36, .7); --accent: #fbbf24;
+    }
+    body.mode-night {
+      --bg: #000; --card: #07050d; --border: rgba(127, 29, 29, .35); --text: #9f3a3a; --muted: #6b2a2a; --purple: #7f1d1d; --bar: #000; --accent: #7f1d1d;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -24,39 +28,123 @@
     .app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
 
     /* top bar */
-    .bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: .55rem 1rem; background: var(--bar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
-    .clock { font-size: 2.4em; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+    .bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: .5rem 1rem; background: var(--bar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    .clock { font-size: 2.2em; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
     .clock small { font-size: .38em; color: var(--muted); margin-left: .15em; }
-    .date { font-weight: 700; color: var(--muted); font-size: .9em; margin-top: .15rem; }
-    .center { display: flex; justify-content: center; gap: .5rem; align-items: center; }
-    .pill { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: .45em .9em; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .date { font-weight: 700; color: var(--muted); font-size: .88em; margin-top: .15rem; }
+    .center { display: flex; justify-content: center; gap: .45rem; align-items: center; }
+    .pill { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: .5em 1em; font-weight: 800; cursor: pointer; white-space: nowrap; }
     .pill.on { background: var(--purple); color: #fff; border-color: var(--purple); }
-    .actions { display: flex; gap: .45rem; align-items: center; }
+    .actions { display: flex; gap: .4rem; align-items: center; }
     .icon { position: relative; border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: .5em .85em; font-weight: 800; cursor: pointer; text-decoration: none; color: var(--text); white-space: nowrap; }
     .badge { position: absolute; top: -6px; right: -6px; min-width: 1.4em; height: 1.4em; border-radius: 999px; background: #f43f5e; color: #fff; font-size: .7em; display: grid; place-items: center; padding: 0 .3em; }
     .badge[hidden] { display: none; }
+    body.mode-night .bar, body.mode-night .dots { opacity: .5; }
+    body.mode-night .bar .clock, body.mode-night .bar .date { visibility: hidden; }
 
     /* pages */
     .pages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; min-height: 0; }
     .pages::-webkit-scrollbar { display: none; }
     .page { flex: 0 0 100%; width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; position: relative; }
     .page-inner { height: 100%; overflow-y: auto; padding: var(--gap); }
-    .page iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
-    body.mode-bedtime .page iframe { filter: brightness(.62) saturate(.8); }
-    .dots { display: flex; justify-content: center; gap: .4rem; padding: .45rem; background: var(--bar); border-top: 1px solid var(--border); }
+    .page iframe.full { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+    .dots { display: flex; justify-content: center; gap: .4rem; padding: .4rem; background: var(--bar); border-top: 1px solid var(--border); }
     .dot { border: 0; background: transparent; border-radius: 999px; padding: .4em .9em; font-weight: 800; color: var(--muted); cursor: pointer; }
     .dot.on { background: var(--purple); color: #fff; }
 
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(.7rem, 1.2vw, 1.2rem); }
-    .panel h2 { margin: 0 0 .6rem; font-size: 1.15em; display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(.7rem, 1.1vw, 1.1rem); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .panel > h2 { margin: 0 0 .55rem; font-size: 1.05em; display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+    .panel > h2 small { color: var(--muted); font-weight: 700; font-size: .75em; }
+    .panel .body { overflow-y: auto; min-height: 0; flex: 1; }
     .muted { color: var(--muted); }
+    .empty { color: var(--muted); padding: .6rem 0; }
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--gap); }
+    .link { border: 0; background: rgba(124,58,237,.12); color: var(--text); border-radius: 999px; padding: .35em .8em; font-weight: 800; cursor: pointer; font-size: .8em; }
 
-    /* routines */
+    /* scenes (the "Now" page) */
+    .scene { height: 100%; padding: var(--gap); display: grid; gap: var(--gap); min-height: 0; }
+    .scene.morning { grid-template-columns: 1fr 1.15fr 1fr; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "hello today news" "weather today tv"; }
+    .scene.day { grid-template-columns: 1.15fr 1fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "agenda tasks memos" "agenda photo side"; }
+    .scene.bedtime { grid-template-columns: 1fr 1.1fr 1.3fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "tonight cam sounds"; }
+    .scene.night { grid-template-columns: 1fr 1.25fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "left sounds"; background: #000; }
+    .hello { justify-content: center; }
+    .hello .big { font-size: 3.6em; font-weight: 900; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .hello .big small { font-size: .3em; color: var(--muted); }
+    .hello .greet { font-size: 1.35em; font-weight: 800; margin-top: .35rem; }
+    .wx-now { display: flex; align-items: center; gap: .8rem; }
+    .wx-now .em { font-size: 3.2em; }
+    .wx-now b { font-size: 2.4em; line-height: 1; }
+    .wx-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5em, 1fr)); gap: .4rem; margin-top: .7rem; }
+    .wx-days div { background: rgba(124,58,237,.08); border-radius: .9rem; padding: .45rem .3rem; text-align: center; font-weight: 700; font-size: .85em; }
+    .wx-days span { display: block; font-size: 1.6em; }
+    .ev { display: grid; grid-template-columns: 4.6em 1fr; gap: .6rem; padding: .5rem .55rem; border-radius: .9rem; margin-bottom: .35rem; background: rgba(124,58,237,.06); border-left: 5px solid var(--ev, var(--purple)); }
+    .ev.now { background: rgba(244,63,94,.1); }
+    .ev.mine b::after { content: " · you"; color: var(--accent); font-size: .8em; }
+    .ev-time { font-weight: 800; font-size: .9em; } .ev-time small { display: block; color: var(--muted); font-weight: 700; }
+    .ev-body b { display: block; } .ev-body span { color: var(--muted); font-size: .82em; }
+    .day-label { font-weight: 900; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: .72em; margin: .6rem 0 .3rem; }
+    .day-label:first-child { margin-top: 0; }
+    .task { display: flex; align-items: center; gap: .6rem; width: 100%; text-align: left; border: 0; background: transparent; padding: .5rem .2rem; border-bottom: 1px dashed var(--border); cursor: pointer; }
+    .task .box { flex: 0 0 auto; width: 1.6em; height: 1.6em; border-radius: .5em; border: 2px solid var(--purple); display: grid; place-items: center; color: transparent; font-weight: 900; }
+    .task.done .box { background: #22c55e; border-color: #22c55e; color: #fff; }
+    .task.done .t { text-decoration: line-through; color: var(--muted); }
+    .task small { display: block; color: var(--muted); font-size: .78em; }
+    .group { font-weight: 900; font-size: .75em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .7rem 0 .1rem; }
+    .group:first-child { margin-top: 0; }
+    .kids { display: grid; gap: .5rem; }
+    .kid { display: grid; grid-template-columns: 5em 1fr auto; gap: .6rem; align-items: center; border: 0; text-align: left; background: rgba(124,58,237,.08); border-radius: 1rem; padding: .55rem .8rem; cursor: pointer; }
+    .kid b { font-size: 1.05em; }
+    .meter { height: .55em; background: rgba(124,58,237,.15); border-radius: 999px; overflow: hidden; }
+    .meter i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #84cc16); border-radius: 999px; }
+    .news ol { margin: 0; padding-left: 1.2em; }
+    .news li { padding: .45rem 0; border-bottom: 1px dashed var(--border); line-height: 1.3; }
+    .news small { display: block; color: var(--muted); font-size: .75em; }
+    .tv { justify-content: space-between; background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #fff; border: 0; }
+    .tv h2 { color: #fff; } .tv .muted { color: #c4b5fd; }
+    .tv .chan { font-size: 1.6em; font-weight: 900; margin: .2rem 0 .6rem; }
+    .tv a { display: block; text-align: center; background: #fff; color: #4c1d95; border-radius: 1rem; padding: .8em; font-weight: 900; text-decoration: none; }
+    .memo { background: #fef9c3; color: #422006; border-radius: .8rem; padding: .6rem .7rem; margin-bottom: .5rem; box-shadow: 0 4px 10px rgba(0,0,0,.06); }
+    .memo small { display: block; color: #854d0e; font-weight: 700; margin-top: .25rem; font-size: .75em; }
+    .photo { position: relative; padding: 0; background: #0f0a1f; cursor: pointer; }
+    .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .stars { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+    .stars div { flex: 1; min-width: 6em; text-align: center; background: rgba(250, 204, 21, .18); border-radius: 1rem; padding: .5rem; font-weight: 800; }
+    .stars b { display: block; font-size: 1.6em; }
+    .tonight-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .tonight-grid div { background: rgba(165,180,252,.1); border-radius: 1rem; padding: .55rem .7rem; }
+    .tonight-grid small { display: block; color: var(--muted); font-weight: 800; font-size: .72em; text-transform: uppercase; letter-spacing: .05em; }
+    .scam { position: relative; background: #000; border-radius: 1rem; overflow: hidden; flex: 1; min-height: 8em; }
+    .scam img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .scam .label { position: absolute; left: .6rem; top: .5rem; color: #fff; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.8); font-size: .9em; }
+    .snd { position: absolute; right: .6rem; bottom: .6rem; border: 0; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; background: rgba(255,255,255,.9); color: #111; }
+    .snd.on { background: #22c55e; color: #fff; }
+    .slot { flex: 1; min-height: 12em; border-radius: 1rem; background: rgba(0,0,0,.15); display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
+    .noise { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; align-items: center; }
+    .chip { border: 2px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: .4em .85em; font-weight: 700; cursor: pointer; }
+    .chip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
+    /* night */
+    .scene.night .panel { background: #050308; border-color: rgba(127,29,29,.25); }
+    .night-clock { font-size: clamp(4rem, 10vw, 9rem); font-weight: 300; color: #8b1c1c; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+    .night-clock small { font-size: .3em; }
+    .night-date { color: #6b1d1d; font-weight: 700; margin: .3rem 0 .8rem; }
+    .scene.night .scam img { filter: brightness(.55) saturate(.6); }
+    .scene.night .snd { background: #2a0a0a; color: #c2410c; }
+    .scene.night .snd.on { background: #7f1d1d; color: #fecaca; }
+    .scene.night .chip { background: #0b0606; border-color: #3b0d0d; color: #9f3a3a; }
+    .scene.night .chip.on { background: #7f1d1d; color: #fecaca; }
+    .scene.night .slot { background: #0b0606; }
+    .lights { border: 1px solid #3b0d0d; background: #0b0606; color: #9f3a3a; border-radius: 999px; padding: .6em 1.1em; font-weight: 800; cursor: pointer; }
+
+    /* the one Moodist window: it floats over whichever scene slot is showing, so it keeps playing */
+    #moodist { position: fixed; z-index: 20; border: 0; border-radius: 1rem; background: #0b0b10; }
+    #moodist.away { left: -10000px !important; top: 0 !important; width: 640px !important; height: 480px !important; }
+    body.mode-night #moodist { filter: brightness(.6) saturate(.7); }
+
+    /* routines page */
     .kid-col h3 { margin: 0 0 .5rem; font-size: 1.5em; display: flex; justify-content: space-between; align-items: baseline; }
     .kid-col h3 small { font-size: .55em; color: var(--muted); }
     .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: .6rem; }
-    .step { position: relative; border: 3px solid var(--border); background: var(--card); border-radius: 1.2rem; padding: .7rem .4rem; text-align: center; cursor: pointer; transition: transform .1s ease; }
+    .step { position: relative; border: 3px solid var(--border); background: var(--card); border-radius: 1.2rem; padding: .7rem .4rem; text-align: center; cursor: pointer; }
     .step:active { transform: scale(.96); }
     .step .em { font-size: 3em; line-height: 1.1; display: block; }
     .step b { display: block; margin-top: .25rem; font-size: .95em; }
@@ -64,37 +152,22 @@
     .step.done::after { content: "✓"; position: absolute; top: .3rem; right: .45rem; width: 1.6em; height: 1.6em; border-radius: 50%; background: #22c55e; color: #fff; display: grid; place-items: center; font-weight: 900; }
     .step .rm { position: absolute; top: .25rem; left: .35rem; border: 0; background: #fee2e2; color: #b91c1c; border-radius: 999px; width: 1.7em; height: 1.7em; font-weight: 900; cursor: pointer; }
     .alldone { margin-top: .6rem; padding: .6rem .8rem; border-radius: 1rem; background: rgba(250, 204, 21, .2); font-weight: 800; text-align: center; }
-    .tonight { display: grid; grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); gap: .6rem; }
-    .tonight div { background: var(--card); border: 1px solid var(--border); border-radius: 1rem; padding: .6rem .8rem; }
-    .tonight small { display: block; color: var(--muted); font-weight: 700; font-size: .75em; text-transform: uppercase; letter-spacing: .05em; }
-    .tonight b { font-size: 1.15em; }
+    .panel.plain { display: block; overflow: visible; }
 
-    /* album */
+    /* album page */
     .album { position: absolute; inset: 0; background: #0f0a1f; }
     .album img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 1.4s ease; }
     .album img.bg { object-fit: cover; filter: blur(30px) brightness(.5); transform: scale(1.15); opacity: 1; transition: none; }
     .album img.show { opacity: 1; }
     .album .msg { position: absolute; inset: 0; display: grid; place-items: center; color: #e9d5ff; text-align: center; padding: 2rem; }
 
-    /* cameras */
+    /* cameras page */
     .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--gap); }
     .cam { position: relative; border-radius: 1rem; overflow: hidden; background: #000; aspect-ratio: 16 / 9; cursor: pointer; }
     .cam img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .cam .label { position: absolute; left: .6rem; top: .5rem; color: #fff; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
-    .cam .snd { position: absolute; right: .6rem; bottom: .6rem; border: 0; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; background: rgba(255,255,255,.88); color: #111; }
-    .cam .snd.on { background: #22c55e; color: #fff; }
     .cam.big { grid-column: 1 / -1; }
     .cam.kids { outline: 3px solid #f59e0b; }
-
-    /* sounds */
-    .sounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: .7rem; }
-    .snd-btn { border: 3px solid var(--border); background: var(--card); border-radius: 1.3rem; padding: 1.1rem .6rem; font-weight: 900; font-size: 1.15em; cursor: pointer; }
-    .snd-btn span { display: block; font-size: 2.2em; }
-    .snd-btn.fav::before { content: "★ favourite"; display: block; font-size: .6em; color: var(--muted); }
-    .snd-btn.on { border-color: var(--purple); background: rgba(124, 58, 237, .18); }
-    .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: .8rem; }
-    input[type=range] { width: min(26em, 100%); accent-color: var(--purple); }
-    .moodist { width: 100%; height: 60vh; border: 0; border-radius: 1rem; margin-top: .8rem; background: #fff; }
 
     /* messages */
     .msg-item { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; padding: .6rem 0; border-bottom: 1px dashed var(--border); }
@@ -104,30 +177,30 @@
     .msg-item.unread .who::after { content: " • new"; color: #f43f5e; }
     .play { border: 0; border-radius: 999px; background: var(--purple); color: #fff; font-weight: 800; padding: .5em .9em; cursor: pointer; }
     .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .chip { border: 2px solid var(--border); background: var(--card); border-radius: 999px; padding: .4em .85em; font-weight: 700; cursor: pointer; }
-    .chip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
-    textarea, input[type=text], input[type=time], select { width: 100%; font: inherit; padding: .65rem .8rem; border: 2px solid var(--border); border-radius: .9rem; background: rgba(255,255,255,.9); color: #2e1065; }
+    textarea, input[type=text], input[type=time], input[type=password], select { width: 100%; font: inherit; padding: .65rem .8rem; border: 2px solid var(--border); border-radius: .9rem; background: rgba(255,255,255,.9); color: #2e1065; }
     .rec { border: 0; border-radius: 999px; padding: .8em 1.2em; font-weight: 900; cursor: pointer; background: #fee2e2; color: #b91c1c; }
     .rec.live { background: #dc2626; color: #fff; animation: pulse 1s ease-in-out infinite; }
     @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, .2); } }
     .primary { border: 0; border-radius: 1rem; padding: .85em 1.3em; font-weight: 900; cursor: pointer; background: var(--purple); color: #fff; }
     .secondary { border: 0; border-radius: 1rem; padding: .85em 1.3em; font-weight: 800; cursor: pointer; background: rgba(124,58,237,.14); color: var(--text); }
     label.lbl { display: block; font-weight: 800; font-size: .82em; color: var(--muted); margin: .7rem 0 .3rem; }
+    .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: .8rem; }
+    .kind { display: inline-flex; gap: .3rem; background: rgba(124,58,237,.1); border-radius: 999px; padding: .25rem; }
+    .kind button { border: 0; background: transparent; border-radius: 999px; padding: .4em .9em; font-weight: 800; cursor: pointer; }
+    .kind button.on { background: var(--purple); color: #fff; }
 
-    /* incoming message overlay */
+    /* overlays */
     .incoming { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; padding: 2rem; background: rgba(15, 10, 36, .55); }
     .incoming.open { display: flex; }
     .incoming .card { width: 100%; max-width: 760px; max-height: calc(100dvh - 4rem); overflow-y: auto; background: #fff; color: #2e1065; border-radius: 1.6rem; padding: 1.6rem; text-align: center; box-shadow: 0 30px 70px rgba(0,0,0,.4); }
     .incoming h3 { margin: 0; font-size: 1.1em; color: #6b5b8a; }
     .incoming p { font-size: 2em; font-weight: 800; margin: .5rem 0 1rem; line-height: 1.25; }
-
-    /* sheet (settings) */
     .sheet-wrap { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: clamp(1rem, 4vw, 2.5rem); background: rgba(15, 10, 36, .5); }
     .sheet-wrap.open { display: flex; }
     .sheet, .incoming .card { --text: #2e1065; --muted: #6b5b8a; --border: rgba(139,92,246,.22); --purple: #7c3aed; --card: #fff; }
     .sheet { width: 100%; max-width: 640px; max-height: calc(100dvh - 2 * clamp(1rem, 4vw, 2.5rem)); overflow-y: auto; background: #fff; color: #2e1065; border-radius: 1.5rem; padding: 1.4rem; }
     .sheet h3 { margin: 0 0 .4rem; font-size: 1.3em; }
-    .who-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); gap: .6rem; margin-top: .6rem; }
+    .whogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr)); gap: .6rem; margin-top: .6rem; }
     .whoc { border: 3px solid var(--border); background: #fff; border-radius: 1.2rem; padding: .8rem .4rem; font-weight: 800; cursor: pointer; text-align: center; }
     .whoc .av { width: 3em; height: 3em; border-radius: 50%; margin: 0 auto .35rem; display: grid; place-items: center; font-size: 1.3em; color: #fff; background: linear-gradient(135deg, #8b5cf6, #ec4899); }
     .whoc.on { border-color: var(--purple); background: rgba(124,58,237,.1); }
@@ -135,21 +208,17 @@
     .sec { margin-top: 1.1rem; padding-top: .9rem; border-top: 2px dashed var(--border); }
     .sec h4 { margin: 0; font-size: 1.05em; }
     .sec p { margin: .15rem 0 0; color: var(--muted); font-size: .85em; }
-    .kind { display: inline-flex; gap: .3rem; background: rgba(124,58,237,.1); border-radius: 999px; padding: .25rem; }
-    .kind button { border: 0; background: transparent; border-radius: 999px; padding: .4em .9em; font-weight: 800; cursor: pointer; }
-    .kind button.on { background: var(--purple); color: #fff; }
     .times { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
     .err { color: #be123c; font-weight: 700; min-height: 1.2em; margin-top: .5rem; }
 
-    /* night: almost black, dim red clock; tap to peek for a minute */
-    .night { position: fixed; inset: 0; z-index: 50; background: #000; display: none; align-items: center; justify-content: center; flex-direction: column; cursor: pointer; }
-    body.mode-night:not(.peek) .night { display: flex; }
-    body.mode-night.peek .app { filter: brightness(.45); }
-    .night .nclock { color: #7f1d1d; opacity: .55; font-size: clamp(5rem, 14vw, 13rem); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-    .night .ndate { color: #7f1d1d; opacity: .4; font-weight: 600; margin-top: .3rem; }
-    .night .ncam { position: absolute; right: 1.2rem; bottom: 1.2rem; width: min(34vw, 420px); aspect-ratio: 16 / 9; border-radius: .8rem; overflow: hidden; opacity: .32; }
-    .night .ncam img { width: 100%; height: 100%; object-fit: cover; }
-    .night .nsound { position: absolute; left: 1.2rem; bottom: 1.2rem; color: #7f1d1d; opacity: .45; font-weight: 700; }
+    /* lights out: almost black, dim red clock; Moodist and camera sound keep playing underneath */
+    .dark { position: fixed; inset: 0; z-index: 50; background: #000; display: none; align-items: center; justify-content: center; flex-direction: column; cursor: pointer; }
+    body.lights-out .dark { display: flex; }
+    .dark .nclock { color: #7f1d1d; opacity: .55; font-size: clamp(5rem, 14vw, 13rem); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+    .dark .ndate { color: #7f1d1d; opacity: .4; font-weight: 600; margin-top: .3rem; }
+    .dark .ncam { position: absolute; right: 1.2rem; bottom: 1.2rem; width: min(34vw, 420px); aspect-ratio: 16 / 9; border-radius: .8rem; overflow: hidden; opacity: .3; }
+    .dark .ncam img { width: 100%; height: 100%; object-fit: cover; }
+    .dark .nhint { position: absolute; left: 1.2rem; bottom: 1.2rem; color: #7f1d1d; opacity: .45; font-weight: 700; }
     .toast { position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%) translateY(250%); opacity: 0; background: #2e1065; color: #fff; padding: .8rem 1.2rem; border-radius: 999px; font-weight: 700; transition: transform .25s ease, opacity .25s ease; z-index: 80; }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
   </style>
@@ -160,66 +229,44 @@
       <div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div>
       <div class="center" id="modes">
         <button class="pill" data-mode="morning">☀️ Morning</button>
-        <button class="pill" data-mode="day">🏠 Day</button>
+        <button class="pill" data-mode="day">🏠 Daytime</button>
         <button class="pill" data-mode="bedtime">🌙 Bedtime</button>
         <button class="pill" data-mode="night">🌑 Night</button>
       </div>
       <div class="actions">
         <button class="icon" type="button" id="whoBtn" title="Who's using this screen">👤 <span id="whoName">Sign in</span></button>
-        <button class="icon" type="button" data-goto="messages">✉️ Messages<span class="badge" id="unread" hidden>0</span></button>
+        <button class="icon" type="button" data-goto="messages" title="Messages">✉️<span class="badge" id="unread" hidden>0</span></button>
         <a class="icon" href="/">☰ Home Hub</a>
         <a class="icon" href="{{ millitoptv_url }}">📺 MILLITOP TV</a>
-        <button class="icon" type="button" id="settingsBtn" title="This device">⚙️</button>
+        <button class="icon" type="button" id="settingsBtn" title="Settings">⚙️</button>
       </div>
     </header>
 
     <main class="pages" id="pages">
-      <section class="page" data-page="home"><iframe id="homeFrame" title="Home screen" data-src="/home-screen?embed=1"></iframe></section>
-
+      <section class="page" data-page="now"><div class="scene day" id="scene"></div></section>
+      <section class="page" data-page="homescreen"><iframe class="full" id="homeFrame" title="Home screen" data-src="/home-screen?embed=1"></iframe></section>
       <section class="page" data-page="routines"><div class="page-inner">
-        <div class="panel" style="margin-bottom:var(--gap)">
+        <div class="panel plain" style="margin-bottom:var(--gap)">
           <h2><span id="routineTitle">☀️ Morning routine</span>
             <span class="chips"><button class="chip" data-routine="morning">☀️ Morning</button><button class="chip" data-routine="bedtime">🌙 Bedtime</button><button class="chip" id="editSteps">✏️ Edit steps</button></span></h2>
-          <div id="tonight" class="tonight" hidden></div>
         </div>
         <div class="grid2" id="routineKids"></div>
-        <div class="panel" id="addStep" hidden style="margin-top:var(--gap)">
+        <div class="panel plain" id="addStep" hidden style="margin-top:var(--gap)">
           <h2>Add a step</h2>
           <div class="row"><input type="text" id="newEmoji" maxlength="4" style="max-width:5em;text-align:center" value="⭐"><input type="text" id="newTitle" maxlength="60" placeholder="e.g. Feed the fish" style="flex:1"><button class="primary" id="addStepBtn">Add</button></div>
         </div>
       </div></section>
-
       <section class="page" data-page="album"><div class="album" id="album">
         <img class="bg" id="alBg" alt="" aria-hidden="true"><img id="alA" alt="Family photo"><img id="alB" alt="Family photo">
         <div class="msg" id="alMsg">Loading photos…</div>
       </div></section>
-
       <section class="page" data-page="cameras"><div class="page-inner">
-        <div class="panel"><h2>📷 Cameras <span class="muted" style="font-size:.7em">Tap a camera to make it big · 🔊 for sound</span></h2>
-          <div class="cams" id="cams"><div class="muted">Loading cameras…</div></div></div>
+        <div class="panel plain"><h2>📷 Cameras <small>Tap a camera to make it big · 🔈 for sound</small></h2><div class="cams" id="cams"></div></div>
       </div></section>
-
-      <section class="page" data-page="sounds"><div class="page-inner">
-        <div class="panel">
-          <h2>🌙 Sleep sounds <span class="muted" id="soundStatus" style="font-size:.7em">Off</span></h2>
-          <div class="sounds">
-            <button class="snd-btn" data-sound="white"><span>🤍</span>White noise</button>
-            <button class="snd-btn" data-sound="pink"><span>🩷</span>Pink noise</button>
-            <button class="snd-btn" data-sound="brown"><span>🤎</span>Brown noise</button>
-            <button class="snd-btn" data-sound="off"><span>⏹️</span>Stop</button>
-          </div>
-          <div class="row"><b>Volume</b><input type="range" id="vol" min="0" max="100" value="45"></div>
-          <div class="row"><b>Sleep timer</b><span class="chips" id="timer">
-            <button class="chip on" data-min="0">All night</button><button class="chip" data-min="30">30 min</button><button class="chip" data-min="60">1 hour</button><button class="chip" data-min="120">2 hours</button></span></div>
-          <p class="muted" id="moodistNote" style="margin:.8rem 0 0"></p>
-          <iframe class="moodist" id="moodist" title="Moodist" hidden></iframe>
-        </div>
-      </div></section>
-
       <section class="page" data-page="messages"><div class="page-inner">
         <div class="grid2">
-          <div class="panel"><h2>✉️ Messages for <span id="devName">this device</span></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
-          <div class="panel"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
+          <div class="panel plain"><h2>✉️ Messages for <span id="devName">this device</span></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
+          <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
             <p class="muted" id="kindHelp" style="margin:0">A message pops up on the devices you choose. Text, voice or both.</p>
             <label class="lbl">To which device?</label><div class="chips" id="sendTo"></div>
             <label class="lbl">From</label><div class="chips" id="sendFrom"></div>
@@ -232,19 +279,21 @@
     </main>
 
     <nav class="dots" id="dots">
-      <button class="dot" data-goto="home">🏠 Home</button>
+      <button class="dot" data-goto="now" id="nowDot">🏠 Daytime</button>
+      <button class="dot" data-goto="homescreen">🧩 Home Screen</button>
       <button class="dot" data-goto="routines">✅ Routines</button>
       <button class="dot" data-goto="album">📷 Album</button>
       <button class="dot" data-goto="cameras">🎥 Cameras</button>
-      <button class="dot" data-goto="sounds">🌙 Sounds</button>
       <button class="dot" data-goto="messages">✉️ Messages</button>
     </nav>
   </div>
 
-  <div class="night" id="night">
+  <iframe id="moodist" class="away" title="Moodist sleep sounds" allow="autoplay"></iframe>
+
+  <div class="dark" id="dark">
     <div class="nclock" id="nclock">--:--</div>
     <div class="ndate" id="ndate"></div>
-    <div class="nsound" id="nsound"></div>
+    <div class="nhint">Sounds keep playing · tap to see the screen</div>
     <div class="ncam" id="ncam" hidden><img id="ncamImg" alt=""></div>
   </div>
 
@@ -257,11 +306,8 @@
   <div class="sheet-wrap" id="whoWrap"><form class="sheet" id="whoSheet" autocomplete="off">
     <h3>👋 Who's here?</h3>
     <p class="muted" style="margin:0">Tap your name. Your Home Hub sign-in and your own Mavae settings come with you to every Mavae device.</p>
-    <div class="who-grid" id="whoGrid"></div>
-    <div id="pinBox" hidden>
-      <label class="lbl" for="pinInput">PIN for <span id="pinFor"></span></label>
-      <input type="password" inputmode="numeric" maxlength="8" id="pinInput" class="pin" autocomplete="off">
-    </div>
+    <div class="whogrid" id="whoGrid"></div>
+    <div id="pinBox" hidden><label class="lbl" for="pinInput">PIN for <span id="pinFor"></span></label><input type="password" inputmode="numeric" maxlength="8" id="pinInput" class="pin" autocomplete="off"></div>
     <div class="err" id="whoErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="whoCancel">Cancel</button><button class="primary" type="submit" id="whoGo" hidden>Switch</button></div>
   </form></div>
@@ -274,21 +320,20 @@
     <label class="lbl">When each mode starts</label>
     <div class="times">
       <div><small>☀️ Morning</small><input type="time" id="tMorning"></div>
-      <div><small>🏠 Day</small><input type="time" id="tDay"></div>
+      <div><small>🏠 Daytime</small><input type="time" id="tDay"></div>
       <div><small>🌙 Bedtime</small><input type="time" id="tBedtime"></div>
       <div><small>🌑 Night</small><input type="time" id="tNight"></div>
     </div>
     <label class="lbl" for="sCam">Kids' camera</label><select id="sCam"><option value="">None</option></select>
-    <label class="row" style="margin-top:.6rem"><input type="checkbox" id="sNightCam"> Show the kids' camera (very dim) in Night mode</label>
+    <label class="row" style="margin-top:.6rem"><input type="checkbox" id="sNightCam"> Keep the kids' camera (very dim) on the lights-out screen</label>
     <div class="sec"><h4>👤 My settings · <span id="pName"></span></h4><p>These follow you. Sign in on any Mavae device and it sets itself up your way.</p></div>
-    <label class="lbl" for="pStart">Open on this page when I sign in</label>
-    <select id="pStart"><option value="home">🏠 Home</option><option value="routines">✅ Routines</option><option value="album">📷 Album</option><option value="cameras">🎥 Cameras</option><option value="sounds">🌙 Sounds</option><option value="messages">✉️ Messages</option></select>
+    <label class="lbl" for="pChannel">My morning TV channel (MILLITOP TV)</label><input type="text" id="pChannel" maxlength="80" placeholder="e.g. Good Morning America">
     <div class="times" style="margin-top:.3rem">
-      <div><label class="lbl" for="pSound">Favourite sleep sound</label><select id="pSound"><option value="white">🤍 White noise</option><option value="pink">🩷 Pink noise</option><option value="brown">🤎 Brown noise</option></select></div>
-      <div><label class="lbl" for="pTimer">Sleep timer</label><select id="pTimer"><option value="0">All night</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
+      <div><label class="lbl" for="pSound">Simple noise (if Moodist is off)</label><select id="pSound"><option value="white">🤍 White noise</option><option value="pink">🩷 Pink noise</option><option value="brown">🤎 Brown noise</option></select></div>
+      <div><label class="lbl" for="pTimer">At night, lights out after</label><select id="pTimer"><option value="0">Never</option><option value="2">2 min</option><option value="5">5 min</option><option value="15">15 min</option></select></div>
     </div>
     <label class="row" style="margin-top:.6rem"><input type="checkbox" id="pClock"> 24-hour clock</label>
-    <label class="row"><input type="checkbox" id="pAuto"> Jump to the routine at morning and bedtime</label>
+    <label class="row"><input type="checkbox" id="pAuto"> Show the new screen when the mode changes</label>
     <label class="row"><input type="checkbox" id="pChime"> Chime when a message arrives</label>
     <div class="err" id="sErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="sCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
@@ -302,14 +347,22 @@
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     const pad = (n) => String(n).padStart(2, '0');
     const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
     const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
     const MOODIST = {{ (moodist_url or '')|tojson }};
+    const TV_URL = {{ (millitoptv_url or '')|tojson }};
     const ME = {{ (actor_name or '')|tojson }};
-    const PAGES = ['home', 'routines', 'album', 'cameras', 'sounds', 'messages'];
-    const state = { device: null, people: [], mode: 'day', manual: null, page: 'home', routine: 'morning', editing: false,
-      seenIds: new Set(JSON.parse(store.get('mavaeSeen', '[]'))), cams: [], soundOn: null, peekUntil: 0, devices: [],
-      me: { name: ME, prefs: { start_page: 'home', sound: 'white', volume: 45, sleep_timer: 0, clock_24h: false, auto_routines: true, chime: true } }, kind: 'message' };
+    const PAGES = ['now', 'homescreen', 'routines', 'album', 'cameras', 'messages'];
+    const MODE_LABEL = { morning: '☀️ Morning', day: '🏠 Daytime', bedtime: '🌙 Bedtime', night: '🌑 Night' };
+    const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const state = {
+      device: null, people: [], children: [], mode: null, manual: null, page: 'now', routine: 'morning', editing: false,
+      seenIds: new Set(JSON.parse(store.get('mavaeSeen', '[]'))), cams: [], devices: [], kind: 'message',
+      me: { name: ME, prefs: { start_page: 'home', sound: 'white', volume: 45, sleep_timer: 5, clock_24h: false, auto_routines: true, chime: true, morning_channel: '' } },
+      data: { weather: null, weatherError: '', news: null, events: null, tasks: null, summary: null, kids: {}, tonight: null }, lastTouch: Date.now(),
+    };
     const P = () => state.me.prefs;
+    const isKid = () => !!state.me.name && state.children.includes(state.me.name);
 
     async function api(url, options) {
       const opts = Object.assign({ credentials: 'same-origin' }, options || {});
@@ -321,9 +374,19 @@
       return body;
     }
     function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+    const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    function clockText(d = new Date()) {
+      const h = d.getHours();
+      return P().clock_24h ? { t: `${pad(h)}:${pad(d.getMinutes())}`, ap: '' } : { t: `${((h + 11) % 12) + 1}:${pad(d.getMinutes())}`, ap: h < 12 ? 'AM' : 'PM' };
+    }
+    function time12(hhmm) {
+      if (!hhmm) return '';
+      const [H, M] = hhmm.split(':').map(Number);
+      if (P().clock_24h) return `${pad(H)}:${pad(M)}`;
+      return `${((H + 11) % 12) + 1}${M ? `:${pad(M)}` : ''} ${H < 12 ? 'am' : 'pm'}`;
+    }
 
-    // ------------------------------------------------------------ clock & modes
-    function hm(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+    // ================================================================ modes
     function scheduledMode(now) {
       const s = (state.device && state.device.settings.schedule) || { morning: '06:30', day: '09:00', bedtime: '19:00', night: '20:30' };
       const t = hm(now);
@@ -334,45 +397,48 @@
     }
     function tick() {
       const now = new Date();
-      const h = now.getHours();
-      const time = P().clock_24h ? `${pad(h)}:${pad(now.getMinutes())}` : `${((h + 11) % 12) + 1}:${pad(now.getMinutes())}`;
-      $('clock').innerHTML = P().clock_24h ? time : `${time}<small>${h < 12 ? 'AM' : 'PM'}</small>`;
-      $('nclock').textContent = time;
+      const c = clockText(now);
+      const html = `${c.t}${c.ap ? `<small>${c.ap}</small>` : ''}`;
+      $('clock').innerHTML = html;
+      $('nclock').textContent = c.t;
+      document.querySelectorAll('[data-clock]').forEach((el) => { el.innerHTML = html; });
       const dateText = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
       $('date').textContent = dateText; $('ndate').textContent = dateText;
+      document.querySelectorAll('[data-date]').forEach((el) => { el.textContent = dateText; });
       const scheduled = scheduledMode(now);
-      // a manual choice lasts until the schedule moves on to the next mode
-      if (state.manual && state.manual.from !== scheduled) state.manual = null;
-      setMode(state.manual ? state.manual.mode : scheduled);
-      document.body.classList.toggle('peek', Date.now() < state.peekUntil);
+      if (state.manual && state.manual.from !== scheduled) state.manual = null; // a manual choice lasts until the schedule moves on
+      setMode(state.manual ? state.manual.mode : scheduled, false);
+      const mins = Number(P().sleep_timer || 0);
+      if (state.mode === 'night' && mins && Date.now() - state.lastTouch > mins * 60000) lightsOut(true);
     }
-    function setMode(mode) {
-      if (mode === state.mode) return;
-      const prev = state.mode;
+    function setMode(mode, fromButton) {
+      if (mode === state.mode && !fromButton) return;
+      const changed = mode !== state.mode;
       state.mode = mode;
       ['morning', 'day', 'bedtime', 'night'].forEach((m) => document.body.classList.toggle(`mode-${m}`, m === mode));
       document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
-      if (mode === 'morning' && prev !== 'morning') { state.routine = 'morning'; if (P().auto_routines) goto('routines'); loadRoutine(); }
-      if (mode === 'bedtime' && prev !== 'bedtime') { state.routine = 'bedtime'; if (P().auto_routines) goto('routines'); loadRoutine(); }
-      if (mode === 'night') { stopCams(); goto('home'); updateNightCam(); }
-      else { $('ncam').hidden = true; $('ncamImg').removeAttribute('src'); if (state.page === 'cameras') startCams(); }
+      $('nowDot').textContent = MODE_LABEL[mode];
+      if (mode !== 'night') lightsOut(false);
+      if (changed) renderScene();
+      if (fromButton || (changed && P().auto_routines)) goto('now');
+      updateDarkCam();
     }
     $('modes').addEventListener('click', (e) => {
       const b = e.target.closest('[data-mode]'); if (!b) return;
       state.manual = { mode: b.dataset.mode, from: scheduledMode(new Date()) };
-      if (b.dataset.mode === 'night') state.peekUntil = 0;
-      tick();
+      state.lastTouch = Date.now();
+      setMode(b.dataset.mode, true);
     });
-    function wake() { if (state.mode === 'night') { state.peekUntil = Date.now() + 60000; tick(); } }
-    $('night').addEventListener('click', wake);
+    function lightsOut(on) { document.body.classList.toggle('lights-out', !!on); }
+    $('dark').addEventListener('click', () => { state.lastTouch = Date.now(); lightsOut(false); });
+    document.addEventListener('pointerdown', () => { state.lastTouch = Date.now(); }, { passive: true, capture: true });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data) return;
       if (e.data.type === 'mavae-swipe') goto(PAGES[Math.max(0, Math.min(PAGES.length - 1, PAGES.indexOf(state.page) + (e.data.dir === 'next' ? 1 : -1)))]);
-      if (e.data.type === 'mavae-activity') wake();
+      if (e.data.type === 'mavae-activity') { state.lastTouch = Date.now(); lightsOut(false); }
     });
-    document.addEventListener('pointerdown', () => { if (state.mode === 'night') wake(); }, { passive: true });
 
-    // ------------------------------------------------------------ pages
+    // ================================================================ pages
     const pagesEl = $('pages');
     function goto(name) {
       const idx = PAGES.indexOf(name); if (idx < 0) return;
@@ -380,59 +446,355 @@
       onPage(name);
     }
     function onPage(name) {
-      if (state.page === name && name !== 'home') return;
+      const was = state.page;
       state.page = name;
       document.querySelectorAll('.dot').forEach((d) => d.classList.toggle('on', d.dataset.goto === name));
-      if (name === 'home') { const f = $('homeFrame'); if (!f.src) f.src = f.dataset.src; }
-      if (name === 'cameras' && state.mode !== 'night') startCams(); else stopCams();
+      if (name === 'homescreen') { const f = $('homeFrame'); if (!f.src) f.src = f.dataset.src; }
+      if (name === 'cameras') startCams(); else if (was === 'cameras') stopCams();
       if (name === 'album') startAlbum(); else stopAlbum();
       if (name === 'routines') loadRoutine();
       if (name === 'messages') markAllRead();
+      sceneCams(name === 'now');
+      dockMoodist();
     }
     let scrollT = null;
     pagesEl.addEventListener('scroll', () => {
+      dockMoodist();
       clearTimeout(scrollT);
-      scrollT = setTimeout(() => onPage(PAGES[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'home'), 120);
+      scrollT = setTimeout(() => { const n = PAGES[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'now'; if (n !== state.page) onPage(n); dockMoodist(); }, 120);
     }, { passive: true });
     document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goto(g.dataset.goto); });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') goto(PAGES[Math.min(PAGES.length - 1, PAGES.indexOf(state.page) + 1)]);
-      if (e.key === 'ArrowLeft') goto(PAGES[Math.max(0, PAGES.indexOf(state.page) - 1)]);
-    });
-    window.addEventListener('resize', () => pagesEl.scrollTo({ left: PAGES.indexOf(state.page) * pagesEl.clientWidth }));
+    window.addEventListener('resize', () => { pagesEl.scrollTo({ left: PAGES.indexOf(state.page) * pagesEl.clientWidth }); dockMoodist(); });
 
-    // ------------------------------------------------------------ routines
+    // ================================================================ Moodist (one window, kept alive)
+    const moodist = $('moodist');
+    function dockMoodist() {
+      const slot = document.querySelector('#scene [data-slot="moodist"]');
+      if (!MOODIST || !slot) { moodist.classList.add('away'); return; }
+      if (!moodist.src) moodist.src = MOODIST;
+      const r = slot.getBoundingClientRect();
+      const onScreen = r.width > 40 && r.right > 0 && r.left < innerWidth;
+      moodist.classList.toggle('away', !onScreen);
+      if (onScreen) Object.assign(moodist.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    }
+
+    // simple generated noise, for when Moodist isn't reachable
+    let actx = null;
+    function audioCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+    const noise = { node: null, kind: null };
+    function playNoise(kind) {
+      if (noise.node) { try { noise.node.stop(); } catch (_) {} }
+      noise.node = null; noise.kind = null;
+      if (kind !== 'off') {
+        const c = audioCtx(); const len = c.sampleRate * 4; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          if (kind === 'pink') { b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852; b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926; }
+          else if (kind === 'brown') { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; }
+          else d[i] = w * .5;
+        }
+        const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+        const gain = c.createGain(); gain.gain.value = Number(P().volume || 45) / 100;
+        src.connect(gain).connect(c.destination); src.start();
+        noise.node = src; noise.kind = kind;
+      }
+      document.querySelectorAll('[data-noise]').forEach((b) => b.classList.toggle('on', b.dataset.noise === noise.kind));
+    }
+    document.addEventListener('click', (e) => { const n = e.target.closest('[data-noise]'); if (n) playNoise(n.dataset.noise); });
+    function beep(freq = 880, ms = 130, when = 0, vol = 0.15) {
+      try { const c = audioCtx(); const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = freq; g.gain.value = vol;
+        o.connect(g).connect(c.destination); o.start(c.currentTime + when); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + when + ms / 1000); o.stop(c.currentTime + when + ms / 1000 + .05); } catch (_) {}
+    }
+    const cheer = () => { beep(660, 120, 0); beep(990, 160, .12); };
+    const chime = () => { beep(784, 220, 0, .25); beep(1047, 320, .22, .25); };
+
+    // ================================================================ cameras (one shared sound)
+    let camAudio = null, camAudioId = null;
+    function camSound(id) {
+      const turnOn = camAudioId !== id;
+      if (camAudio) { camAudio.pause(); camAudio.removeAttribute('src'); camAudio = null; camAudioId = null; }
+      if (turnOn) { camAudio = new Audio(`/api/cameras/${encodeURIComponent(id)}/audio`); camAudioId = id; camAudio.play().catch(() => toast('Tap again to allow sound')); }
+      document.querySelectorAll('[data-snd]').forEach((b) => { const on = b.dataset.snd === camAudioId; b.classList.toggle('on', on); b.textContent = on ? '🔊 Sound on' : '🔈 Sound'; });
+    }
+    document.addEventListener('click', (e) => { const s = e.target.closest('[data-snd]'); if (s) { e.stopPropagation(); camSound(s.dataset.snd); } }, true);
+    const kidsCamId = () => state.device?.settings.camera_id || state.cams[0]?.id || '';
+    const camName = (id) => state.cams.find((c) => c.id === id)?.name || id;
+    const sndBtn = (id) => `<button class="snd ${camAudioId === id ? 'on' : ''}" type="button" data-snd="${esc(id)}">${camAudioId === id ? '🔊 Sound on' : '🔈 Sound'}</button>`;
+    function camTile(id, fps) {
+      return `<div class="scam"><img alt="" data-cam-src="/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=${fps}"><span class="label">${esc(camName(id))}</span>${sndBtn(id)}</div>`;
+    }
+    function sceneCams(on) {
+      document.querySelectorAll('#scene img[data-cam-src]').forEach((img) => { if (on) { if (!img.getAttribute('src')) img.src = img.dataset.camSrc; } else img.removeAttribute('src'); });
+    }
+    async function loadCams() {
+      try { state.cams = (await api('/api/cameras')).cameras || []; } catch (_) { state.cams = []; }
+      $('sCam').innerHTML = '<option value="">None</option>' + state.cams.map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`).join('');
+      $('sCam').value = state.device?.settings.camera_id || '';
+    }
+    function startCams() {
+      const kids = state.device?.settings.camera_id;
+      $('cams').innerHTML = state.cams.length ? state.cams.map((c) => `<div class="cam ${c.id === kids ? 'kids' : ''}" data-cam="${esc(c.id)}">
+          <img alt="${esc(c.name || '')}" src="/api/cameras/${encodeURIComponent(c.id)}/stream?stream=sub&fps=6">
+          <span class="label">${c.id === kids ? '⭐ ' : ''}${esc(c.name || c.id)}</span>${sndBtn(c.id)}</div>`).join('')
+        : '<div class="muted">No cameras set up yet (Home Hub → Cameras).</div>';
+    }
+    function stopCams() { document.querySelectorAll('#cams img').forEach((img) => img.removeAttribute('src')); $('cams').innerHTML = ''; }
+    $('cams').addEventListener('click', (e) => {
+      const cam = e.target.closest('[data-cam]');
+      if (cam) { const big = !cam.classList.contains('big'); document.querySelectorAll('.cam').forEach((c) => c.classList.remove('big')); cam.classList.toggle('big', big); }
+    });
+    function updateDarkCam() {
+      const id = state.device?.settings.camera_id;
+      const show = state.mode === 'night' && state.device?.settings.night_camera && id;
+      $('ncam').hidden = !show;
+      if (show) { if (!$('ncamImg').getAttribute('src')) $('ncamImg').src = `/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=2`; }
+      else $('ncamImg').removeAttribute('src');
+    }
+
+    // ================================================================ scenes: one screen per mode
+    const WX = (code) => code === 0 ? '☀️' : code <= 2 ? '🌤️' : code === 3 ? '☁️' : code <= 48 ? '🌫️' : code <= 57 ? '🌦️' : code <= 67 ? '🌧️' : code <= 77 ? '🌨️' : code <= 82 ? '🌧️' : code <= 86 ? '🌨️' : '⛈️';
+    function greeting() {
+      const h = new Date().getHours();
+      return `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${state.me.name ? `, ${state.me.name}` : ''}!`;
+    }
+    const NOISE_LABEL = { white: '🤍 White', pink: '🩷 Pink', brown: '🤎 Brown' };
+    function sleepSlot() {
+      const simple = `<div class="noise"><span class="muted" style="font-weight:700">${MOODIST ? 'Or simple noise:' : 'Noise:'}</span>${['white', 'pink', 'brown'].map((k) => `<button class="chip ${noise.kind === k ? 'on' : ''}" type="button" data-noise="${k}">${NOISE_LABEL[k]}</button>`).join('')}<button class="chip" type="button" data-noise="off">⏹ Stop</button></div>`;
+      return MOODIST ? `<div class="slot" data-slot="moodist">Loading Moodist…</div>${simple}` : `<div class="slot">Set the Moodist address to get its sounds here.</div>${simple}`;
+    }
+    function renderScene() {
+      const el = $('scene');
+      const m = state.mode || 'day';
+      el.className = `scene ${m}`;
+      if (m === 'morning') {
+        el.innerHTML = `
+          <div class="panel hello" style="grid-area:hello"><div class="big" data-clock></div><div class="greet">${esc(greeting())} ☀️</div><div class="muted" data-date></div></div>
+          <div class="panel" style="grid-area:weather"><h2>🌤️ Weather <small id="wxWhere"></small></h2><div class="body" id="sWeather"><div class="empty">Loading…</div></div></div>
+          <div class="panel" style="grid-area:today"><h2>📅 Today <button class="link" data-goto="homescreen" type="button">Full week</button></h2><div class="body"><div id="sAgenda"><div class="empty">Loading…</div></div>
+            <div class="group">${isKid() ? '✅ My chores' : '👤 My list today'}</div><div id="sTasks"></div>
+            <div class="group">${isKid() ? '☀️ My morning routine' : '🧒 Kids\' morning routines'}</div><div class="kids" id="sKids"></div></div></div>
+          <div class="panel news" style="grid-area:news"><h2>📰 Headlines <small id="newsSrc"></small></h2><div class="body" id="sNews"><div class="empty">Loading…</div></div></div>
+          <div class="panel tv" style="grid-area:tv"><div><h2>📺 Morning TV</h2><div class="muted">MILLITOP TV · Live TV</div><div class="chan" id="sChannel"></div></div><a href="${esc(TV_URL)}">▶ Watch on MILLITOP TV</a></div>`;
+        fillAll(['weather', 'agenda', 'tasks', 'kids', 'news', 'tv']);
+      } else if (m === 'day') {
+        el.innerHTML = `
+          <div class="panel" style="grid-area:agenda"><h2>📅 Agenda <small data-date></small></h2><div class="body" id="sAgenda"><div class="empty">Loading…</div></div></div>
+          <div class="panel" style="grid-area:tasks"><h2>${isKid() ? '✅ My chores' : '✅ My to-dos &amp; chores'} <small>${esc(state.me.name || '')}</small></h2><div class="body" id="sTasks"><div class="empty">Loading…</div></div></div>
+          <div class="panel" style="grid-area:memos"><h2>📌 Memos <button class="link" data-goto="homescreen" type="button">Add</button></h2><div class="body" id="sMemos"><div class="empty">Loading…</div></div></div>
+          <div class="panel photo" style="grid-area:photo" data-goto="album"><img id="sPhoto" alt=""></div>
+          <div class="panel" style="grid-area:side"><h2>🌤️ <span id="sWxLine">Weather</span></h2><div class="body"><div id="sWeather"></div><div class="group" style="margin-top:.7rem">⭐ Gold stars</div><div class="stars" id="sStars"></div></div></div>`;
+        fillAll(['agenda', 'tasks', 'memos', 'photo', 'weather', 'stars']);
+      } else if (m === 'bedtime') {
+        const cam = kidsCamId();
+        el.innerHTML = `
+          <div class="panel" style="grid-area:tonight"><div class="hello"><div class="big" data-clock></div><div class="muted" data-date></div></div>
+            <h2 style="margin-top:.8rem">🌙 Tonight</h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
+            <div class="group" style="margin-top:.8rem">🧒 Bedtime routines</div><div class="kids" id="sKids"></div></div></div>
+          <div class="panel" style="grid-area:cam"><h2>📷 ${esc(cam ? camName(cam) : 'Camera')}</h2>${cam ? camTile(cam, 5) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}</div>
+          <div class="panel" style="grid-area:sounds"><h2>🎧 Sleep sounds</h2>${sleepSlot()}</div>`;
+        fillAll(['tonight', 'kids']);
+      } else {
+        const cam = kidsCamId();
+        const others = state.cams.filter((c) => c.id !== cam).slice(0, 1);
+        el.innerHTML = `
+          <div class="panel" style="grid-area:left">
+            <div class="night-clock" data-clock></div><div class="night-date" data-date></div>
+            ${cam ? camTile(cam, 4) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}
+            ${others.map((c) => `<div style="height:.5rem"></div>${camTile(c.id, 2)}`).join('')}
+            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button><span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
+          </div>
+          <div class="panel" style="grid-area:sounds">${sleepSlot()}</div>`;
+        $('lightsBtn').addEventListener('click', (e) => { e.stopPropagation(); lightsOut(true); });
+      }
+      tick();
+      sceneCams(state.page === 'now');
+      requestAnimationFrame(dockMoodist);
+    }
+
+    function fillAll(parts) { parts.forEach((p) => { try { FILL[p](); } catch (err) { console.warn(p, err); } }); }
+    function eventPeople(ev) {
+      const forList = (ev.for_members || []).filter(Boolean);
+      if (forList.length) return forList;
+      const invited = (ev.invited_members || []).filter(Boolean);
+      return invited.length ? [...new Set([ev.created_by, ...invited].filter(Boolean))] : [];
+    }
+    const FILL = {
+      weather() {
+        const el = $('sWeather'); if (!el) return;
+        const w = state.data.weather;
+        if (!w) { el.innerHTML = `<div class="empty">${esc(state.data.weatherError || 'Loading…')}</div>`; return; }
+        if ($('wxWhere')) $('wxWhere').textContent = w.location || '';
+        if ($('sWxLine')) $('sWxLine').textContent = `${WX(w.code)} ${w.temp}° ${w.description}`;
+        const today = w.days[0] || {};
+        el.innerHTML = state.mode === 'day'
+          ? `<div class="muted">High ${today.high ?? '–'}° · Low ${today.low ?? '–'}° · ${today.rain ?? 0}% rain</div>`
+          : `<div class="wx-now"><span class="em">${WX(w.code)}</span><div><b>${w.temp}°</b><div class="muted">${esc(w.description)} · feels ${w.feels_like}°</div></div></div>
+             <div class="muted" style="margin-top:.5rem">High ${today.high ?? '–'}° · Low ${today.low ?? '–'}° · ${today.rain ?? 0}% chance of rain</div>
+             <div class="wx-days">${w.days.slice(1, 5).map((d) => `<div>${new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}<span>${WX(d.code)}</span>${d.high}° / ${d.low}°</div>`).join('')}</div>`;
+      },
+      agenda() {
+        const el = $('sAgenda'); if (!el) return;
+        const events = state.data.events; if (!events) return;
+        const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+        const daysAhead = state.mode === 'morning' ? 1 : 5;
+        const me = state.me.name;
+        let html = '';
+        for (let i = 0; i < daysAhead; i++) {
+          const key = iso(addDays(new Date(), i));
+          const list = events.filter((ev) => ev.start_date <= key && ev.end_date >= key)
+            .filter((ev) => i > 0 || ev.is_all_day || !ev.end_time || (() => { const [H, M] = ev.end_time.split(':').map(Number); return H * 60 + M >= nowMins; })())
+            .sort((a, b) => (b.is_all_day ? 1 : 0) - (a.is_all_day ? 1 : 0) || String(a.start_time || '').localeCompare(String(b.start_time || '')));
+          if (!list.length) continue;
+          const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : addDays(new Date(), i).toLocaleDateString(undefined, { weekday: 'long' });
+          html += `<div class="day-label">${label}</div>` + list.map((ev) => {
+            const who = eventPeople(ev);
+            let isNow = false;
+            if (i === 0 && ev.start_time && ev.end_time) { const [a, b] = ev.start_time.split(':').map(Number); const [c, d] = ev.end_time.split(':').map(Number); isNow = nowMins >= a * 60 + b && nowMins < c * 60 + d; }
+            const mine = me && who.includes(me);
+            return `<div class="ev ${isNow ? 'now' : ''} ${mine ? 'mine' : ''}" style="--ev:${esc(ev.color || '#7c3aed')}">
+              <div class="ev-time">${ev.is_all_day || !ev.start_time ? 'All day' : esc(time12(ev.start_time))}${ev.end_time && !ev.is_all_day ? `<small>${esc(time12(ev.end_time))}</small>` : ''}</div>
+              <div class="ev-body"><b>${isNow ? '🔴 ' : ''}${esc(ev.title)}</b><span>${esc(who.length ? who.join(', ') : 'Everyone')}</span></div></div>`;
+          }).join('');
+        }
+        el.innerHTML = html || `<div class="empty">${state.mode === 'morning' ? 'Nothing on the calendar today. 🎉' : 'Nothing coming up. 🎉'}</div>`;
+      },
+      tasks() {
+        const el = $('sTasks'); if (!el) return;
+        const tasks = state.data.tasks; if (!tasks) return;
+        el.innerHTML = renderMyTasks(tasks, state.mode === 'morning');
+      },
+      kids() {
+        const el = $('sKids'); if (!el) return;
+        const routine = state.mode === 'bedtime' ? 'bedtime' : 'morning';
+        const r = state.data.kids[routine]; if (!r) { el.innerHTML = '<div class="empty">Loading…</div>'; return; }
+        const kids = isKid() ? r.children.filter((k) => k === state.me.name) : r.children;
+        el.innerHTML = kids.map((kid) => {
+          const items = r.items.filter((i) => !i.child || i.child === kid);
+          const done = items.filter((i) => (r.done[kid] || []).includes(i.id)).length;
+          const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+          return `<button class="kid" type="button" data-kid-routine="${routine}"><b>${esc(kid)}</b><div class="meter"><i style="width:${pct}%"></i></div><span>${done === items.length && items.length ? '🎉' : `${done}/${items.length}`}</span></button>`;
+        }).join('') || '<div class="empty">No children set up.</div>';
+      },
+      news() {
+        const el = $('sNews'); if (!el) return;
+        const items = state.data.news; if (!items) return;
+        if ($('newsSrc')) $('newsSrc').textContent = [...new Set(items.map((i) => i.source).filter(Boolean))].slice(0, 2).join(' · ');
+        el.innerHTML = items.length ? `<ol>${items.slice(0, 7).map((n) => `<li>${esc(n.title)}${n.published ? `<small>${esc(new Date(n.published).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</small>` : ''}</li>`).join('')}</ol>` : '<div class="empty">No headlines right now.</div>';
+      },
+      tv() { const el = $('sChannel'); if (el) el.textContent = P().morning_channel || 'Pick your channel in ⚙️'; },
+      memos() {
+        const el = $('sMemos'); if (!el) return;
+        const s = state.data.summary; if (!s) return;
+        el.innerHTML = (s.memos || []).slice(0, 6).map((m) => `<div class="memo">${esc(m.text)}<small>— ${esc(m.creator)}</small></div>`).join('') || '<div class="empty">No memos.</div>';
+      },
+      stars() {
+        const el = $('sStars'); if (!el) return;
+        const g = state.data.summary?.gold_stars;
+        el.innerHTML = g && g.children.length ? g.children.map((c) => `<div>⭐ ${esc(c.name)}<b>${c.available}</b></div>`).join('') : '<span class="muted">—</span>';
+      },
+      photo() { showScenePhoto(); },
+      tonight() {
+        const el = $('sTonight'); if (!el) return;
+        const r = state.data.tonight; if (!r) return;
+        const b = r.bedtime || {}; const bath = r.bath || {};
+        el.innerHTML = [
+          b.reader && `<div><small>Reading tonight</small><b>📖 ${esc(b.reader)}</b></div>`,
+          b.book_picker && `<div><small>Picks the book</small><b>📚 ${esc(b.book_picker)}</b></div>`,
+          b.movie_picker && `<div><small>Picks the movie</small><b>🎬 ${esc(b.movie_picker)}</b></div>`,
+          (bath.avery || bath.harley) && `<div><small>Bath</small><b>🛁 ${esc([bath.avery, bath.harley].filter(Boolean).join(' · '))}</b></div>`,
+        ].filter(Boolean).join('') || '<div class="muted">Nothing set for tonight.</div>';
+      },
+    };
+    document.addEventListener('click', (e) => { const k = e.target.closest('[data-kid-routine]'); if (k) { state.routine = k.dataset.kidRoutine; goto('routines'); } });
+
+    // ---- personal to-dos and chores: grown-ups see their own (not the kids'), kids see theirs
+    function choreDoneToday(t) { const p = t.weekly_progress; return p ? !!p.current_occurrence_completed : !!t.done; }
+    const isTodayStamp = (stamp) => { if (!stamp) return false; const d = new Date(stamp + (/[zZ]|[+-]\d\d:?\d\d$/.test(stamp) ? '' : 'Z')); return iso(d) === iso(new Date()); };
+    function choreVisibleToday(t) { const days = t.days_of_week || []; if (days.length) return days.includes(WEEK[new Date().getDay()]); return !t.done || isTodayStamp(t.completed_at); }
+    function renderMyTasks(tasks, compact) {
+      const me = state.me.name;
+      if (!me) return '<div class="empty">Tap 👤 to sign in and see your list.</div>';
+      const mineChores = tasks.filter((t) => t.task_type === 'chore' && (t.assignees || []).includes(me) && choreVisibleToday(t));
+      const grabs = tasks.filter((t) => t.task_type === 'chore' && !(t.assignees || []).length && !t.done && choreVisibleToday(t));
+      const todos = tasks.filter((t) => t.task_type !== 'chore' && !t.done);
+      const myTodos = todos.filter((t) => (t.assignees || []).includes(me));
+      const familyTodos = isKid() ? [] : todos.filter((t) => !(t.assignees || []).length);
+      const row = (t, kind) => {
+        const done = kind === 'chore' ? choreDoneToday(t) : false;
+        const due = t.due_date ? new Date(`${t.due_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+        const label = kind === 'chore' ? 'Chore' : (t.tags || []).includes('personal') ? 'Personal' : 'To-do';
+        return `<button class="task ${done ? 'done' : ''}" type="button" data-task="${t.id}" data-kind="${kind}" data-done="${done ? 1 : 0}"><span class="box">✓</span><span class="t">${esc(t.description)}<small>${esc([label, due && `due ${due}`].filter(Boolean).join(' · '))}</small></span></button>`;
+      };
+      const groups = [];
+      if (mineChores.length) groups.push(['🧹 My chores', mineChores.map((t) => row(t, 'chore'))]);
+      if (myTodos.length) groups.push(['✅ My to-dos', myTodos.map((t) => row(t, 'todo'))]);
+      if (familyTodos.length) groups.push(['🏠 Family to-dos', familyTodos.map((t) => row(t, 'todo'))]);
+      if (grabs.length) groups.push(['🙋 Up for grabs', grabs.map((t) => row(t, 'chore'))]);
+      let left = compact ? 5 : 99;
+      const html = groups.map(([title, rows]) => { const take = rows.slice(0, Math.max(0, left)); left -= take.length; return take.length ? `<div class="group">${title}</div>${take.join('')}` : ''; }).join('');
+      return html || '<div class="empty">Nothing on your list. 🎉</div>';
+    }
+    document.addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-task]'); if (!t) return;
+      const makeDone = t.dataset.done !== '1';
+      t.classList.toggle('done', makeDone); t.dataset.done = makeDone ? '1' : '0';
+      if (makeDone) cheer();
+      try {
+        await api(`/api/chores/${t.dataset.task}/done`, { method: 'POST', body: JSON.stringify(t.dataset.kind === 'chore' ? { done: makeDone, occurrence_date: iso(new Date()) } : { done: makeDone }) });
+        setTimeout(loadTasks, makeDone && t.dataset.kind === 'todo' ? 900 : 0);
+      } catch (err) { toast(err.message); loadTasks(); }
+    });
+
+    // ---- data loaders
+    async function loadWeather() {
+      try { state.data.weather = (await api('/api/mavae/weather')).weather; state.data.weatherError = ''; }
+      catch (err) { state.data.weatherError = err.message; }
+      FILL.weather();
+    }
+    async function loadNews() { try { state.data.news = (await api('/api/mavae/news')).headlines || []; } catch (_) { state.data.news = []; } FILL.news(); }
+    async function loadEvents() {
+      try { state.data.events = (await api(`/api/calendar/events?start=${iso(new Date())}&end=${iso(addDays(new Date(), 6))}`)).events || []; } catch (_) { state.data.events = []; }
+      FILL.agenda();
+    }
+    async function loadTasks() {
+      try { const list = await api(`/api/chores?include_completed=1&as_of=${iso(new Date())}`); state.data.tasks = Array.isArray(list) ? list : []; } catch (_) { state.data.tasks = []; }
+      FILL.tasks();
+    }
+    async function loadSummary() {
+      try { const s = await api('/api/home-screen/summary'); state.data.summary = s; state.people = s.household || []; } catch (_) {}
+      FILL.memos(); FILL.stars(); renderSendForm();
+    }
+    async function loadKids() {
+      for (const routine of ['morning', 'bedtime']) {
+        try { const r = await api(`/api/mavae/routines?routine=${routine}&day=${iso(new Date())}`); state.data.kids[routine] = r; state.children = r.children || []; } catch (_) {}
+      }
+      FILL.kids();
+    }
+    async function loadTonight() { try { state.data.tonight = (await api('/api/routines')).routines || {}; } catch (_) { state.data.tonight = {}; } FILL.tonight(); }
+    function refreshAll() { loadWeather(); loadNews(); loadEvents(); loadTasks(); loadSummary(); loadKids(); loadTonight(); }
+
+    // ================================================================ routines page
     async function loadRoutine() {
       document.querySelectorAll('[data-routine]').forEach((b) => b.classList.toggle('on', b.dataset.routine === state.routine));
       $('routineTitle').textContent = state.routine === 'bedtime' ? '🌙 Bedtime routine' : '☀️ Morning routine';
       try {
         const body = await api(`/api/mavae/routines?routine=${state.routine}&day=${iso(new Date())}`);
+        state.data.kids[state.routine] = body; state.children = body.children || [];
         $('editSteps').hidden = !body.can_edit;
         $('addStep').hidden = !state.editing;
-        $('routineKids').innerHTML = body.children.map((kid) => {
+        const kids = isKid() ? body.children.filter((k) => k === state.me.name) : body.children;
+        $('routineKids').innerHTML = kids.map((kid) => {
           const items = body.items.filter((i) => !i.child || i.child === kid);
           const done = body.done[kid] || [];
           const count = items.filter((i) => done.includes(i.id)).length;
-          return `<div class="panel kid-col"><h3>${esc(kid)} <small>${count} of ${items.length}</small></h3>
+          return `<div class="panel plain kid-col"><h3>${esc(kid)} <small>${count} of ${items.length}</small></h3>
             <div class="steps">${items.map((i) => `<div class="step ${done.includes(i.id) ? 'done' : ''}" role="button" data-step="${i.id}" data-kid="${esc(kid)}" data-done="${done.includes(i.id) ? 1 : 0}">
               ${state.editing ? `<button class="rm" data-rm="${i.id}" title="Remove step">✕</button>` : ''}<span class="em">${esc(i.emoji)}</span><b>${esc(i.title)}</b></div>`).join('')}</div>
             ${items.length && count === items.length ? `<div class="alldone">🎉 All done, ${esc(kid)}! Ask a grown-up for your star!</div>` : ''}</div>`;
-        }).join('') || '<div class="panel muted">No children set up yet. In Settings, set Avery and Harley to the Child role.</div>';
+        }).join('') || '<div class="panel plain muted">No children set up yet. In Settings, set Avery and Harley to the Child role.</div>';
+        FILL.kids();
       } catch (err) { toast(err.message); }
-      if (state.routine === 'bedtime') loadTonight(); else $('tonight').hidden = true;
-    }
-    async function loadTonight() {
-      try {
-        const r = (await api('/api/routines')).routines || {};
-        const b = r.bedtime || {}; const bath = r.bath || {};
-        $('tonight').innerHTML = [
-          b.reader && `<div><small>Reading tonight</small><b>📖 ${esc(b.reader)}</b></div>`,
-          b.book_picker && `<div><small>Picks the book</small><b>📚 ${esc(b.book_picker)}</b></div>`,
-          b.movie_picker && `<div><small>Picks the movie</small><b>🎬 ${esc(b.movie_picker)}</b></div>`,
-          (bath.avery || bath.harley) && `<div><small>Bath</small><b>🛁 ${esc([bath.avery, bath.harley].filter(Boolean).join(' · '))}</b></div>`,
-        ].filter(Boolean).join('');
-        $('tonight').hidden = !$('tonight').innerHTML;
-      } catch (_) { $('tonight').hidden = true; }
     }
     $('routineKids').addEventListener('click', async (e) => {
       const rm = e.target.closest('[data-rm]');
@@ -453,163 +815,55 @@
       $('newTitle').value = ''; loadRoutine();
     });
 
-    // little "ding" for a checked step
-    let actx = null;
-    function audioCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
-    function beep(freq = 880, ms = 130, when = 0, vol = 0.15) {
-      try { const c = audioCtx(); const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = freq; g.gain.value = vol;
-        o.connect(g).connect(c.destination); o.start(c.currentTime + when); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + when + ms / 1000); o.stop(c.currentTime + when + ms / 1000 + .05); } catch (_) {}
+    // ================================================================ album
+    const album = { list: [], idx: -1, front: 'alA', timer: null, loading: null, sceneIdx: -1, error: '' };
+    function loadAlbumList() {
+      if (!album.loading) album.loading = api('/api/immich/shared-family-album').then((body) => {
+        album.list = (body.assets || []).filter((a) => a.type !== 'VIDEO');
+        for (let i = album.list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [album.list[i], album.list[j]] = [album.list[j], album.list[i]]; }
+      }).catch((err) => { album.error = err.message; });
+      return album.loading;
     }
-    function cheer() { beep(660, 120, 0); beep(990, 160, .12); }
-    function chime() { beep(784, 220, 0, .25); beep(1047, 320, .22, .25); }
-
-    // ------------------------------------------------------------ album
-    const album = { list: [], idx: -1, front: 'alA', timer: null, loaded: false };
+    const thumb = (a) => `/api/immich/assets/${encodeURIComponent(a.id)}/thumbnail`;
     async function startAlbum() {
-      if (!album.loaded) {
-        album.loaded = true;
-        try {
-          const body = await api('/api/immich/shared-family-album');
-          album.list = (body.assets || []).filter((a) => a.type !== 'VIDEO');
-          for (let i = album.list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [album.list[i], album.list[j]] = [album.list[j], album.list[i]]; }
-          if (!album.list.length) throw new Error('The family album has no photos yet.');
-          $('alMsg').hidden = true;
-        } catch (err) { $('alMsg').textContent = `📷 ${err.message}`; return; }
-      }
-      showPhoto(1);
+      await loadAlbumList();
+      if (!album.list.length) { $('alMsg').hidden = false; $('alMsg').textContent = `📷 ${album.error || 'The family album has no photos yet.'}`; return; }
+      $('alMsg').hidden = true; showPhoto(1);
     }
     function stopAlbum() { clearTimeout(album.timer); }
     function showPhoto(step) {
       if (!album.list.length) return;
       album.idx = (album.idx + step + album.list.length) % album.list.length;
-      const src = `/api/immich/assets/${encodeURIComponent(album.list[album.idx].id)}/thumbnail`;
+      const src = thumb(album.list[album.idx]);
       const back = $(album.front === 'alA' ? 'alB' : 'alA');
       const pre = new Image();
       pre.onload = () => { back.src = src; $('alBg').src = src; back.classList.add('show'); $(album.front).classList.remove('show'); album.front = back.id; };
       pre.src = src;
-      clearTimeout(album.timer);
-      album.timer = setTimeout(() => showPhoto(1), 10000);
+      clearTimeout(album.timer); album.timer = setTimeout(() => showPhoto(1), 10000);
     }
     $('album').addEventListener('click', (e) => showPhoto(e.clientX < innerWidth / 2 ? -1 : 1));
-
-    // ------------------------------------------------------------ cameras
-    let camAudio = null;
-    async function loadCams() {
-      try { state.cams = (await api('/api/cameras')).cameras || []; } catch (_) { state.cams = []; }
-      const sel = $('sCam');
-      sel.innerHTML = '<option value="">None</option>' + state.cams.map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`).join('');
-      sel.value = state.device?.settings.camera_id || '';
-    }
-    function camId(c) { return c.id; }
-    function startCams() {
-      const kids = state.device?.settings.camera_id;
-      const box = $('cams');
-      if (!state.cams.length) { box.innerHTML = '<div class="muted">No cameras set up yet (Home Hub → Cameras).</div>'; return; }
-      box.innerHTML = state.cams.map((c) => `<div class="cam ${camId(c) === kids ? 'kids' : ''}" data-cam="${esc(camId(c))}">
-          <img alt="${esc(c.name || '')}" src="/api/cameras/${encodeURIComponent(camId(c))}/stream?stream=sub&fps=6">
-          <span class="label">${camId(c) === kids ? '⭐ ' : ''}${esc(c.name || camId(c))}</span>
-          <button class="snd" type="button" data-snd="${esc(camId(c))}">🔊 Sound</button></div>`).join('');
-    }
-    function stopCams() {
-      document.querySelectorAll('#cams img').forEach((img) => img.removeAttribute('src'));
-      $('cams').innerHTML = '';
-      if (camAudio) { camAudio.pause(); camAudio.removeAttribute('src'); camAudio = null; }
-    }
-    $('cams').addEventListener('click', (e) => {
-      const snd = e.target.closest('[data-snd]');
-      if (snd) {
-        e.stopPropagation();
-        const on = !snd.classList.contains('on');
-        document.querySelectorAll('[data-snd]').forEach((b) => b.classList.remove('on'));
-        if (camAudio) { camAudio.pause(); camAudio.removeAttribute('src'); camAudio = null; }
-        if (on) { camAudio = new Audio(`/api/cameras/${encodeURIComponent(snd.dataset.snd)}/audio`); camAudio.play().catch(() => toast('Tap again to allow sound')); snd.classList.add('on'); }
-        return;
-      }
-      const cam = e.target.closest('[data-cam]');
-      if (cam) { const big = !cam.classList.contains('big'); document.querySelectorAll('.cam').forEach((c) => c.classList.remove('big')); cam.classList.toggle('big', big); }
-    });
-    function updateNightCam() {
-      const id = state.device?.settings.camera_id;
-      const show = state.mode === 'night' && state.device?.settings.night_camera && id;
-      $('ncam').hidden = !show;
-      if (show) $('ncamImg').src = `/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=3&quality=10`;
-      else $('ncamImg').removeAttribute('src');
+    async function showScenePhoto() {
+      if (!$('sPhoto')) return;
+      await loadAlbumList();
+      const img = $('sPhoto'); if (!img || !album.list.length) return;
+      album.sceneIdx = (album.sceneIdx + 1) % album.list.length;
+      img.src = thumb(album.list[album.sceneIdx]);
     }
 
-    // ------------------------------------------------------------ sleep sounds
-    // Uses your Moodist instance's noise files when available; otherwise makes the noise here.
-    const sound = { el: null, node: null, gain: null, timer: null };
-    const MOODIST_FILES = { white: 'sounds/noise/white-noise.wav', pink: 'sounds/noise/pink-noise.wav', brown: 'sounds/noise/brown-noise.wav' };
-    function vol() { return Number($('vol').value) / 100; }
-    function stopSound() {
-      if (sound.el) { sound.el.pause(); sound.el.removeAttribute('src'); sound.el = null; }
-      if (sound.node) { try { sound.node.stop(); } catch (_) {} sound.node = null; }
-      clearTimeout(sound.timer); state.soundOn = null;
-      document.querySelectorAll('[data-sound]').forEach((b) => b.classList.remove('on'));
-      $('soundStatus').textContent = 'Off'; $('nsound').textContent = '';
-    }
-    function generated(kind) {
-      const c = audioCtx(); const len = c.sampleRate * 4; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        if (kind === 'pink') { b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852; b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926; }
-        else if (kind === 'brown') { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; }
-        else d[i] = w * .5;
-      }
-      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-      sound.gain = c.createGain(); sound.gain.gain.value = vol();
-      src.connect(sound.gain).connect(c.destination); src.start();
-      return src;
-    }
-    function playSound(kind) {
-      stopSound();
-      if (kind === 'off') return;
-      state.soundOn = kind;
-      const label = { white: 'White noise', pink: 'Pink noise', brown: 'Brown noise' }[kind];
-      const done = (how) => { $('soundStatus').textContent = `Playing ${label}${how}`; $('nsound').textContent = `♪ ${label}`; };
-      document.querySelector(`[data-sound="${kind}"]`)?.classList.add('on');
-      const fallback = () => { if (state.soundOn !== kind) return; if (sound.el) { sound.el.pause(); sound.el = null; } sound.node = generated(kind); done(' (made on this device)'); };
-      if (MOODIST && MOODIST_FILES[kind]) {
-        const el = new Audio(`${MOODIST.replace(/\/$/, '')}/${MOODIST_FILES[kind]}`);
-        el.loop = true; el.volume = vol(); sound.el = el;
-        el.addEventListener('error', fallback, { once: true });
-        el.play().then(() => done(' from Moodist')).catch(fallback);
-      } else fallback();
-      const mins = Number(document.querySelector('#timer .chip.on')?.dataset.min || 0);
-      if (mins) sound.timer = setTimeout(stopSound, mins * 60000);
-    }
-    document.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('click', () => playSound(b.dataset.sound)));
-    let volSave = null;
-    $('vol').addEventListener('input', () => {
-      if (sound.el) sound.el.volume = vol(); if (sound.gain) sound.gain.gain.value = vol();
-      clearTimeout(volSave); volSave = setTimeout(() => savePrefs({ volume: Number($('vol').value) }), 800);
-    });
-    $('timer').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (!c) return; document.querySelectorAll('#timer .chip').forEach((x) => x.classList.remove('on')); c.classList.add('on'); savePrefs({ sleep_timer: Number(c.dataset.min) }); if (state.soundOn) playSound(state.soundOn); });
-    if (MOODIST) { $('moodist').hidden = false; $('moodist').src = MOODIST; $('moodistNote').textContent = 'More sounds: use the Moodist mixer below (rain, ocean, fan and more).'; }
-    else $('moodistNote').textContent = 'Tip: set moodist_url in Home Hub to use your Moodist sounds and mixer here.';
-
-    // ------------------------------------------------------------ device + messages
+    // ================================================================ device, people, messages
     async function register() {
       const body = await api('/api/mavae/devices/register', { method: 'POST', body: JSON.stringify({ key: store.get('mavaeDeviceKey', '') }) });
       state.device = body.device;
       store.set('mavaeDeviceKey', body.device.key);
-      applyMe(body.me, true);
+      applyMe(body.me, false);
       $('devName').textContent = body.device.name;
       if (!store.get('mavaeNamed', '')) openSettings(true);
     }
-    async function loadPeople() {
-      try {
-        const s = await api('/api/home-screen/summary');
-        state.people = (s.household || []);
-      } catch (_) {}
-      try { state.devices = (await api('/api/mavae/devices')).devices || []; } catch (_) {}
-      renderSendForm();
-    }
+    async function loadDevices() { try { state.devices = (await api('/api/mavae/devices')).devices || []; } catch (_) {} renderSendForm(); }
     function renderSendForm() {
       const others = state.devices.filter((d) => d.key !== state.device?.key);
       $('sendTo').innerHTML = (others.length ? `<button class="chip" data-to="all">📣 All other devices</button>` : '<span class="muted">No other Mavae devices yet. Open /mavae on another screen to add it.</span>')
-        + others.map((d) => `<button class="chip" data-to="${esc(d.key)}" title="${d.online ? 'Online' : 'Offline'}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('');
+        + others.map((d) => `<button class="chip" data-to="${esc(d.key)}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('');
       $('sendFrom').innerHTML = state.people.map((n) => `<button class="chip ${n === state.me.name ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
     }
     $('sendTo').addEventListener('click', (e) => {
@@ -627,34 +881,32 @@
     });
     $('sendFrom').addEventListener('click', (e) => { const c = e.target.closest('[data-from]'); if (!c) return; document.querySelectorAll('#sendFrom .chip').forEach((x) => x.classList.toggle('on', x === c)); });
 
-    // voice recording (hold the button)
     const rec = { mr: null, chunks: [], blob: null, started: 0 };
-    async function startRec(e) {
+    $('recBtn').addEventListener('pointerdown', async (e) => {
       e.preventDefault();
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
         rec.mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); rec.chunks = []; rec.started = Date.now();
         rec.mr.ondataavailable = (ev) => ev.data.size && rec.chunks.push(ev.data);
-        rec.mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); rec.blob = new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' });
-          const secs = Math.round((Date.now() - rec.started) / 1000); $('recInfo').textContent = secs < 1 ? 'Too short, hold longer' : `🎤 ${secs}s voice message ready`; if (secs < 1) rec.blob = null; };
+        rec.mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); const secs = Math.round((Date.now() - rec.started) / 1000);
+          rec.blob = secs < 1 ? null : new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' }); $('recInfo').textContent = secs < 1 ? 'Too short, hold longer' : `🎤 ${secs}s voice message ready`; };
         rec.mr.start(); $('recBtn').classList.add('live'); $('recBtn').textContent = '🔴 Recording… let go to stop';
       } catch (_) { toast('Microphone not available. Allow it in the browser.'); }
-    }
-    function stopRec() { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('recBtn').classList.remove('live'); $('recBtn').textContent = '🎙️ Hold to record'; }
-    $('recBtn').addEventListener('pointerdown', startRec);
+    });
+    const stopRec = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('recBtn').classList.remove('live'); $('recBtn').textContent = '🎙️ Hold to record'; };
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('recBtn').addEventListener(ev, stopRec));
     $('sendBtn').addEventListener('click', async () => {
       $('sendErr').textContent = '';
       const to = [...document.querySelectorAll('#sendTo .chip.on')].map((c) => c.dataset.to);
-      if (!to.length) { $('sendErr').textContent = 'Choose who to send it to.'; return; }
+      if (!to.length) { $('sendErr').textContent = 'Choose which device to send it to.'; return; }
       const fd = new FormData();
       fd.append('to', to.includes('all') ? 'all' : to.join(','));
       fd.append('kind', state.kind);
       fd.append('text', $('sendText').value.trim());
       fd.append('from', document.querySelector('#sendFrom .chip.on')?.dataset.from || '');
       fd.append('from_device', state.device?.key || '');
-      if (rec.blob) fd.append('audio', rec.blob, `voice.${(rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm')}`);
+      if (rec.blob) fd.append('audio', rec.blob, `voice.${rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm'}`);
       try {
         const body = await api('/api/mavae/messages', { method: 'POST', body: fd });
         toast(`Sent to ${body.sent_to.join(', ')} ✉️`);
@@ -667,12 +919,11 @@
       if (!state.device) return;
       try {
         const body = await api(`/api/mavae/devices/${encodeURIComponent(state.device.key)}/poll`);
-        const nameChanged = body.device.name !== state.device.name;
         const settingsChanged = JSON.stringify(body.device.settings) !== JSON.stringify(state.device.settings);
         state.device = body.device;
+        $('devName').textContent = body.device.name;
         if (body.me && body.me.name !== state.me.name) applyMe(body.me, true);
-        if (nameChanged) $('devName').textContent = body.device.name;
-        if (settingsChanged) updateNightCam();
+        if (settingsChanged) { updateDarkCam(); if (state.mode === 'bedtime' || state.mode === 'night') renderScene(); }
         inboxCache = body.messages;
         renderInbox();
         $('unread').hidden = !body.unread; $('unread').textContent = body.unread;
@@ -683,7 +934,7 @@
       }
     }
     function renderInbox() {
-      $('inbox').innerHTML = inboxCache.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'} ${m.kind === 'memo' ? 'memo' : ''}">
+      $('inbox').innerHTML = inboxCache.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'}">
           <div>${m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
           <div><div class="who">${m.kind === 'memo' ? 'Memo from ' : ''}${esc(m.from || 'Someone')}</div>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
           <div>${m.audio_url ? `<button class="play" data-play="${esc(m.audio_url)}">▶ Play</button>` : ''}</div></div>`).join('') || '<div class="muted">No messages yet.</div>';
@@ -693,70 +944,61 @@
     function showIncoming(m) {
       if (current) return;
       current = m; state.seenIds.add(m.id); store.set('mavaeSeen', JSON.stringify([...state.seenIds].slice(-200)));
-      wake();
+      state.lastTouch = Date.now(); lightsOut(false);
       $('inFrom').textContent = m.kind === 'memo' ? `📌 Memo from ${m.from || 'someone'}` : `${m.audio_url ? '🎤' : '💬'} Message from ${m.from || 'someone'}`;
       $('inOk').textContent = m.kind === 'memo' ? '👍 Got it' : 'OK';
       $('inText').textContent = m.text || (m.audio_url ? 'Voice message' : '');
       $('inReplay').hidden = !m.audio_url;
       $('incoming').classList.add('open');
       if (P().chime) chime();
-      if (m.audio_url) setTimeout(() => {
-        currentAudio = new Audio(m.audio_url);
-        currentAudio.play().then(() => api(`/api/mavae/messages/${m.id}/played`, { method: 'POST' }).catch(() => {})).catch(() => {});
-      }, 900);
+      if (m.audio_url) setTimeout(() => { currentAudio = new Audio(m.audio_url); currentAudio.play().then(() => api(`/api/mavae/messages/${m.id}/played`, { method: 'POST' }).catch(() => {})).catch(() => {}); }, 900);
     }
     $('inReplay').addEventListener('click', () => { if (current?.audio_url) new Audio(current.audio_url).play().catch(() => {}); });
     $('inOk').addEventListener('click', async () => {
       if (currentAudio) currentAudio.pause();
       $('incoming').classList.remove('open');
       if (current) await api(`/api/mavae/messages/${current.id}/read`, { method: 'POST' }).catch(() => {});
-      // "Got it" on a memo also marks it seen on the memo board (as whoever is signed in here)
       if (current && current.kind === 'memo' && current.memo_id) await api(`/api/home-screen/memos/${current.memo_id}/ack`, { method: 'POST' }).catch(() => {});
       current = null; poll();
     });
     async function markAllRead() {
       const unread = inboxCache.filter((m) => !m.read);
-      for (const m of unread) { await api(`/api/mavae/messages/${m.id}/read`, { method: 'POST' }).catch(() => {}); }
+      for (const m of unread) await api(`/api/mavae/messages/${m.id}/read`, { method: 'POST' }).catch(() => {});
       if (unread.length) poll();
     }
 
-    // ------------------------------------------------------------ who's here (one Home Hub sign-in, settings follow the person)
+    // ================================================================ who's here
     function applyMe(me, switched) {
       if (!me) return;
       const changed = me.name !== state.me.name;
       state.me = me;
       $('whoName').textContent = me.name || 'Sign in';
-      $('vol').value = String(P().volume);
-      document.querySelectorAll('#timer .chip').forEach((c) => c.classList.toggle('on', Number(c.dataset.min) === Number(P().sleep_timer)));
-      document.querySelectorAll('[data-sound]').forEach((b) => b.classList.toggle('fav', b.dataset.sound === P().sound));
-      if (switched && changed) { tick(); renderSendForm(); if (state.mode !== 'night') goto(P().start_page); }
+      if (switched && changed) { renderScene(); renderSendForm(); refreshAll(); goto('now'); }
+      else { FILL.tv(); }
     }
     async function savePrefs(patch) {
       if (!state.me.name) return;
-      try { applyMe((await api('/api/mavae/me', { method: 'PUT', body: JSON.stringify({ prefs: patch }) })).me, false); tick(); }
-      catch (_) {}
+      try { applyMe((await api('/api/mavae/me', { method: 'PUT', body: JSON.stringify({ prefs: patch }) })).me, false); } catch (_) {}
     }
     const who = { pick: '' };
     function openWho() {
       who.pick = ''; $('pinBox').hidden = true; $('whoGo').hidden = true; $('whoErr').textContent = ''; $('pinInput').value = '';
-      $('whoGrid').innerHTML = state.people.map((n) => `<button type="button" class="whoc ${n === state.me.name ? 'on' : ''}" data-who="${esc(n)}"><div class="av">${esc(n.slice(0, 1).toUpperCase())}</div>${esc(n)}</button>`).join('')
-        || '<div class="muted">Loading family…</div>';
+      $('whoGrid').innerHTML = state.people.map((n) => `<button type="button" class="whoc ${n === state.me.name ? 'on' : ''}" data-who="${esc(n)}"><div class="av">${esc(n.slice(0, 1).toUpperCase())}</div>${esc(n)}</button>`).join('') || '<div class="muted">Loading family…</div>';
       $('whoWrap').classList.add('open');
     }
     async function switchTo(name, pin) {
       const res = await fetch('/api/member-login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pin: pin || '' }) });
       const body = await res.json().catch(() => ({}));
       if (res.ok && body.ok) return true;
-      if (res.status === 403) return false; // needs (or wrong) PIN
+      if (res.status === 403) return false;
       throw new Error(body.error || 'Could not switch.');
     }
     async function afterSwitch(name) {
       $('whoWrap').classList.remove('open');
       toast(`Hi ${name}! 👋`);
       const body = await api(`/api/mavae/devices/${encodeURIComponent(state.device.key)}/poll`);
+      if ($('homeFrame').getAttribute('src')) $('homeFrame').src = $('homeFrame').dataset.src;
       applyMe(body.me, true);
-      $('homeFrame').src = $('homeFrame').dataset.src; // Home page reloads as the new person
-      loadPeople(); poll();
     }
     $('whoBtn').addEventListener('click', openWho);
     $('whoCancel').addEventListener('click', () => $('whoWrap').classList.remove('open'));
@@ -771,15 +1013,14 @@
       } catch (err) { $('whoErr').textContent = err.message; }
     });
     $('whoSheet').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!who.pick) return;
+      e.preventDefault(); if (!who.pick) return;
       try {
         if (await switchTo(who.pick, $('pinInput').value.trim())) return afterSwitch(who.pick);
         $('whoErr').textContent = 'That PIN is not right. Try again.'; $('pinInput').value = '';
       } catch (err) { $('whoErr').textContent = err.message; }
     });
 
-    // ------------------------------------------------------------ device settings
+    // ================================================================ settings
     function openSettings(first) {
       const d = state.device; if (!d) return;
       $('sName').value = first ? '' : d.name; $('sName').placeholder = d.name;
@@ -788,7 +1029,8 @@
       $('tMorning').value = s.morning; $('tDay').value = s.day; $('tBedtime').value = s.bedtime; $('tNight').value = s.night;
       $('sCam').value = d.settings.camera_id || ''; $('sNightCam').checked = !!d.settings.night_camera;
       $('pName').textContent = state.me.name || 'not signed in';
-      $('pStart').value = P().start_page; $('pSound').value = P().sound; $('pTimer').value = String(P().sleep_timer);
+      $('pChannel').value = P().morning_channel || ''; $('pSound').value = P().sound;
+      $('pTimer').value = String(P().sleep_timer); if (!$('pTimer').value) $('pTimer').value = '5';
       $('pClock').checked = !!P().clock_24h; $('pAuto').checked = !!P().auto_routines; $('pChime').checked = !!P().chime;
       $('sErr').textContent = '';
       $('sheetWrap').classList.add('open');
@@ -804,33 +1046,36 @@
             camera_id: $('sCam').value, night_camera: $('sNightCam').checked },
         }) });
         state.device = body.device; store.set('mavaeNamed', '1');
-        if (state.me.name) await savePrefs({ start_page: $('pStart').value, sound: $('pSound').value, sleep_timer: Number($('pTimer').value),
-          clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked });
         $('devName').textContent = body.device.name;
+        if (state.me.name) await savePrefs({ morning_channel: $('pChannel').value.trim(), sound: $('pSound').value, sleep_timer: Number($('pTimer').value),
+          clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked });
         $('sheetWrap').classList.remove('open');
-        toast('Saved'); tick(); updateNightCam(); loadPeople();
+        toast('Saved'); renderScene(); updateDarkCam(); loadDevices();
       } catch (err) { $('sErr').textContent = err.message; }
     });
 
-    // ------------------------------------------------------------ keep awake
+    // ================================================================ keep awake & start
     let lock = null;
     async function keepAwake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (_) {} }
     document.addEventListener('pointerdown', () => { keepAwake(); audioCtx(); }, { once: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); poll(); } });
 
-    // ------------------------------------------------------------ start
     (async () => {
-      tick();
-      onPage('home');
+      onPage('now');
       try { await register(); } catch (err) { toast(err.message); }
+      await Promise.allSettled([loadCams(), loadSummary(), loadKids()]);
       tick();
-      if (state.mode !== 'night' && P().start_page !== 'home') goto(P().start_page);
-      await Promise.allSettled([loadPeople(), loadCams()]);
-      updateNightCam();
+      if (!state.mode) setMode(scheduledMode(new Date()), false);
+      renderScene();
+      refreshAll();
+      loadDevices();
       poll();
       setInterval(poll, 5000);
       setInterval(tick, 5000);
-      setInterval(loadPeople, 5 * 60000);
+      setInterval(() => { loadEvents(); loadTasks(); loadSummary(); loadKids(); }, 2 * 60000);
+      setInterval(() => { loadWeather(); loadNews(); loadTonight(); loadDevices(); }, 10 * 60000);
+      setInterval(() => { if (state.mode === 'day') showScenePhoto(); }, 20000);
+      setInterval(dockMoodist, 1500);
       keepAwake();
     })();
   })();

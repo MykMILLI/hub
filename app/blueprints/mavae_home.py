@@ -20,6 +20,7 @@ API (module permission: home_screen)
 import json
 import os
 import secrets
+import time
 from datetime import date, datetime, timedelta
 
 from flask import current_app, jsonify, render_template, request, send_from_directory, session
@@ -48,7 +49,10 @@ DEFAULT_PREFS = {
     'clock_24h': False,
     'auto_routines': True,      # jump to the routine page at morning / bedtime
     'chime': True,              # play a chime when a message arrives
+    'morning_channel': '',      # MILLITOP TV channel to offer in the morning
 }
+NEWS_FEEDS = ['https://feeds.npr.org/1001/rss.xml']  # override with config news_feeds / HOMEHUB_NEWS_FEEDS
+_CACHE: dict[str, tuple[float, object]] = {}
 
 SEED_ROUTINES = {
     'morning': [
@@ -124,6 +128,8 @@ def _clean_prefs(raw) -> dict:
     for key in ('clock_24h', 'auto_routines', 'chime'):
         if key in raw:
             prefs[key] = bool(raw[key])
+    if 'morning_channel' in raw:
+        prefs['morning_channel'] = sanitize_text(str(raw.get('morning_channel') or '')).strip()[:80]
     return prefs
 
 
@@ -325,6 +331,95 @@ def api_mavae_me_update():
     row.prefs_json = json.dumps(prefs)
     db.session.commit()
     return jsonify({'ok': True, 'me': _me()})
+
+
+# ------------------------------------------------------- weather & news
+
+def _cached(key: str, seconds: int, make):
+    hit = _CACHE.get(key)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    value = make()
+    if value is not None:
+        _CACHE[key] = (time.time() + seconds, value)
+    elif hit:
+        return hit[1]  # keep showing the last good answer
+    return value
+
+
+@main_bp.route('/api/mavae/weather', methods=['GET'])
+def api_mavae_weather():
+    """Weather for the house: the signed-in person's saved location, else anyone's in the household."""
+    from ..services.weather_service import WeatherService
+    rows = FamilyMember.query.filter(FamilyMember.weather_latitude.isnot(None), FamilyMember.weather_longitude.isnot(None)).all()
+    me = next((r for r in rows if r.name == _actor()), None)
+    row = me or next((r for r in rows if not is_extended_member(r.name)), None) or (rows[0] if rows else None)
+    cfg = _cfg().get('weather') if isinstance(_cfg().get('weather'), dict) else {}
+    lat = row.weather_latitude if row else cfg.get('latitude')
+    lon = row.weather_longitude if row else cfg.get('longitude')
+    name = (row.weather_location_name if row else cfg.get('location_name')) or ''
+    if lat is None or lon is None:
+        return jsonify({'ok': False, 'error': 'Set a weather location in Home Hub (Weather page) first.'}), 404
+
+    def fetch():
+        data = WeatherService.fetch_weather(float(lat), float(lon), name)
+        if not data:
+            return None
+        return {
+            'location': data.location_name or name, 'temp': round(data.temperature), 'feels_like': round(data.apparent_temperature),
+            'description': data.description, 'code': data.weather_code, 'humidity': data.humidity, 'wind': round(data.wind_speed),
+            'narrative': data.narrative,
+            'days': [{'date': d.date, 'high': round(d.max_temp), 'low': round(d.min_temp), 'code': d.weather_code,
+                      'description': d.description, 'rain': d.precipitation_probability} for d in data.daily_forecast[:5]],
+        }
+    weather = _cached(f'weather:{float(lat):.2f},{float(lon):.2f}', 600, fetch)
+    if not weather:
+        return jsonify({'ok': False, 'error': "Couldn't get the weather right now."}), 502
+    return jsonify({'ok': True, 'weather': weather})
+
+
+def _news_feeds() -> list[str]:
+    raw = os.environ.get('HOMEHUB_NEWS_FEEDS') or _cfg().get('news_feeds') or NEWS_FEEDS
+    feeds = raw.split(',') if isinstance(raw, str) else list(raw)
+    return [f.strip() for f in feeds if str(f).strip().startswith(('http://', 'https://'))][:5]
+
+
+def _read_feed(url: str) -> list[dict]:
+    import requests
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    resp = requests.get(url, timeout=8, headers={'User-Agent': 'HomeHub-Mavae/1'})
+    resp.raise_for_status()
+    root = ET.fromstring(resp.content)
+    source = (root.findtext('channel/title') or '').strip()
+    out = []
+    for item in root.iter('item'):
+        title = (item.findtext('title') or '').strip()
+        if not title:
+            continue
+        when = ''
+        try:
+            when = parsedate_to_datetime(item.findtext('pubDate') or '').isoformat()
+        except (TypeError, ValueError):
+            pass
+        out.append({'title': title[:200], 'link': (item.findtext('link') or '').strip()[:500], 'source': source[:60], 'published': when})
+    return out
+
+
+@main_bp.route('/api/mavae/news', methods=['GET'])
+def api_mavae_news():
+    """Top headlines (titles only) from the configured RSS feeds, refreshed every 15 minutes."""
+    def fetch():
+        items = []
+        for url in _news_feeds():
+            try:
+                items.extend(_read_feed(url)[:8])
+            except Exception as error:  # a feed being down shouldn't break the screen
+                current_app.logger.info('Mavae news: %s failed: %s', url, error)
+        items.sort(key=lambda i: i['published'], reverse=True)
+        return items[:10] or None
+    items = _cached('news', 900, fetch) or []
+    return jsonify({'ok': True, 'headlines': items})
 
 
 # ---------------------------------------------------------------- messages

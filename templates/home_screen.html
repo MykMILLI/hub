@@ -1231,6 +1231,12 @@
       keepAwake();
     });
 
+    // Shown inside another site (e.g. a Home Assistant dashboard): apps that can't be framed,
+    // like MILLITOP TV, open in their own tab instead of failing inside the frame.
+    let framedElsewhere = false;
+    try { framedElsewhere = window.top !== window && window.top.location.origin !== location.origin; } catch (_) { framedElsewhere = true; }
+    if (framedElsewhere) document.querySelectorAll('a[href^="http"]').forEach((a) => { if (new URL(a.href).origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; } });
+
     // Embedded in a Mavae Home device: hide our header, pass swipes to the device shell
     if (new URLSearchParams(location.search).has('embed')) {
       document.body.classList.add('embedded');
