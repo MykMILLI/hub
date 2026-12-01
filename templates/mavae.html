@@ -167,6 +167,11 @@
     .step b { display: block; margin-top: .25rem; font-size: .95em; }
     .step.done { border-color: #22c55e; background: rgba(34, 197, 94, .14); }
     .step.done::after { content: "✓"; position: absolute; top: .3rem; right: .45rem; width: 1.6em; height: 1.6em; border-radius: 50%; background: #22c55e; color: #fff; display: grid; place-items: center; font-weight: 900; }
+    .step .tools { display: flex; justify-content: center; gap: .3rem; margin-top: .45rem; }
+    .step .tools button { border: 0; border-radius: 999px; width: 2em; height: 2em; font-weight: 900; cursor: pointer; background: rgba(124,58,237,.14); color: var(--text); }
+    .step .tools button:disabled { opacity: .3; }
+    .step .tools .del { background: #fee2e2; color: #b91c1c; }
+    .step.editing { cursor: default; border-style: dashed; }
     .step .rm { position: absolute; top: .25rem; left: .35rem; border: 0; background: #fee2e2; color: #b91c1c; border-radius: 999px; width: 1.7em; height: 1.7em; font-weight: 900; cursor: pointer; }
     .alldone { margin-top: .6rem; padding: .6rem .8rem; border-radius: 1rem; background: rgba(250, 204, 21, .2); font-weight: 800; text-align: center; }
     .panel.plain { display: block; overflow: visible; }
@@ -288,7 +293,7 @@
         <div class="grid2" id="routineKids"></div>
         <div class="panel plain" id="addStep" hidden style="margin-top:var(--gap)">
           <h2>Add a step</h2>
-          <div class="row"><input type="text" id="newEmoji" maxlength="4" style="max-width:5em;text-align:center" value="⭐"><input type="text" id="newTitle" maxlength="60" placeholder="e.g. Feed the fish" style="flex:1"><button class="primary" id="addStepBtn">Add</button></div>
+          <div class="row"><input type="text" id="newEmoji" maxlength="4" style="max-width:5em;text-align:center" value="⭐"><input type="text" id="newTitle" maxlength="60" placeholder="e.g. Feed the fish" style="flex:1"><select id="newFor" style="width:auto"><option value="">For everyone</option></select><button class="primary" id="addStepBtn">Add</button></div>
         </div>
       </div></section>
       <section class="page" data-page="album"><div class="album" id="album">
@@ -357,6 +362,15 @@
     <div class="lockrow"><div><b>⭐ Bedtime routine earns a star</b><small>Same, for the bedtime routine.</small></div><label class="switch"><input type="checkbox" id="rStarBedtime"><span></span></label></div>
     <div class="err" id="lockErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="lockClose">Done</button></div>
+  </form></div>
+
+  <div class="sheet-wrap" id="stepWrap"><form class="sheet" id="stepSheet" autocomplete="off">
+    <h3>✏️ Edit step</h3>
+    <div class="row" style="margin-top:.4rem"><input type="text" id="stepEmoji" maxlength="4" style="max-width:5em;text-align:center;font-size:1.6em"><input type="text" id="stepTitle" maxlength="60" style="flex:1"></div>
+    <label class="lbl">Who does this step?</label><div class="chips" id="stepFor"></div>
+    <div class="err" id="stepErr"></div>
+    <div class="row" style="justify-content:space-between"><button class="secondary" type="button" id="stepDelete" style="color:#b91c1c">✕ Remove step</button>
+      <span class="row" style="margin:0"><button class="secondary" type="button" id="stepCancel">Cancel</button><button class="primary" type="submit">Save</button></span></div>
   </form></div>
 
   <div class="sheet-wrap" id="camWrap"><form class="sheet" id="camSheet" autocomplete="off">
@@ -912,28 +926,53 @@
       $('routineTitle').textContent = state.routine === 'bedtime' ? '🌙 Bedtime routine' : '☀️ Morning routine';
       try {
         const body = await api(`/api/mavae/routines?routine=${state.routine}&day=${iso(new Date())}`);
-        state.data.kids[state.routine] = body; state.children = body.children || [];
+        state.data.kids[state.routine] = body; state.children = body.children || []; state.routineBody = body;
         $('editSteps').hidden = !body.can_edit || (body.locked && !body.grownup);
         $('routineLockNote').hidden = !(body.locked && !body.grownup);
         state.routineRules.locked = !!body.locked;
         $('addStep').hidden = !state.editing;
+        $('newFor').innerHTML = '<option value="">For everyone</option>' + body.children.map((k) => `<option value="${esc(k)}">Just ${esc(k)}</option>`).join('');
         const kids = isKid() ? body.children.filter((k) => k === state.me.name) : body.children;
         $('routineKids').innerHTML = kids.map((kid) => {
           const items = body.items.filter((i) => !i.child || i.child === kid);
           const done = body.done[kid] || [];
           const count = items.filter((i) => done.includes(i.id)).length;
           return `<div class="panel plain kid-col"><h3>${esc(kid)} <small>${count} of ${items.length}</small></h3>
-            <div class="steps">${items.map((i) => `<div class="step ${done.includes(i.id) ? 'done' : ''}" role="button" data-step="${i.id}" data-kid="${esc(kid)}" data-done="${done.includes(i.id) ? 1 : 0}">
-              ${state.editing ? `<button class="rm" data-rm="${i.id}" title="Remove step">✕</button>` : ''}<span class="em">${esc(i.emoji)}</span><b>${esc(i.title)}</b></div>`).join('')}</div>
+            <div class="steps">${items.map((i, n) => `<div class="step ${done.includes(i.id) && !state.editing ? 'done' : ''} ${state.editing ? 'editing' : ''}" role="button" data-step="${i.id}" data-kid="${esc(kid)}" data-done="${done.includes(i.id) ? 1 : 0}">
+              <span class="em">${esc(i.emoji)}</span><b>${esc(i.title)}</b>${i.child ? `<small class="muted">just ${esc(i.child)}</small>` : ''}
+              ${state.editing ? `<div class="tools"><button type="button" data-move="-1" data-id="${i.id}" data-kid="${esc(kid)}" title="Move earlier" ${n === 0 ? 'disabled' : ''}>◀</button><button type="button" data-edit-step="${i.id}" title="Edit">✏️</button><button type="button" data-move="1" data-id="${i.id}" data-kid="${esc(kid)}" title="Move later" ${n === items.length - 1 ? 'disabled' : ''}>▶</button><button type="button" class="del" data-rm="${i.id}" title="Remove">✕</button></div>` : ''}</div>`).join('')}</div>
             ${items.length && count === items.length ? `<div class="alldone">🎉 All done, ${esc(kid)}! Ask a grown-up for your star!</div>` : ''}</div>`;
         }).join('') || '<div class="panel plain muted">No children set up yet. In Settings, set Avery and Harley to the Child role.</div>';
         FILL.kids();
       } catch (err) { toast(err.message); }
     }
     $('routineKids').addEventListener('click', async (e) => {
+      const guard = async (fn) => { try { await fn(); } catch (err) { if (!(await needsGrownup(err))) toast(err.message); } loadRoutine(); };
       const rm = e.target.closest('[data-rm]');
-      if (rm) { e.stopPropagation(); await api(`/api/mavae/routines/items/${rm.dataset.rm}/remove`, { method: 'POST' }); return loadRoutine(); }
-      const st = e.target.closest('[data-step]'); if (!st || state.editing) return;
+      if (rm) {
+        e.stopPropagation();
+        const step = state.routineBody?.items.find((i) => i.id === Number(rm.dataset.rm));
+        if (!confirmRemove(step)) return;
+        return guard(() => api(`/api/mavae/routines/items/${rm.dataset.rm}/remove`, { method: 'POST' }));
+      }
+      const mv = e.target.closest('[data-move]');
+      if (mv) {
+        e.stopPropagation();
+        const body = state.routineBody; if (!body) return;
+        const ids = body.items.map((i) => i.id);
+        const kid = mv.dataset.kid;
+        const visible = body.items.filter((i) => !i.child || i.child === kid).map((i) => i.id);
+        const id = Number(mv.dataset.id);
+        const other = visible[visible.indexOf(id) + Number(mv.dataset.move)];
+        if (!other) return;
+        const a = ids.indexOf(id), b = ids.indexOf(other);
+        [ids[a], ids[b]] = [ids[b], ids[a]];
+        return guard(() => api('/api/mavae/routines/reorder', { method: 'POST', body: JSON.stringify({ routine: state.routine, ids }) }));
+      }
+      const ed = e.target.closest('[data-edit-step]');
+      if (ed) { e.stopPropagation(); return openStepEditor(Number(ed.dataset.editStep)); }
+      const st = e.target.closest('[data-step]'); if (!st) return;
+      if (state.editing) return openStepEditor(Number(st.dataset.step));
       const makeDone = st.dataset.done !== '1';
       const checkStep = async () => {
         st.classList.toggle('done', makeDone); st.dataset.done = makeDone ? '1' : '0';
@@ -951,11 +990,41 @@
       checkStep();
     });
     document.querySelectorAll('[data-routine]').forEach((b) => b.addEventListener('click', () => { state.routine = b.dataset.routine; loadRoutine(); }));
+    function confirmRemove(step) { return !step || window.confirm(`Remove “${step.title}” from the ${state.routine} routine?`); }
+    let editingStep = null;
+    function openStepEditor(id) {
+      const step = state.routineBody?.items.find((i) => i.id === id); if (!step) return;
+      editingStep = step;
+      $('stepEmoji').value = step.emoji; $('stepTitle').value = step.title; $('stepErr').textContent = '';
+      $('stepFor').innerHTML = [['', 'Everyone'], ...state.children.map((k) => [k, `Just ${k}`])].map(([v, l]) => `<button type="button" class="chip ${(step.child || '') === v ? 'on' : ''}" data-for="${esc(v)}">${esc(l)}</button>`).join('');
+      $('stepWrap').classList.add('open');
+      setTimeout(() => $('stepTitle').focus(), 50);
+    }
+    $('stepFor').addEventListener('click', (e) => { const c = e.target.closest('[data-for]'); if (c) document.querySelectorAll('#stepFor .chip').forEach((x) => x.classList.toggle('on', x === c)); });
+    $('stepCancel').addEventListener('click', () => $('stepWrap').classList.remove('open'));
+    $('stepDelete').addEventListener('click', async () => {
+      if (!editingStep || !confirmRemove(editingStep)) return;
+      try { await api(`/api/mavae/routines/items/${editingStep.id}/remove`, { method: 'POST' }); $('stepWrap').classList.remove('open'); }
+      catch (err) { if (!(await needsGrownup(err))) $('stepErr').textContent = err.message; }
+      loadRoutine();
+    });
+    $('stepSheet').addEventListener('submit', async (e) => {
+      e.preventDefault(); if (!editingStep) return;
+      try {
+        await api(`/api/mavae/routines/items/${editingStep.id}`, { method: 'POST', body: JSON.stringify({
+          title: $('stepTitle').value.trim(), emoji: $('stepEmoji').value.trim() || '⭐', child: document.querySelector('#stepFor .chip.on')?.dataset.for || '' }) });
+        $('stepWrap').classList.remove('open');
+      } catch (err) { if (!(await needsGrownup(err))) $('stepErr').textContent = err.message; }
+      loadRoutine();
+    });
     $('editSteps').addEventListener('click', () => { state.editing = !state.editing; $('editSteps').classList.toggle('on', state.editing); loadRoutine(); });
     $('addStepBtn').addEventListener('click', async () => {
       const title = $('newTitle').value.trim(); if (!title) return toast('Type the step first');
-      await api('/api/mavae/routines/items', { method: 'POST', body: JSON.stringify({ routine: state.routine, title, emoji: $('newEmoji').value.trim() || '⭐' }) });
-      $('newTitle').value = ''; loadRoutine();
+      try {
+        await api('/api/mavae/routines/items', { method: 'POST', body: JSON.stringify({ routine: state.routine, title, emoji: $('newEmoji').value.trim() || '⭐', child: $('newFor').value }) });
+        $('newTitle').value = '';
+      } catch (err) { if (!(await needsGrownup(err))) toast(err.message); }
+      loadRoutine();
     });
 
     // ================================================================ album

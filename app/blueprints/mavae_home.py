@@ -811,6 +811,7 @@ def api_mavae_routine_settings():
     if 'star_routines' in data and isinstance(data.get('star_routines'), list):
         chosen = [r for r in data['star_routines'] if r in ('morning', 'bedtime')]
         gs.set_setting('mavae_routine_stars', ','.join(chosen), who)
+    db.session.commit()  # set_setting only stages the change
     return jsonify({'ok': True, 'locked': routines_locked(), 'star_routines': sorted(star_routines())})
 
 
@@ -836,6 +837,62 @@ def api_mavae_routine_add():
     db.session.add(item)
     db.session.commit()
     return jsonify({'ok': True, 'id': item.id})
+
+
+def _step_fields(data: dict, item: MavaeRoutineItem | None = None):
+    title = sanitize_text(str(data.get('title') if 'title' in data else (item.title if item else ''))).strip()[:60]
+    if not title:
+        return None, 'Give the step a name.'
+    emoji = sanitize_text(str(data.get('emoji') if 'emoji' in data else (item.emoji if item else '⭐'))).strip()[:16] or '⭐'
+    child = sanitize_text(str(data.get('child') if 'child' in data else (item.child_name if item else '') or '')).strip()
+    return {'title': title, 'emoji': emoji, 'child_name': child if child in _children() else None}, ''
+
+
+@main_bp.route('/api/mavae/routines/items/<int:item_id>', methods=['POST'])
+def api_mavae_routine_edit(item_id: int):
+    """Change a step's picture, words or who it's for."""
+    denied = _deny_extended()
+    if denied:
+        return denied
+    if routines_locked() and not _grownup():
+        return _needs_grownup('A grown-up needs to unlock the routines to change the steps.')
+    item = db.session.get(MavaeRoutineItem, item_id)
+    if not item or not item.active:
+        return jsonify({'ok': False, 'error': 'Not found.'}), 404
+    fields, error = _step_fields(request.get_json(silent=True) or {}, item)
+    if error:
+        return jsonify({'ok': False, 'error': error}), 400
+    for k, v in fields.items():
+        setattr(item, k, v)
+    db.session.commit()
+    return jsonify({'ok': True, 'id': item.id})
+
+
+@main_bp.route('/api/mavae/routines/reorder', methods=['POST'])
+def api_mavae_routine_reorder():
+    """Put a routine's steps in the order given (ids). Steps not listed keep their place after them."""
+    denied = _deny_extended()
+    if denied:
+        return denied
+    if routines_locked() and not _grownup():
+        return _needs_grownup('A grown-up needs to unlock the routines to change the steps.')
+    data = request.get_json(silent=True) or {}
+    routine = 'bedtime' if data.get('routine') == 'bedtime' else 'morning'
+    items = MavaeRoutineItem.query.filter_by(routine=routine, active=True).order_by(MavaeRoutineItem.sort_order, MavaeRoutineItem.id).all()
+    by_id = {i.id: i for i in items}
+    wanted = []
+    for raw in data.get('ids') or []:
+        try:
+            item = by_id.get(int(raw))
+        except (TypeError, ValueError):
+            continue
+        if item and item not in wanted:
+            wanted.append(item)
+    ordered = wanted + [i for i in items if i not in wanted]
+    for n, item in enumerate(ordered):
+        item.sort_order = n
+    db.session.commit()
+    return jsonify({'ok': True, 'ids': [i.id for i in ordered]})
 
 
 @main_bp.route('/api/mavae/routines/items/<int:item_id>/remove', methods=['POST'])

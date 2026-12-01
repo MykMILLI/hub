@@ -341,3 +341,22 @@ def test_mavae_checks_routines_by_who_is_speaking(app):
         from app.blueprints.mavae_home import note_grownup_voice
         note_grownup_voice('Mykal')
         assert mavae_routines.handle('Avery brushed her teeth', 'Mykal')['do']['kind'] == 'routine.check'
+
+
+def test_routine_steps_can_be_edited_and_reordered(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    body, day = _morning(c)
+    ids = [i['id'] for i in body['items']]
+    r = c.post(f'/api/mavae/routines/items/{ids[0]}', json={'title': 'Make your bed', 'emoji': '🛌', 'child': 'Harley'})
+    assert r.status_code == 200
+    r = c.post('/api/mavae/routines/reorder', json={'routine': 'morning', 'ids': [ids[2], ids[0]]})
+    assert r.get_json()['ids'][:3] == [ids[2], ids[0], ids[1]]
+    after, _ = _morning(c)
+    first, second = after['items'][0], after['items'][1]
+    assert first['id'] == ids[2] and second == {'id': ids[0], 'title': 'Make your bed', 'emoji': '🛌', 'child': 'Harley'}
+    assert c.post(f'/api/mavae/routines/items/{ids[0]}', json={'title': ''}).status_code == 400
+    # locked routines: changing steps needs a grown-up
+    c.post('/api/mavae/routines/settings', json={'locked': True})
+    assert c.post('/api/mavae/routines/reorder', json={'routine': 'morning', 'ids': ids}).status_code == 403
+    assert c.post(f'/api/mavae/routines/items/{ids[1]}', json={'title': 'x'}).status_code == 403
