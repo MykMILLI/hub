@@ -355,9 +355,14 @@ def api_mavae_weather():
     me = next((r for r in rows if r.name == _actor()), None)
     row = me or next((r for r in rows if not is_extended_member(r.name)), None) or (rows[0] if rows else None)
     cfg = _cfg().get('weather') if isinstance(_cfg().get('weather'), dict) else {}
-    lat = row.weather_latitude if row else cfg.get('latitude')
-    lon = row.weather_longitude if row else cfg.get('longitude')
-    name = (row.weather_location_name if row else cfg.get('location_name')) or ''
+    def _num(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None  # the config default is '' when no location is set
+    lat = _num(row.weather_latitude if row else cfg.get('latitude'))
+    lon = _num(row.weather_longitude if row else cfg.get('longitude'))
+    name = (row.weather_location_name if row else (cfg.get('label') or cfg.get('location_name'))) or ''
     if lat is None or lon is None:
         return jsonify({'ok': False, 'error': 'Set a weather location in Home Hub (Weather page) first.'}), 404
 
