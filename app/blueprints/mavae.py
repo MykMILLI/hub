@@ -229,6 +229,12 @@ def api_mavae_chat():
         return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
     data = request.get_json(silent=True) or {}
     member = _speaking(member, data.get('speaker'))
+    # Mavae recognized a grown-up's voice: for a minute or two they may confirm the kids'
+    # routine steps on this device, even when the routines are locked.
+    spoken_by = str(data.get('speaker') or '').strip()
+    if spoken_by and spoken_by == member and _rank(member) >= 2:
+        from .mavae_home import note_grownup_voice
+        note_grownup_voice(member)
     message = str(data.get('message') or '').strip()[:800]
     if not message:
         return jsonify({'ok': False, 'error': 'Ask me something.'}), 400

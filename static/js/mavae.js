@@ -289,6 +289,16 @@
 
   // Each runner returns the undo steps for what it did.
   var runners = {
+    'routine.check': function (plan) {
+      var undo = [];
+      return (plan.item_ids || []).reduce(function (chain, id) {
+        return chain.then(function () {
+          return call('POST', '/api/mavae/routines/check', { item_id: id, child: plan.child, day: plan.day, done: true }).then(function () {
+            undo.push(['POST', '/api/mavae/routines/check', { item_id: id, child: plan.child, day: plan.day, done: false }]);
+          });
+        });
+      }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
+    },
     'shopping.add': function (plan) {
       var undo = [];
       return (plan.items || []).reduce(function (chain, item) {

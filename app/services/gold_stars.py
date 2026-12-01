@@ -288,6 +288,36 @@ def award_star(actor: str, child_name: str, note: str = '', client_token: str = 
     return award
 
 
+ROUTINE_STAR_NOTES = {'morning': 'Finished the morning routine ☀️', 'bedtime': 'Finished the bedtime routine 🌙'}
+
+
+def award_routine_star(child_name: str, routine: str, day, confirmed_by: str = '') -> tuple[GoldStarAward, bool]:
+    """One star per child, per routine, per day, released by Mavae when every step is
+    checked off. Returns (award, newly_given). The child sticks it on the chart like
+    any other star a parent released."""
+    child = resolve_child(child_name)
+    if not child:
+        raise GoldStarError('Choose a child.')
+    token = f'routine:{routine}:{child}:{day.isoformat()}'[:64]
+    existing = GoldStarAward.query.filter_by(client_token=token).first()
+    if existing:
+        return existing, False
+    note = ROUTINE_STAR_NOTES.get(routine, f'Finished the {routine} routine')
+    award = GoldStarAward(child_name=child, note=note, awarded_by='Mavae', client_token=token)
+    db.session.add(award)
+    by = f' (checked by {_clean(confirmed_by, 64)})' if confirmed_by else ''
+    _log('awarded', 'Mavae', child_name=child, stars_delta=1, message=f'Mavae gave {child} a star: {note}{by}.', context=note)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        existing = GoldStarAward.query.filter_by(client_token=token).first()
+        if existing:
+            return existing, False
+        raise
+    return award, True
+
+
 def collect_star(actor: str, child_name: str, award_id: int) -> None:
     child = resolve_child(child_name)
     if not child:

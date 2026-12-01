@@ -484,6 +484,10 @@ def handle(message: str, actor: str, pending: dict | None = None) -> dict | None
     known = mavae_home_facts.handle(raw, actor, pending) or mavae_family.handle(raw, actor)
     if known:
         return known
+    from . import mavae_routines
+    routine = mavae_routines.handle(raw, actor)
+    if routine:
+        return routine
     if isinstance(pending, dict) and pending.get('kind'):
         answered = _resolve_pending(raw, actor, pending)
         if answered:

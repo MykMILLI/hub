@@ -1039,7 +1039,27 @@
           <div class="table-like">${timeline || '<p class="mini">No story events yet.</p>'}</div>`;
       }
 
+      // Someone is typing (a star note, a price...): the 8-second refresh waits.
+      function isTyping() {
+        const el = document.activeElement;
+        return !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range"].includes(el.type)));
+      }
+
       function render() {
+        // Keep half-typed star notes (and the cursor) when the page redraws.
+        const drafts = {};
+        document.querySelectorAll("[data-note-input]").forEach((el) => { if (el.value) drafts[el.getAttribute("data-note-input")] = el.value; });
+        const focusedNote = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute("data-note-input");
+        const caret = focusedNote ? document.activeElement.selectionStart : null;
+        renderInner();
+        document.querySelectorAll("[data-note-input]").forEach((el) => {
+          const key = el.getAttribute("data-note-input");
+          if (drafts[key] && !el.value) el.value = drafts[key];
+          if (key === focusedNote) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (_) {} }
+        });
+      }
+
+      function renderInner() {
         const childView = app.view.startsWith("child-");
         if (!childView && app.characterOverrideState) {
           app.characterOverrideState = null;
@@ -1246,6 +1266,7 @@
             const child = actionEl.getAttribute("data-child");
             const noteInput = document.querySelector(`[data-note-input="${child}"]`);
             const note = noteInput ? noteInput.value : "";
+            if (noteInput) noteInput.value = ""; // sent: don't bring it back on redraw
             await post(api.awards, { child_name: child, note, client_token: newToken() });
             if (noteInput) noteInput.value = "";
             if (app.child === child && app.view.startsWith("child-")) {
@@ -1344,7 +1365,7 @@
         if (LIVE) {
           // keep tablets and both parents in sync without a page reload
           window.setInterval(() => {
-            if (document.hidden || app.busy) return;
+            if (document.hidden || app.busy || isTyping()) return;
             refreshState().catch(() => null);
           }, 8000);
           document.addEventListener("visibilitychange", () => {

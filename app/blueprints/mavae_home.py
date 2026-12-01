@@ -104,6 +104,7 @@ def _device_settings(device: MavaeDevice) -> dict:
         # Which cameras the Bedtime/Night screens show (empty = all) and which one is big ('' = all the same size).
         'scene_cameras': [str(c)[:64] for c in (stored.get('scene_cameras') or []) if str(c).strip()][:8],
         'big_camera': str(stored.get('big_camera') or '')[:64],
+        'screen_lock': str(stored.get('screen_lock') or '')[:20],  # page the screen is locked on ('' = not locked)
     }
 
 
@@ -257,6 +258,11 @@ def api_mavae_update_device(key: str):
     if not device:
         return jsonify({'ok': False, 'error': 'Device not found.'}), 404
     data = request.get_json(silent=True) or {}
+    locked_now = _device_settings(device)['screen_lock']
+    incoming_settings = data.get('settings') if isinstance(data.get('settings'), dict) else {}
+    only_locking = set(data) <= {'settings'} and set(incoming_settings) == {'screen_lock'} and incoming_settings.get('screen_lock')
+    if locked_now and not only_locking and not _grownup():
+        return _needs_grownup('This screen is locked. A grown-up needs to unlock it.')
     if 'name' in data:
         name = sanitize_text(str(data.get('name') or '')).strip()[:80]
         if not name:
@@ -273,6 +279,9 @@ def api_mavae_update_device(key: str):
                     current['schedule'][k] = v
         if 'scene_cameras' in incoming and isinstance(incoming.get('scene_cameras'), list):
             current['scene_cameras'] = [sanitize_text(str(c)).strip()[:64] for c in incoming['scene_cameras'] if sanitize_text(str(c)).strip()][:8]
+        if 'screen_lock' in incoming:
+            page = str(incoming.get('screen_lock') or '')
+            current['screen_lock'] = page if page in PAGES + ('now', 'homescreen') else ''
         for k in ('camera_id', 'start_page', 'big_camera'):
             if k in incoming:
                 current[k] = sanitize_text(str(incoming.get(k) or '')).strip()[:64]
@@ -615,6 +624,134 @@ def _parse_day(value) -> date:
         return date.today()
 
 
+# ---- grown-up mode: a parent's PIN unlocks for a few minutes (the same mode as the
+# star chart's parent mode). A grown-up's recognized voice also counts, briefly.
+
+def _grownup() -> str:
+    """Name of the grown-up who unlocked this device (PIN, or a recognized grown-up voice), else ''."""
+    from .gold_stars import _parent_mode
+    by, _ = _parent_mode()
+    if by:
+        return by
+    voice_by = session.get('mavae_grownup_voice')
+    until = session.get('mavae_grownup_voice_until')
+    try:
+        if voice_by and until and datetime.fromisoformat(until) > datetime.utcnow():
+            return voice_by
+    except ValueError:
+        pass
+    return ''
+
+
+def note_grownup_voice(name: str, seconds: int = 90) -> None:
+    """Mavae heard (and recognized) a grown-up's voice: they may confirm routine steps."""
+    session['mavae_grownup_voice'] = name
+    session['mavae_grownup_voice_until'] = (datetime.utcnow() + timedelta(seconds=seconds)).isoformat()
+
+
+def _needs_grownup(message: str):
+    return jsonify({'ok': False, 'code': 'needs_grownup', 'error': message,
+                    'parents': _parents_with_pin()}), 403
+
+
+def _parents_with_pin() -> list[str]:
+    from ..services import gold_stars as gs
+    try:
+        return gs.parents_with_pin()
+    except Exception:
+        return []
+
+
+@main_bp.route('/api/mavae/grownup', methods=['GET'])
+def api_mavae_grownup():
+    from .gold_stars import _parent_mode
+    by, until = _parent_mode()
+    return jsonify({'ok': True, 'grownup': _grownup(), 'until': _iso(until) if by else '', 'parents': _parents_with_pin()})
+
+
+@main_bp.route('/api/mavae/grownup/unlock', methods=['POST'])
+def api_mavae_grownup_unlock():
+    from ..services import gold_stars as gs
+    from .gold_stars import _PIN_LOCK_SECONDS, _PIN_MAX_FAILS
+    locked_until = session.get('poster_pin_locked_until')
+    if locked_until and datetime.fromisoformat(locked_until) > datetime.utcnow():
+        return jsonify({'ok': False, 'error': 'Too many wrong PINs. Try again in a few minutes.'}), 429
+    data = request.get_json(silent=True) or {}
+    try:
+        parent = gs.verify_parent_pin(data.get('parent'), data.get('pin'))
+    except gs.GoldStarError as err:
+        fails = int(session.get('poster_pin_fails') or 0) + 1
+        session['poster_pin_fails'] = fails
+        if fails >= _PIN_MAX_FAILS:
+            session['poster_pin_fails'] = 0
+            session['poster_pin_locked_until'] = (datetime.utcnow() + timedelta(seconds=_PIN_LOCK_SECONDS)).isoformat()
+        return jsonify({'ok': False, 'error': err.message}), err.status
+    session['poster_pin_fails'] = 0
+    session['poster_parent'] = parent
+    until = datetime.utcnow() + timedelta(seconds=gs.PARENT_MODE_SECONDS)
+    session['poster_parent_until'] = until.isoformat()
+    return jsonify({'ok': True, 'grownup': parent, 'until': _iso(until)})
+
+
+@main_bp.route('/api/mavae/grownup/lock', methods=['POST'])
+def api_mavae_grownup_lock():
+    for key in ('poster_parent', 'poster_parent_until', 'mavae_grownup_voice', 'mavae_grownup_voice_until'):
+        session.pop(key, None)
+    return jsonify({'ok': True})
+
+
+# ---- routine rules (household-wide, so kids can't just use another screen)
+
+def routines_locked() -> bool:
+    from ..services import gold_stars as gs
+    return gs.get_setting('mavae_routines_locked', '0') == '1'
+
+
+def star_routines() -> set[str]:
+    from ..services import gold_stars as gs
+    raw = gs.get_setting('mavae_routine_stars', 'morning')
+    return {r for r in raw.split(',') if r in ('morning', 'bedtime')}
+
+
+def routine_progress(routine: str, child: str, day: date) -> tuple[list, list]:
+    """(steps for this child, ids of the ones done)."""
+    items = [i for i in MavaeRoutineItem.query.filter_by(routine=routine, active=True)
+             .order_by(MavaeRoutineItem.sort_order, MavaeRoutineItem.id).all() if not i.child_name or i.child_name == child]
+    done = {c.item_id for c in MavaeRoutineCheck.query.filter(
+        MavaeRoutineCheck.day == day, MavaeRoutineCheck.child_name == child,
+        MavaeRoutineCheck.item_id.in_([i.id for i in items] or [0])).all()}
+    return items, [i.id for i in items if i.id in done]
+
+
+def set_routine_steps(child: str, item_ids: list[int], day: date, done: bool, by: str) -> dict:
+    """Checks (or unchecks) steps. When the last step of a star routine is checked, Mavae
+    releases the day's star. Callers decide whether the person may do this."""
+    routine = None
+    for item_id in item_ids:
+        item = db.session.get(MavaeRoutineItem, int(item_id))
+        if not item or (item.child_name and item.child_name != child):
+            continue
+        routine = item.routine
+        existing = MavaeRoutineCheck.query.filter_by(item_id=item.id, child_name=child, day=day).first()
+        if done and not existing:
+            db.session.add(MavaeRoutineCheck(item_id=item.id, child_name=child, day=day, checked_by=by))
+        elif not done and existing:
+            db.session.delete(existing)
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()  # double tap
+    result = {'routine': routine, 'star': False, 'all_done': False}
+    if routine:
+        items, done_ids = routine_progress(routine, child, day)
+        result['all_done'] = bool(items) and len(done_ids) == len(items)
+        if result['all_done'] and done and routine in star_routines() and day == date.today():
+            from ..services import gold_stars as gs
+            _, new = gs.award_routine_star(child, routine, day, by)
+            result['star'] = new
+    return result
+
+
 @main_bp.route('/api/mavae/routines', methods=['GET'])
 def api_mavae_routines():
     _seed_routines()
@@ -636,6 +773,9 @@ def api_mavae_routines():
         'items': [{'id': i.id, 'title': i.title, 'emoji': i.emoji, 'child': i.child_name or ''} for i in items],
         'done': done,
         'can_edit': not is_extended_member(_actor()),
+        'locked': routines_locked(),
+        'star': routine in star_routines(),
+        'grownup': _grownup(),
     })
 
 
@@ -646,18 +786,32 @@ def api_mavae_routine_check():
     child = sanitize_text(str(data.get('child') or '')).strip()
     if not item or child not in _children():
         return jsonify({'ok': False, 'error': 'Not found.'}), 404
+    grownup = _grownup()
+    if routines_locked() and not grownup:
+        return _needs_grownup('A grown-up checks these off. Show a grown-up, or ask them to tell Mavae.')
     day = _parse_day(data.get('day'))
-    existing = MavaeRoutineCheck.query.filter_by(item_id=item.id, child_name=child, day=day).first()
-    if data.get('done', True):
-        if not existing:
-            db.session.add(MavaeRoutineCheck(item_id=item.id, child_name=child, day=day, checked_by=_actor()))
-    elif existing:
-        db.session.delete(existing)
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()  # double tap
-    return jsonify({'ok': True})
+    result = set_routine_steps(child, [item.id], day, bool(data.get('done', True)), grownup or _actor())
+    return jsonify({'ok': True, **result})
+
+
+@main_bp.route('/api/mavae/routines/settings', methods=['POST'])
+def api_mavae_routine_settings():
+    """Lock the routines (anyone can), unlock them or change which routines earn a star (a grown-up)."""
+    from ..services import gold_stars as gs
+    denied = _deny_extended()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    loosening = ('locked' in data and not data.get('locked')) or 'star_routines' in data
+    if loosening and not _grownup():
+        return _needs_grownup('A grown-up needs to unlock this first.')
+    who = _grownup() or _actor()
+    if 'locked' in data:
+        gs.set_setting('mavae_routines_locked', '1' if data.get('locked') else '0', who)
+    if 'star_routines' in data and isinstance(data.get('star_routines'), list):
+        chosen = [r for r in data['star_routines'] if r in ('morning', 'bedtime')]
+        gs.set_setting('mavae_routine_stars', ','.join(chosen), who)
+    return jsonify({'ok': True, 'locked': routines_locked(), 'star_routines': sorted(star_routines())})
 
 
 @main_bp.route('/api/mavae/routines/items', methods=['POST'])
@@ -665,6 +819,8 @@ def api_mavae_routine_add():
     denied = _deny_extended()
     if denied:
         return denied
+    if routines_locked() and not _grownup():
+        return _needs_grownup('A grown-up needs to unlock the routines to change the steps.')
     data = request.get_json(silent=True) or {}
     routine = 'bedtime' if data.get('routine') == 'bedtime' else 'morning'
     title = sanitize_text(str(data.get('title') or '')).strip()[:60]
@@ -687,6 +843,8 @@ def api_mavae_routine_remove(item_id: int):
     denied = _deny_extended()
     if denied:
         return denied
+    if routines_locked() and not _grownup():
+        return _needs_grownup('A grown-up needs to unlock the routines to change the steps.')
     item = db.session.get(MavaeRoutineItem, item_id)
     if not item:
         return jsonify({'ok': False, 'error': 'Not found.'}), 404

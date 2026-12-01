@@ -22,6 +22,7 @@
       --bg: #000; --card: #07050d; --border: rgba(127, 29, 29, .35); --text: #9f3a3a; --muted: #6b2a2a; --purple: #7f1d1d; --bar: #000; --accent: #7f1d1d;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
     html, body { margin: 0; height: 100%; overflow: hidden; }
     body { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: var(--fs); color: var(--text); background: var(--bg); user-select: none; transition: background .8s ease; }
     button { font: inherit; color: inherit; touch-action: manipulation; }
@@ -235,6 +236,22 @@
     .dark .ncam { position: absolute; right: 1.2rem; bottom: 1.2rem; width: min(34vw, 420px); aspect-ratio: 16 / 9; border-radius: .8rem; overflow: hidden; opacity: .3; }
     .dark .ncam img { width: 100%; height: 100%; object-fit: cover; }
     .dark .nhint { position: absolute; left: 1.2rem; bottom: 1.2rem; color: #7f1d1d; opacity: .45; font-weight: 700; }
+    /* locked screen: stays on one page; nothing to swipe or switch */
+    body.screen-locked .pages { overflow-x: hidden; scroll-snap-type: none; }
+    body.screen-locked #modes, body.screen-locked .dots, body.screen-locked .actions > :not(#lockBtn) { display: none !important; }
+    body.screen-locked #lockBtn { background: #f59e0b; color: #fff; border-color: #f59e0b; }
+    body.mode-night.screen-locked #lockBtn { background: #3b0d0d; color: #fca5a5; border-color: #3b0d0d; }
+    .lockrow { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .7rem .8rem; border: 2px solid var(--border); border-radius: 1rem; margin-top: .5rem; }
+    .lockrow b { display: block; } .lockrow small { color: var(--muted); }
+    .switch { position: relative; width: 3.2em; height: 1.8em; flex: 0 0 auto; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch span { position: absolute; inset: 0; border-radius: 999px; background: #ddd6fe; cursor: pointer; transition: background .2s; }
+    .switch span::after { content: ""; position: absolute; left: .2em; top: .2em; width: 1.4em; height: 1.4em; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+    .switch input:checked + span { background: #7c3aed; }
+    .switch input:checked + span::after { transform: translateX(1.4em); }
+    .grown { padding: .7rem .8rem; border-radius: 1rem; background: rgba(124,58,237,.08); margin-top: .4rem; }
+    .grown.on { background: rgba(34,197,94,.14); }
+    .lockbanner { margin: 0 0 var(--gap); padding: .6rem .9rem; border-radius: 1rem; background: rgba(245,158,11,.16); font-weight: 800; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
     .toast { position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%) translateY(250%); opacity: 0; background: #2e1065; color: #fff; padding: .8rem 1.2rem; border-radius: 999px; font-weight: 700; transition: transform .25s ease, opacity .25s ease; z-index: 80; }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
   </style>
@@ -255,6 +272,7 @@
         <a class="icon" href="/">☰ Home Hub</a>
         <a class="icon" href="{{ millitoptv_url }}">📺 MILLITOP TV</a>
         <button class="icon" type="button" id="settingsBtn" title="Settings">⚙️</button>
+        <button class="icon" type="button" id="lockBtn" title="Locks">🔒</button>
       </div>
     </header>
 
@@ -266,6 +284,7 @@
           <h2><span id="routineTitle">☀️ Morning routine</span>
             <span class="chips"><button class="chip" data-routine="morning">☀️ Morning</button><button class="chip" data-routine="bedtime">🌙 Bedtime</button><button class="chip" id="editSteps">✏️ Edit steps</button></span></h2>
         </div>
+        <div class="lockbanner" id="routineLockNote" hidden><span>🔒 A grown-up checks these off. Show a grown-up when you're done!</span><button class="link" type="button" data-open-locks>Grown-up</button></div>
         <div class="grid2" id="routineKids"></div>
         <div class="panel plain" id="addStep" hidden style="margin-top:var(--gap)">
           <h2>Add a step</h2>
@@ -326,6 +345,18 @@
     <div id="pinBox" hidden><label class="lbl" for="pinInput">PIN for <span id="pinFor"></span></label><input type="password" inputmode="numeric" maxlength="8" id="pinInput" class="pin" autocomplete="off"></div>
     <div class="err" id="whoErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="whoCancel">Cancel</button><button class="primary" type="submit" id="whoGo" hidden>Switch</button></div>
+  </form></div>
+
+  <div class="sheet-wrap" id="lockWrap"><form class="sheet" id="lockSheet" autocomplete="off">
+    <h3>🔒 Locks</h3>
+    <p class="muted" style="margin:0" id="lockWhy">Keep little hands from swiping around or ticking things off early.</p>
+    <div class="grown" id="grownBox"></div>
+    <div class="lockrow"><div><b id="screenLockTitle">Lock the screen here</b><small id="screenLockSub">Stays on this page. A grown-up's PIN unlocks it.</small></div><button class="primary" type="button" id="screenLockBtn">🔒 Lock</button></div>
+    <div class="lockrow"><div><b>Grown-ups check off routine steps</b><small>Kids can't tick steps themselves. A grown-up taps them (with their PIN) or tells Mavae.</small></div><label class="switch"><input type="checkbox" id="rLock"><span></span></label></div>
+    <div class="lockrow"><div><b>⭐ Morning routine earns a star</b><small>Mavae releases the star when every step is done.</small></div><label class="switch"><input type="checkbox" id="rStarMorning"><span></span></label></div>
+    <div class="lockrow"><div><b>⭐ Bedtime routine earns a star</b><small>Same, for the bedtime routine.</small></div><label class="switch"><input type="checkbox" id="rStarBedtime"><span></span></label></div>
+    <div class="err" id="lockErr"></div>
+    <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="lockClose">Done</button></div>
   </form></div>
 
   <div class="sheet-wrap" id="camWrap"><form class="sheet" id="camSheet" autocomplete="off">
@@ -452,7 +483,7 @@
       updateDarkCam();
     }
     $('modes').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-mode]'); if (!b) return;
+      const b = e.target.closest('[data-mode]'); if (!b || screenLock()) return;
       state.manual = { mode: b.dataset.mode, from: scheduledMode(new Date()) };
       state.lastTouch = Date.now();
       setMode(b.dataset.mode, true);
@@ -468,8 +499,9 @@
 
     // ================================================================ pages
     const pagesEl = $('pages');
-    function goto(name) {
+    function goto(name, force) {
       const idx = PAGES.indexOf(name); if (idx < 0) return;
+      if (!force && screenLock() && name !== screenLock()) return;
       pagesEl.scrollTo({ left: idx * pagesEl.clientWidth, behavior: 'smooth' });
       onPage(name);
     }
@@ -489,7 +521,11 @@
     pagesEl.addEventListener('scroll', () => {
       dockMoodist();
       clearTimeout(scrollT);
-      scrollT = setTimeout(() => { const n = PAGES[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'now'; if (n !== state.page) onPage(n); dockMoodist(); }, 120);
+      scrollT = setTimeout(() => {
+        const n = PAGES[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'now';
+        if (screenLock() && n !== screenLock()) { goto(screenLock(), true); return; }
+        if (n !== state.page) onPage(n); dockMoodist();
+      }, 120);
     }, { passive: true });
     document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goto(g.dataset.goto); });
     window.addEventListener('resize', () => { pagesEl.scrollTo({ left: PAGES.indexOf(state.page) * pagesEl.clientWidth }); dockMoodist(); });
@@ -877,7 +913,9 @@
       try {
         const body = await api(`/api/mavae/routines?routine=${state.routine}&day=${iso(new Date())}`);
         state.data.kids[state.routine] = body; state.children = body.children || [];
-        $('editSteps').hidden = !body.can_edit;
+        $('editSteps').hidden = !body.can_edit || (body.locked && !body.grownup);
+        $('routineLockNote').hidden = !(body.locked && !body.grownup);
+        state.routineRules.locked = !!body.locked;
         $('addStep').hidden = !state.editing;
         const kids = isKid() ? body.children.filter((k) => k === state.me.name) : body.children;
         $('routineKids').innerHTML = kids.map((kid) => {
@@ -897,11 +935,20 @@
       if (rm) { e.stopPropagation(); await api(`/api/mavae/routines/items/${rm.dataset.rm}/remove`, { method: 'POST' }); return loadRoutine(); }
       const st = e.target.closest('[data-step]'); if (!st || state.editing) return;
       const makeDone = st.dataset.done !== '1';
-      st.classList.toggle('done', makeDone); st.dataset.done = makeDone ? '1' : '0';
-      if (makeDone) cheer();
-      try { await api('/api/mavae/routines/check', { method: 'POST', body: JSON.stringify({ item_id: Number(st.dataset.step), child: st.dataset.kid, day: iso(new Date()), done: makeDone }) }); }
-      catch (err) { toast(err.message); }
-      loadRoutine();
+      const checkStep = async () => {
+        st.classList.toggle('done', makeDone); st.dataset.done = makeDone ? '1' : '0';
+        if (makeDone) cheer();
+        try {
+          const r = await api('/api/mavae/routines/check', { method: 'POST', body: JSON.stringify({ item_id: Number(st.dataset.step), child: st.dataset.kid, day: iso(new Date()), done: makeDone }) });
+          if (r.star) { toast(`⭐ ${st.dataset.kid} finished the ${r.routine} routine and earned a star!`); setTimeout(cheer, 250); setTimeout(cheer, 550); }
+        } catch (err) {
+          st.classList.toggle('done', !makeDone); st.dataset.done = makeDone ? '0' : '1';
+          if (!(await needsGrownup(err, `A grown-up checks off ${st.dataset.kid}'s steps. Grown-up, enter your PIN:`))) toast(err.message);
+          else afterGrownup = checkStep;
+        }
+        loadRoutine();
+      };
+      checkStep();
     });
     document.querySelectorAll('[data-routine]').forEach((b) => b.addEventListener('click', () => { state.routine = b.dataset.routine; loadRoutine(); }));
     $('editSteps').addEventListener('click', () => { state.editing = !state.editing; $('editSteps').classList.toggle('on', state.editing); loadRoutine(); });
@@ -952,6 +999,7 @@
       state.device = body.device;
       store.set('mavaeDeviceKey', body.device.key);
       applyMe(body.me, false);
+      applyScreenLock();
       $('devName').textContent = body.device.name;
       if (!store.get('mavaeNamed', '')) openSettings(true);
     }
@@ -1019,7 +1067,7 @@
         state.device = body.device;
         $('devName').textContent = body.device.name;
         if (body.me && body.me.name !== state.me.name) applyMe(body.me, true);
-        if (settingsChanged) { updateDarkCam(); if (state.mode === 'bedtime' || state.mode === 'night') renderScene(); }
+        if (settingsChanged) { applyScreenLock(); updateDarkCam(); if (state.mode === 'bedtime' || state.mode === 'night') renderScene(); }
         inboxCache = body.messages;
         renderInbox();
         $('unread').hidden = !body.unread; $('unread').textContent = body.unread;
@@ -1115,6 +1163,96 @@
         $('whoErr').textContent = 'That PIN is not right. Try again.'; $('pinInput').value = '';
       } catch (err) { $('whoErr').textContent = err.message; }
     });
+
+    // ================================================================ locks & grown-up mode
+    const PAGE_LABEL = { now: 'the mode screen', homescreen: 'the Home Screen', routines: 'Routines', album: 'the Album', cameras: 'Cameras', messages: 'Messages' };
+    state.grown = { name: '', until: '', parents: [] };
+    state.routineRules = { locked: false, stars: ['morning'] };
+    let afterGrownup = null;
+    const screenLock = () => state.device?.settings.screen_lock || '';
+    function applyScreenLock() {
+      const page = screenLock();
+      document.body.classList.toggle('screen-locked', !!page);
+      $('lockBtn').textContent = page ? '🔒 Locked' : '🔒';
+      if (page && state.page !== page) goto(page, true);
+    }
+    async function loadGrownup() {
+      try { const g = await api('/api/mavae/grownup'); state.grown = { name: g.grownup || '', until: g.until || '', parents: g.parents || [] }; } catch (_) {}
+    }
+    async function loadRoutineRules() {
+      try {
+        const [m, b] = await Promise.all(['morning', 'bedtime'].map((r) => api(`/api/mavae/routines?routine=${r}&day=${iso(new Date())}`)));
+        state.routineRules = { locked: !!m.locked, stars: [m.star && 'morning', b.star && 'bedtime'].filter(Boolean) };
+      } catch (_) {}
+    }
+    function renderGrownBox(message) {
+      const g = state.grown;
+      if (g.name) {
+        const left = g.until ? Math.max(0, Math.round((new Date(g.until) - Date.now()) / 60000)) : 0;
+        $('grownBox').className = 'grown on';
+        $('grownBox').innerHTML = `✅ <b>Grown-up mode: ${esc(g.name)}</b> ${left ? `<small>(${left} min left)</small>` : ''} <button class="link" type="button" id="grownEnd">End</button>`;
+        $('grownEnd').addEventListener('click', async () => { await api('/api/mavae/grownup/lock', { method: 'POST' }).catch(() => {}); state.grown.name = ''; renderLockSheet(); });
+      } else {
+        $('grownBox').className = 'grown';
+        $('grownBox').innerHTML = `<b>${esc(message || 'Grown-up? Enter your PIN to change locks.')}</b>
+          <div class="chips" id="grownWho" style="margin:.5rem 0">${g.parents.map((n, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-grown="${esc(n)}">${esc(n)}</button>`).join('') || '<span class="muted">Set a PIN for a grown-up in Settings first.</span>'}</div>
+          <div class="row" style="margin-top:0"><input type="password" inputmode="numeric" maxlength="8" id="grownPin" class="pin" style="flex:1;font-size:1.4em" placeholder="PIN"><button class="primary" type="submit">Unlock</button></div>`;
+        document.querySelectorAll('[data-grown]').forEach((b) => b.addEventListener('click', () => document.querySelectorAll('[data-grown]').forEach((x) => x.classList.toggle('on', x === b))));
+        setTimeout(() => $('grownPin')?.focus(), 50);
+      }
+    }
+    function renderLockSheet(message) {
+      renderGrownBox(message);
+      const page = screenLock();
+      $('screenLockTitle').textContent = page ? `Locked on ${PAGE_LABEL[page] || page}` : `Lock the screen on ${PAGE_LABEL[state.page] || 'this page'}`;
+      $('screenLockSub').textContent = page ? 'Nothing can be swiped or switched until a grown-up unlocks it.' : "Stays on this page. A grown-up's PIN unlocks it.";
+      $('screenLockBtn').textContent = page ? '🔓 Unlock' : '🔒 Lock';
+      $('rLock').checked = state.routineRules.locked;
+      $('rStarMorning').checked = state.routineRules.stars.includes('morning');
+      $('rStarBedtime').checked = state.routineRules.stars.includes('bedtime');
+      $('lockErr').textContent = '';
+    }
+    async function openLocks(message, then) {
+      afterGrownup = then || null;
+      await Promise.all([loadGrownup(), loadRoutineRules()]);
+      renderLockSheet(message);
+      $('lockWrap').classList.add('open');
+    }
+    $('lockBtn').addEventListener('click', () => openLocks());
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-open-locks]')) openLocks(); });
+    $('lockClose').addEventListener('click', () => { $('lockWrap').classList.remove('open'); afterGrownup = null; });
+    $('lockSheet').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const parent = document.querySelector('[data-grown].on')?.dataset.grown || state.grown.parents[0] || '';
+      try {
+        const g = await api('/api/mavae/grownup/unlock', { method: 'POST', body: JSON.stringify({ parent, pin: $('grownPin')?.value || '' }) });
+        state.grown.name = g.grownup; state.grown.until = g.until;
+        renderLockSheet();
+        if (afterGrownup) { const then = afterGrownup; afterGrownup = null; $('lockWrap').classList.remove('open'); then(); }
+      } catch (err) { $('lockErr').textContent = err.message; if ($('grownPin')) $('grownPin').value = ''; }
+    });
+    async function needsGrownup(err, message) {
+      if (err && err.body && err.body.code === 'needs_grownup') { $('lockErr').textContent = ''; renderGrownBox(message || err.message); if (!$('lockWrap').classList.contains('open')) await openLocks(message || err.message); else renderGrownBox(message || err.message); return true; }
+      return false;
+    }
+    $('screenLockBtn').addEventListener('click', async () => {
+      const locking = !screenLock();
+      try {
+        const body = await api(`/api/mavae/devices/${encodeURIComponent(state.device.key)}`, { method: 'PUT', body: JSON.stringify({ settings: { screen_lock: locking ? state.page : '' } }) });
+        state.device = body.device; applyScreenLock(); renderLockSheet();
+        if (locking) { $('lockWrap').classList.remove('open'); toast('Screen locked 🔒'); }
+      } catch (err) { if (!(await needsGrownup(err, 'A grown-up unlocks the screen.'))) $('lockErr').textContent = err.message; }
+    });
+    async function saveRoutineRules(patch, input) {
+      try {
+        const r = await api('/api/mavae/routines/settings', { method: 'POST', body: JSON.stringify(patch) });
+        state.routineRules = { locked: r.locked, stars: r.star_routines };
+        renderLockSheet(); loadRoutine(); loadKids();
+      } catch (err) { input.checked = !input.checked; if (!(await needsGrownup(err))) $('lockErr').textContent = err.message; }
+    }
+    $('rLock').addEventListener('change', (e) => saveRoutineRules({ locked: e.target.checked }, e.target));
+    [$('rStarMorning'), $('rStarBedtime')].forEach((el) => el.addEventListener('change', (e) =>
+      saveRoutineRules({ star_routines: [$('rStarMorning').checked && 'morning', $('rStarBedtime').checked && 'bedtime'].filter(Boolean) }, e.target)));
 
     // ================================================================ settings
     function openSettings(first) {

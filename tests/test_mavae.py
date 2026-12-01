@@ -256,3 +256,88 @@ def test_go_millitop_carries_the_channel(app):
     assert r.status_code == 302 and 'open=livetv' in r.location and 'channel=tvg%3Agma.us' in r.location
     r = c.get('/go/millitop?channel=javascript:alert(1)')
     assert 'channel=' not in r.location
+
+
+def _morning(c):
+    from datetime import date
+    body = c.get(f'/api/mavae/routines?routine=morning&day={date.today().isoformat()}').get_json()
+    return body, date.today().isoformat()
+
+
+def test_finishing_the_morning_routine_releases_one_star(app):
+    from app.models import GoldStarAward
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    body, day = _morning(c)
+    star = None
+    for item in body['items']:
+        r = c.post('/api/mavae/routines/check', json={'item_id': item['id'], 'child': 'Avery', 'day': day, 'done': True}).get_json()
+        star = r['star'] if r['star'] else star
+    assert star is True
+    # checking again (or un/re-checking) never gives a second star
+    first = body['items'][0]['id']
+    c.post('/api/mavae/routines/check', json={'item_id': first, 'child': 'Avery', 'day': day, 'done': False})
+    r = c.post('/api/mavae/routines/check', json={'item_id': first, 'child': 'Avery', 'day': day, 'done': True}).get_json()
+    assert r['all_done'] and r['star'] is False
+    with app.app_context():
+        stars = GoldStarAward.query.filter_by(child_name='Avery').all()
+        assert len(stars) == 1 and stars[0].awarded_by == 'Mavae' and 'morning routine' in stars[0].note
+        assert GoldStarAward.query.filter_by(child_name='Harley').count() == 0
+
+
+def test_locked_routines_need_a_grown_up_pin(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    body, day = _morning(c)
+    item = body['items'][0]['id']
+    assert c.post('/api/mavae/routines/settings', json={'locked': True}).get_json()['locked'] is True
+    r = c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Harley', 'day': day})
+    assert r.status_code == 403 and r.get_json()['code'] == 'needs_grownup'
+    # unlocking the rule itself also needs a grown-up
+    assert c.post('/api/mavae/routines/settings', json={'locked': False}).status_code == 403
+    assert c.post('/api/mavae/grownup/unlock', json={'parent': 'Rachel', 'pin': '0000'}).status_code == 403
+    assert c.post('/api/mavae/grownup/unlock', json={'parent': 'Rachel', 'pin': '1234'}).get_json()['grownup'] == 'Rachel'
+    assert c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Harley', 'day': day}).status_code == 200
+    c.post('/api/mavae/grownup/lock')
+    assert c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Harley', 'day': day, 'done': False}).status_code == 403
+
+
+def test_screen_lock_needs_a_grown_up_to_undo(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    key = register(c, 'Kitchen')['device']['key']
+    d = c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': 'routines'}}).get_json()['device']
+    assert d['settings']['screen_lock'] == 'routines'
+    assert c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': ''}}).status_code == 403
+    assert c.put(f'/api/mavae/devices/{key}', json={'name': 'Hacked'}).status_code == 403
+    c.post('/api/mavae/grownup/unlock', json={'parent': 'Rachel', 'pin': '1234'})
+    assert c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': ''}}).get_json()['device']['settings']['screen_lock'] == ''
+
+
+def test_mavae_checks_routines_by_who_is_speaking(app):
+    from app.services import mavae_routines
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    _morning(c)  # seeds the steps
+    with app.test_request_context():
+        from flask import session
+        session['current_member'] = 'Mykal'
+        r = mavae_routines.handle('Avery brushed her teeth', 'Mykal')
+        assert r['do']['kind'] == 'routine.check' and r['do']['child'] == 'Avery' and len(r['do']['item_ids']) == 1
+        r = mavae_routines.handle('Harley finished his morning routine', 'Mykal')
+        assert r['do']['child'] == 'Harley' and len(r['do']['item_ids']) >= 5
+        assert mavae_routines.handle('Avery has soccer at 5', 'Mykal') is None
+        assert mavae_routines.handle('Avery needs to brush her teeth', 'Mykal') is None
+        assert 'Still to do' in mavae_routines.handle('Is Avery done with her morning routine?', 'Mykal')['text']
+        # a child's own voice: not while the routines are locked
+        from app.services import gold_stars as gs
+        gs.set_setting('mavae_routines_locked', '1', 'Mykal')
+        r = mavae_routines.handle('I brushed my teeth', 'Avery')
+        assert r['do'] is None and 'grown-up' in r['text']
+        # a grown-up typing (no recognized voice, no PIN) while locked
+        r = mavae_routines.handle('Avery brushed her teeth', 'Mykal')
+        assert r['do'] is None and 'locked' in r['text']
+        # Mavae recognized Mykal's voice
+        from app.blueprints.mavae_home import note_grownup_voice
+        note_grownup_voice('Mykal')
+        assert mavae_routines.handle('Avery brushed her teeth', 'Mykal')['do']['kind'] == 'routine.check'
