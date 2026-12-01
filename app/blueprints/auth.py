@@ -92,6 +92,11 @@ def reload_config_and_auth():
         'main.api_invite_accept',
         'main.auth_handoff_page',
         'main.api_supabase_auth_handoff',
+        # Browsers fetch an app's manifest WITHOUT cookies, so these must work signed out,
+        # or the site stops being installable ("Install app" disappears).
+        'main.manifest_webmanifest',
+        'main.service_worker',
+        'main.mavae_app_manifest',
     }
 
     if supabase_auth:

@@ -119,3 +119,13 @@ def test_mavae_app_page_and_manifest(app):
     assert page.status_code == 200 and b'manifest.webmanifest' in page.data and b'mavae.js' in page.data
     m = c.get('/mavae/app/manifest.webmanifest')
     assert m.mimetype == 'application/manifest+json' and m.get_json()['start_url'] == '/mavae/app'
+
+
+def test_install_files_work_signed_out_because_browsers_fetch_them_without_cookies(app):
+    app.config['HOMEHUB_CONFIG'] = {**app.config['HOMEHUB_CONFIG'], 'supabase': {'auth_enabled': True}}
+    c = app.test_client()
+    for url in ('/manifest.webmanifest', '/mavae/app/manifest.webmanifest', '/sw.js'):
+        r = c.get(url)
+        assert r.status_code == 200, url
+    assert c.get('/manifest.webmanifest').get_json()['start_url'] == '/'
+    assert c.get('/mavae/app').status_code == 302   # the app itself still needs a sign-in

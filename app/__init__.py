@@ -574,7 +574,7 @@ def create_app(test_config: dict | None = None):
     def enforce_module_permissions():
         kiosk_admin_names = {'rachel', 'mykal'}
         path = (request.path or '').rstrip('/') or '/'
-        if path.startswith('/static/') or path.startswith('/uploads/') or path.startswith('/sw.js') or path.startswith('/manifest.webmanifest'):
+        if path.startswith('/static/') or path.startswith('/uploads/') or path.startswith('/sw.js') or path.startswith('/manifest.webmanifest') or path == '/mavae/app/manifest.webmanifest':
             return None
         if path.startswith('/shared/project/') or path.startswith('/shared/space/'):
             return None
