@@ -136,6 +136,56 @@ def send_push_for_notification(notification) -> int:
     return sent
 
 
+def send_push_to_mavae_devices(device_keys: list[str], payload: dict) -> int:
+    """Push a message to Mavae devices (by device key), whoever is signed in on them."""
+    try:
+        from pywebpush import WebPushException, webpush
+    except Exception:
+        return 0
+    keys = get_vapid_keys()
+    if not keys or not device_keys:
+        return 0
+    body = json.dumps(payload)
+    sent = 0
+    subs = WebPushSubscription.query.filter(WebPushSubscription.mavae_device_key.in_(device_keys),
+                                            WebPushSubscription.enabled.is_(True)).all()
+    for sub in subs:
+        try:
+            webpush(subscription_info={'endpoint': sub.endpoint, 'keys': {'p256dh': sub.p256dh, 'auth': sub.auth}},
+                    data=body, vapid_private_key=keys['private'], vapid_claims={'sub': keys['subject']},
+                    ttl=86400, timeout=10)
+            sent += 1
+        except WebPushException as err:
+            status = getattr(getattr(err, 'response', None), 'status_code', None)
+            if status in (404, 410):
+                db.session.delete(sub)
+            else:
+                print(f'[WEBPUSH] mavae send failed ({status}): {err}')
+        except Exception as err:
+            print(f'[WEBPUSH] mavae send error: {err}')
+    db.session.commit()
+    return sent
+
+
+def dispatch_mavae_push_async(device_keys: list[str], payload: dict) -> None:
+    """Off the request thread, like dispatch_push_async."""
+    if not device_keys:
+        return
+    app = current_app._get_current_object()
+    if app.config.get('TESTING'):
+        return
+
+    def _run():
+        with app.app_context():
+            try:
+                send_push_to_mavae_devices(device_keys, payload)
+            except Exception as err:
+                print(f'[WEBPUSH] mavae dispatch error: {err}')
+                db.session.rollback()
+
+    threading.Thread(target=_run, name='webpush-mavae', daemon=True).start()
+
+
 def dispatch_push_async(notification_ids: list[int]) -> None:
     """Send pushes off the request thread so slow push services never block the caller."""
     if not notification_ids:

@@ -93,14 +93,22 @@ def service_worker():
           let data = {};
           try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data ? event.data.text() : '' }; }
           const title = data.title || 'HomeHub';
+          const show = () => self.registration.showNotification(title, {
+            body: data.body || '',
+            tag: data.tag || undefined,
+            icon: '/static/icons/icon-192.png',
+            badge: '/static/icons/icon-192.png',
+            data: { url: data.url || '/notifications' },
+            requireInteraction: !!data.sticky,
+            renotify: false
+          });
+          if (data.kind !== 'mavae') { event.waitUntil(show()); return; }
+          // Mavae device message: if the Mavae Screen is showing, it pops the message itself.
           event.waitUntil(
-            self.registration.showNotification(title, {
-              body: data.body || '',
-              tag: data.tag || undefined,
-              icon: '/static/icons/icon-192.png',
-              badge: '/static/icons/icon-192.png',
-              data: { url: data.url || '/notifications' },
-              renotify: false
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+              const open = list.filter((c) => new URL(c.url).pathname === '/mavae' && c.visibilityState === 'visible');
+              if (open.length) { open.forEach((c) => c.postMessage({ type: 'mavae-push' })); return null; }
+              return show();
             })
           );
         });
@@ -124,6 +132,8 @@ def service_worker():
           const target = (event.notification.data && event.notification.data.url) || '/notifications';
           event.waitUntil(
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+              const already = list.find((c) => new URL(c.url).pathname === target && 'focus' in c);
+              if (already) return already.focus();
               for (const c of list) {
                 if ('focus' in c) { c.navigate && c.navigate(target); return c.focus(); }
               }

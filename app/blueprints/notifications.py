@@ -121,8 +121,17 @@ def api_webpush_subscribe():
     row.auth = auth
     row.enabled = True
     row.user_agent = (request.headers.get('User-Agent') or '')[:256]
+    # The Mavae Screen says which Mavae device this browser is, so messages sent to
+    # that device reach it even when the screen isn't open. Other pages leave it as is.
+    device_key = str(data.get('mavae_device') or '').strip()[:64]
+    if device_key:
+        from ..models import MavaeDevice
+        if MavaeDevice.query.filter_by(device_key=device_key, retired_at=None).first():
+            WebPushSubscription.query.filter(WebPushSubscription.mavae_device_key == device_key,
+                                             WebPushSubscription.endpoint != endpoint).update({'mavae_device_key': None})
+            row.mavae_device_key = device_key
     db.session.commit()
-    return jsonify({'ok': True})
+    return jsonify({'ok': True, 'mavae_device': row.mavae_device_key or ''})
 
 
 @main_bp.route('/api/notifications/webpush/unsubscribe', methods=['POST'])

@@ -619,6 +619,7 @@ class WebPushSubscription(db.Model):
     auth = db.Column(db.String(128), nullable=False)
     user_agent = db.Column(db.String(256), default='')
     enabled = db.Column(db.Boolean, default=True)
+    mavae_device_key = db.Column(db.String(64), nullable=True, index=True)  # this browser is a Mavae device
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -510,7 +510,22 @@ def deliver_memo_to_devices(note, to_raw, from_name: str) -> list:
     for device in targets:
         db.session.add(MavaeMessage(device_id=device.id, batch=batch, from_name=from_name, kind='memo',
                                     memo_id=note.id, text=(note.content or note.title or '')[:500]))
+    _push_to_devices(targets, 'memo', from_name, (note.content or note.title or '')[:300], False)
     return [d.name for d in targets]
+
+
+def _push_to_devices(targets, kind: str, from_name: str, text: str, voice: bool) -> None:
+    """A notification on each device, even when its Mavae Screen isn't open."""
+    try:
+        from ..services.web_push import dispatch_mavae_push_async
+        title = {'memo': f'📌 Memo from {from_name}', 'message': f'{"🎤 Voice message" if voice else "💬 Message"} from {from_name}'}[kind]
+        body = text or ('Tap to listen.' if voice else '')
+        dispatch_mavae_push_async([d.device_key for d in targets], {
+            'title': title, 'body': body, 'url': '/mavae', 'tag': f'mavae-{kind}-{secrets.token_hex(4)}',
+            'kind': 'mavae', 'sticky': True,
+        })
+    except Exception as error:
+        current_app.logger.info('Mavae push: %s', error)
 
 
 @main_bp.route('/api/mavae/messages', methods=['POST'])
@@ -564,6 +579,7 @@ def api_mavae_send():
                                     from_device_id=from_device.id if from_device else None,
                                     text=text, audio_filename=audio_name, kind=kind, memo_id=memo_id))
     db.session.commit()
+    _push_to_devices(targets, kind, from_name, text, bool(audio_name))
     return jsonify({'ok': True, 'sent_to': [d.name for d in targets]})
 
 

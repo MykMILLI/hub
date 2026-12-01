@@ -216,6 +216,7 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'current_member', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'kind', "TEXT DEFAULT 'message'", 'message')
                 ensure_column('mavae_message', 'memo_id', 'INTEGER', None)
+                ensure_column('web_push_subscription', 'mavae_device_key', 'TEXT', None)
                 ensure_column('plaid_account', 'plaid_item_id', 'TEXT', None)
                 ensure_column('plaid_account', 'item_account_key', 'TEXT', None)
                 ensure_column(_RecurringExpense.__tablename__, 'monthly_mode', 'TEXT', 'day_of_month')

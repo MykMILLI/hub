@@ -360,3 +360,32 @@ def test_routine_steps_can_be_edited_and_reordered(app):
     c.post('/api/mavae/routines/settings', json={'locked': True})
     assert c.post('/api/mavae/routines/reorder', json={'routine': 'morning', 'ids': ids}).status_code == 403
     assert c.post(f'/api/mavae/routines/items/{ids[1]}', json={'title': 'x'}).status_code == 403
+
+
+def test_messages_reach_a_mavae_device_by_push_even_when_its_screen_is_closed(app, monkeypatch):
+    import sys
+    import types
+    from app.models import WebPushSubscription
+    from app.services import web_push
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    kitchen = register(c, 'Kitchen')['device']['key']
+    kids = register(c, "Kids' room")['device']['key']
+    sub = {'endpoint': 'https://push.example/abc', 'keys': {'p256dh': 'p' * 20, 'auth': 'a' * 10}}
+    r = c.post('/api/notifications/webpush/subscribe', json={'subscription': sub, 'mavae_device': kids}).get_json()
+    assert r['mavae_device'] == kids
+    # a later sync from an ordinary Hub page keeps the device link
+    c.post('/api/notifications/webpush/subscribe', json={'subscription': sub})
+    with app.app_context():
+        assert WebPushSubscription.query.one().mavae_device_key == kids
+
+    sent = []
+    fake = types.ModuleType('pywebpush')
+    fake.WebPushException = type('WebPushException', (Exception,), {})
+    fake.webpush = lambda subscription_info=None, data=None, **_: sent.append((subscription_info['endpoint'], data))
+    monkeypatch.setitem(sys.modules, 'pywebpush', fake)
+    monkeypatch.setattr(web_push, 'get_vapid_keys', lambda: {'private': 'x', 'public': 'y', 'subject': 'mailto:x@y.z'})
+    with app.app_context():
+        assert web_push.send_push_to_mavae_devices([kitchen], {'title': 'nope'}) == 0
+        assert web_push.send_push_to_mavae_devices([kids], {'title': '💬 Message from Rachel', 'kind': 'mavae'}) == 1
+    assert sent[0][0] == 'https://push.example/abc' and 'Message from Rachel' in sent[0][1]

@@ -7,6 +7,8 @@
        It uses its own Edge profile (C:\MavaeHome\edge-profile) so the Home Hub sign-in is remembered.
     2. Stops the screen and the PC from sleeping while plugged in.
     3. Dims the screen at night and brightens it in the morning (built-in screens only).
+    4. Keeps Edge running in the background, so Mavae messages still pop up as Windows
+       notifications when the Mavae Home window is closed.
 
   Run it from PowerShell on the device:
     powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
@@ -39,6 +41,7 @@ if ($Uninstall) {
     Unregister-ScheduledTask -TaskName $TaskDay -Confirm:$false -ErrorAction SilentlyContinue
     powercfg /change monitor-timeout-ac 10 | Out-Null
     powercfg /change standby-timeout-ac 30 | Out-Null
+    Remove-ItemProperty -Path 'HKCU:\Software\Policies\Microsoft\Edge' -Name 'BackgroundModeEnabled' -ErrorAction SilentlyContinue
     Write-Host "Removed. (The Edge profile in $Root was kept; delete that folder to forget the sign-in.)"
     return
 }
@@ -91,10 +94,17 @@ if ($hasBuiltInScreen) {
     Write-Host "    Mavae Home's own Night mode still turns the page almost black."
 }
 
+# --- 4. Edge keeps running in the background (for notifications) -------------------
+$edgePolicy = 'HKCU:\Software\Policies\Microsoft\Edge'
+New-Item -Path $edgePolicy -Force | Out-Null
+New-ItemProperty -Path $edgePolicy -Name 'BackgroundModeEnabled' -Value 1 -PropertyType DWord -Force | Out-Null
+Write-Host "OK  Edge keeps running in the background, so Mavae messages arrive even when the window is closed."
+
 Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  1. Double-click 'Mavae Home' on the desktop and sign in to Home Hub once."
 Write-Host "  2. Give the device a name and room when it asks (Settings gear, top right)."
-Write-Host "  3. Allow the microphone when asked (for voice messages)."
+Write-Host "  3. Allow the microphone (voice messages, Hey Mavae) and notifications when asked."
+Write-Host "     Check Windows Settings > System > Notifications: Microsoft Edge on, Do not disturb off."
 Write-Host "  4. Optional: have Windows sign in by itself after a restart (run 'netplwiz' and untick"
 Write-Host "     'Users must enter a user name and password'), and set Windows Update active hours."

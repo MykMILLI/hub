@@ -393,6 +393,7 @@
       <div><small>🌙 Bedtime</small><input type="time" id="tBedtime"></div>
       <div><small>🌑 Night</small><input type="time" id="tNight"></div>
     </div>
+    <div class="lockrow" style="margin-top:.8rem"><div><b>🔔 Notifications when this screen isn't open</b><small id="pushState">Checking…</small></div><button class="secondary" type="button" id="pushBtn" hidden>Turn on</button></div>
     <label class="lbl" for="sCam">Camera on the lights-out screen</label><select id="sCam"><option value="">None</option></select>
     <label class="row" style="margin-top:.6rem"><input type="checkbox" id="sNightCam"> Keep the kids' camera (very dim) on the lights-out screen</label>
     <div class="sec"><h4>👤 My settings · <span id="pName"></span></h4><p>These follow you. Sign in on any Mavae device and it sets itself up your way.</p></div>
@@ -1212,6 +1213,7 @@
       const body = await api(`/api/mavae/devices/${encodeURIComponent(state.device.key)}/poll`);
       if ($('homeFrame').getAttribute('src')) $('homeFrame').src = $('homeFrame').dataset.src;
       applyMe(body.me, true);
+      setupPush(false); // the person's own Hub notifications now come to this device
     }
     $('whoBtn').addEventListener('click', openWho);
     $('whoCancel').addEventListener('click', () => $('whoWrap').classList.remove('open'));
@@ -1357,6 +1359,34 @@
       } catch (err) { $('sErr').textContent = err.message; }
     });
 
+    // ================================================================ notifications when the screen isn't open
+    // This browser registers for push as this Mavae device: messages, memos and voice notes sent
+    // to it (and the signed-in person's Hub notifications) arrive as notifications even when the
+    // Mavae Screen is closed. Tapping one opens the Mavae Screen.
+    const b64ToBytes = (b64) => { const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+    function paintPush(stateText, canTurnOn) { $('pushState').textContent = stateText; $('pushBtn').hidden = !canTurnOn; }
+    async function setupPush(ask) {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.Notification) { paintPush("This browser can't do notifications.", false); return; }
+      if (!state.device) return;
+      try {
+        await navigator.serviceWorker.register('/sw.js');
+        if (Notification.permission === 'default' && ask) await Notification.requestPermission();
+        if (Notification.permission === 'denied') { paintPush('Blocked in the browser. Allow notifications for this site in its settings.', false); return; }
+        if (Notification.permission !== 'granted') { paintPush('Off', true); return; }
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          const key = await api('/api/notifications/webpush/key');
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key.public_key) });
+        }
+        await api('/api/notifications/webpush/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), mavae_device: state.device.key }) });
+        paintPush(`On. Messages for ${state.device.name} pop up even when this screen is closed.`, false);
+      } catch (err) { paintPush(`Couldn't turn on: ${err.message}`, true); }
+    }
+    $('pushBtn').addEventListener('click', () => setupPush(true));
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'mavae-push') poll(); });
+    document.addEventListener('pointerdown', () => { if (window.Notification && Notification.permission === 'default') setupPush(true); }, { once: true });
+
     // ================================================================ keep awake & start
     let lock = null;
     async function keepAwake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (_) {} }
@@ -1374,6 +1404,7 @@
       refreshAll();
       loadDevices();
       poll();
+      setupPush(false);
       setInterval(poll, 5000);
       setInterval(tick, 5000);
       setInterval(() => { loadEvents(); loadTasks(); loadSummary(); loadKids(); }, 2 * 60000);
