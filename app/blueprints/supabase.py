@@ -285,7 +285,18 @@ def api_supabase_auth_handoff():
 def go_millitop():
     """Opens MILLITOP TV signed in as the same person when possible."""
     from flask import redirect
+    from urllib.parse import urlencode
     app_url = _millitop_app_url()
+    # Optional: open Live TV, on a channel (Mavae's "your morning channel"). Channel ids look like tvg:abc or name:abc.
+    extra = {}
+    channel = str(request.args.get('channel') or '').strip()
+    if request.args.get('open') == 'livetv' or channel:
+        extra['open'] = 'livetv'
+    if channel and re.match(r'^(?:tvg|name):[^\x00-\x1f]{1,150}$', channel):
+        extra['channel'] = channel
+    if extra:
+        base = app_url.split('#', 1)[0]
+        app_url = f"{base}{'&' if '?' in base else '?'}{urlencode(extra)}"
     email = str(session.get('supabase_email') or '').strip()
     token = supabase_service.one_time_sign_in_hash(email) if email else None
     if not token:

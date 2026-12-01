@@ -400,6 +400,15 @@
   function ask(text, speaker) {
     text = (text || '').trim();
     if (!text || busy) return;
+    // An answer to something Mavae offered on this screen ("Ready for Good Morning America?")
+    if (offered && Date.now() < offered.until) {
+      if (/^(?:y|yes|yeah|yep|yup|sure|ok(?:ay)?|please|do it|go ahead|open it|let'?s go)\b/i.test(text)) {
+        bubble(text, true); answerOffer(true); return;
+      }
+      if (/^(?:no|nope|nah|not now|later|maybe later|never ?mind)\b/i.test(text)) {
+        bubble(text, true); answerOffer(false); return;
+      }
+    }
     busy = true;
     stopSpeaking();
     bubble(text, true);
@@ -634,4 +643,46 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && panel.classList.contains('open')) { toggle(false); fab.focus(); }
   });
+
+  // ------------------------------------------------- offers from the page
+  // A page can have Mavae ask a yes/no question out loud, e.g. the Mavae Screen in
+  // the morning: window.Mavae.offer({ text, yes: { label, url, say }, no: { label, say } }).
+  // The person can tap a button or just answer "yes" / "not now".
+  var offered = null;
+  function answerOffer(yes) {
+    var o = offered;
+    offered = null;
+    if (!o) return;
+    var choice = yes ? o.yes : o.no;
+    var div = bubble('', false);
+    present(div, (choice && choice.say) || (yes ? 'Okay!' : 'Okay, maybe later!'), function () {
+      if (yes && o.yes && o.yes.url) setTimeout(function () { location.href = o.yes.url; }, 600);
+      else setTimeout(function () { toggle(false); }, 1500);
+    });
+    if (o.row) Array.prototype.forEach.call(o.row.querySelectorAll('button'), function (b) { b.disabled = true; });
+    if (typeof o.onAnswer === 'function') { try { o.onAnswer(yes); } catch (_) {} }
+  }
+  window.Mavae = window.Mavae || {};
+  window.Mavae.offer = function (opts) {
+    if (!opts || !opts.text) return;
+    toggle(true);
+    stopSpeaking();
+    offered = { yes: opts.yes || {}, no: opts.no || {}, onAnswer: opts.onAnswer, until: Date.now() + 3 * 60000, row: null };
+    var div = bubble('', false);
+    present(div, opts.text, function () {
+      var row = document.createElement('div');
+      row.className = 'mavae-actions';
+      [[true, (opts.yes && opts.yes.label) || 'Yes'], [false, (opts.no && opts.no.label) || 'Not now']].forEach(function (c) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mavae-chip';
+        b.textContent = c[1];
+        b.addEventListener('click', function () { if (offered) { bubble(c[1], true); answerOffer(c[0]); } });
+        row.appendChild(b);
+      });
+      div.appendChild(row);
+      if (offered) offered.row = row;
+      log.scrollTop = log.scrollHeight;
+    });
+  };
 })();

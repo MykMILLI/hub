@@ -101,6 +101,9 @@ def _device_settings(device: MavaeDevice) -> dict:
         'camera_id': str(stored.get('camera_id') or ''),
         'night_camera': bool(stored.get('night_camera', False)),
         'start_page': str(stored.get('start_page') or 'home'),
+        # Which cameras the Bedtime/Night screens show (empty = all) and which one is big ('' = all the same size).
+        'scene_cameras': [str(c)[:64] for c in (stored.get('scene_cameras') or []) if str(c).strip()][:8],
+        'big_camera': str(stored.get('big_camera') or '')[:64],
     }
 
 
@@ -268,7 +271,9 @@ def api_mavae_update_device(key: str):
             for k, v in incoming['schedule'].items():
                 if k in DEFAULT_SCHEDULE and _valid_hhmm(v):
                     current['schedule'][k] = v
-        for k in ('camera_id', 'start_page'):
+        if 'scene_cameras' in incoming and isinstance(incoming.get('scene_cameras'), list):
+            current['scene_cameras'] = [sanitize_text(str(c)).strip()[:64] for c in incoming['scene_cameras'] if sanitize_text(str(c)).strip()][:8]
+        for k in ('camera_id', 'start_page', 'big_camera'):
             if k in incoming:
                 current[k] = sanitize_text(str(incoming.get(k) or '')).strip()[:64]
         if 'night_camera' in incoming:
@@ -425,6 +430,47 @@ def api_mavae_news():
         return items[:10] or None
     items = _cached('news', 900, fetch) or []
     return jsonify({'ok': True, 'headlines': items})
+
+
+@main_bp.route('/api/mavae/tv/usual', methods=['GET'])
+def api_mavae_tv_usual():
+    """What the signed-in person usually watches on MILLITOP TV at this time of day.
+    Mavae learns it from MILLITOP's watch journal (nothing to set up)."""
+    from urllib.parse import quote
+    import requests
+    from .mavae import _bridge, _who
+    name = _actor()
+    if not name:
+        return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
+    url, key = _bridge()
+    if not key:
+        return jsonify({'ok': True, 'channel': None, 'reason': 'not_connected'})
+    def hour(value, default):
+        try:
+            return max(0, min(24, int(value)))
+        except (TypeError, ValueError):
+            return default
+    window = {
+        'tz': sanitize_text(str(request.args.get('tz') or 'UTC'))[:64],
+        'from_hour': hour(request.args.get('from'), 5),
+        'to_hour': hour(request.args.get('to'), 10),
+        'days': 45,
+    }
+    try:
+        resp = requests.post(f"{url}/api/hub/tv/usual", json={'window': window, **_who(name)},
+                             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=6)
+        data = resp.json() if resp.content else {}
+    except (requests.RequestException, ValueError) as error:
+        current_app.logger.info('Mavae usual channel: %s', error)
+        return jsonify({'ok': True, 'channel': None, 'reason': 'unreachable'})
+    channel = data.get('channel') if isinstance(data, dict) and resp.status_code < 400 else None
+    if not isinstance(channel, dict) or not channel.get('id'):
+        return jsonify({'ok': True, 'channel': None, 'reason': 'learning', 'open_url': '/go/millitop?open=livetv'})
+    cid = str(channel.get('id'))[:160]
+    return jsonify({'ok': True, 'matched': data.get('matched'), 'channel': {
+        'id': cid, 'title': sanitize_text(str(channel.get('title') or ''))[:120],
+        'mornings': int(channel.get('mornings') or 0), 'minutes': int(channel.get('minutes') or 0)},
+        'open_url': f"/go/millitop?channel={quote(cid, safe='')}"})
 
 
 # ---------------------------------------------------------------- messages

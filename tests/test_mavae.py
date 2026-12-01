@@ -206,3 +206,53 @@ def test_app_launcher_default_order_for_everyone():
     assert "const DEFAULT_ORDER = [" + ", ".join(f"'{p}'" for p in order[:7]) in base
     for href in order:  # every app in the list really is in the sidebar
         assert f'href="{href}"' in base
+
+
+def test_camera_layout_is_chosen_per_device(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    key = register(c, 'Kids room')['device']['key']
+    d = c.put(f'/api/mavae/devices/{key}', json={'settings': {'scene_cameras': ['kids', 'front'], 'big_camera': 'front'}}).get_json()['device']
+    assert d['settings']['scene_cameras'] == ['kids', 'front'] and d['settings']['big_camera'] == 'front'
+    d = c.put(f'/api/mavae/devices/{key}', json={'settings': {'big_camera': ''}}).get_json()['device']
+    assert d['settings']['big_camera'] == '' and d['settings']['scene_cameras'] == ['kids', 'front']
+
+
+def test_usual_morning_channel_comes_from_millitop_and_opens_live_tv(app, monkeypatch):
+    import requests
+    from app.blueprints import mavae as assistant
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    seen = {}
+
+    class Reply:
+        status_code = 200
+        content = b'x'
+
+        def json(self):
+            return {'channel': {'id': 'tvg:gma.us', 'title': 'Good Morning America', 'mornings': 9, 'minutes': 300}, 'matched': 'person'}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.update(url=url, window=json['window'], member=json['member']['name'])
+        return Reply()
+    monkeypatch.setattr(requests, 'post', fake_post)
+    body = c.get('/api/mavae/tv/usual?tz=America/New_York&from=5&to=11').get_json()
+    assert seen['url'] == 'https://tv.example/api/hub/tv/usual' and seen['member'] == 'Rachel'
+    assert seen['window']['tz'] == 'America/New_York' and seen['window']['from_hour'] == 5
+    assert body['channel']['title'] == 'Good Morning America'
+    assert body['open_url'] == '/go/millitop?channel=tvg%3Agma.us'
+
+    # nothing learned yet: still offers MILLITOP TV (it opens on the last channel)
+    Reply.json = lambda self: {'channel': None, 'matched': None}
+    body = c.get('/api/mavae/tv/usual').get_json()
+    assert body['channel'] is None and body['open_url'] == '/go/millitop?open=livetv'
+
+
+def test_go_millitop_carries_the_channel(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    r = c.get('/go/millitop?channel=tvg:gma.us')
+    assert r.status_code == 302 and 'open=livetv' in r.location and 'channel=tvg%3Agma.us' in r.location
+    r = c.get('/go/millitop?channel=javascript:alert(1)')
+    assert 'channel=' not in r.location

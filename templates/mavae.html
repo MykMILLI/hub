@@ -121,8 +121,14 @@
     .slot { flex: 1; min-height: 12em; border-radius: 1rem; background: rgba(0,0,0,.15); display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
     .scene.bedtime.no-sounds { grid-template-columns: 1fr 2fr; grid-template-areas: "tonight cam"; }
     .scene.night.no-sounds { grid-template-columns: 1fr; grid-template-areas: "left"; }
-    .scene.night.no-sounds .cam-stack { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; flex: 1; min-height: 0; }
-    .cam-stack { display: flex; flex-direction: column; gap: .5rem; flex: 1; min-height: 0; }
+    .cam-grid { display: grid; gap: .5rem; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+    .cam-grid .scam { min-height: 0; cursor: pointer; }
+    .cam-grid .scam.big { grid-column: 1; grid-row: 1 / -1; }
+    .cam-grid .scam .bigtag { position: absolute; left: .6rem; bottom: .5rem; color: #fff; font-size: .75em; font-weight: 800; opacity: .8; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+    .cam-pick { display: grid; gap: .4rem; margin-top: .6rem; }
+    .cam-pick label { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; padding: .6rem .8rem; border: 2px solid var(--border); border-radius: 1rem; font-weight: 700; }
+    .cam-pick small { color: var(--muted); font-weight: 700; }
+    .tv .why { color: #c4b5fd; font-weight: 700; font-size: .85em; margin-bottom: .6rem; }
     .snd-tools { display: flex; gap: .35rem; }
     .snd-tools button, .sounds-pill { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: .35em .8em; font-weight: 800; cursor: pointer; font-size: .82em; }
     .scene.night .snd-tools button, .scene.night .sounds-pill { background: #0b0606; border-color: #3b0d0d; color: #9f3a3a; }
@@ -322,6 +328,14 @@
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="whoCancel">Cancel</button><button class="primary" type="submit" id="whoGo" hidden>Switch</button></div>
   </form></div>
 
+  <div class="sheet-wrap" id="camWrap"><form class="sheet" id="camSheet" autocomplete="off">
+    <h3>📷 Cameras on this screen</h3>
+    <p class="muted" style="margin:0">Pick the cameras to show at Bedtime and Night, and which one (if any) is big. You can also just tap a camera to make it big.</p>
+    <div class="cam-pick" id="camPick"></div>
+    <label class="row"><input type="radio" name="bigcam" value=""> All the same size</label>
+    <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="camCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form></div>
+
   <div class="sheet-wrap" id="sheetWrap"><form class="sheet" id="sheet" autocomplete="off">
     <h3>⚙️ Settings</h3>
     <div class="sec" style="margin-top:.4rem;border-top:0;padding-top:0"><h4>📟 This device</h4><p>Stays with this screen whoever is using it.</p></div>
@@ -334,10 +348,9 @@
       <div><small>🌙 Bedtime</small><input type="time" id="tBedtime"></div>
       <div><small>🌑 Night</small><input type="time" id="tNight"></div>
     </div>
-    <label class="lbl" for="sCam">Kids' camera</label><select id="sCam"><option value="">None</option></select>
+    <label class="lbl" for="sCam">Camera on the lights-out screen</label><select id="sCam"><option value="">None</option></select>
     <label class="row" style="margin-top:.6rem"><input type="checkbox" id="sNightCam"> Keep the kids' camera (very dim) on the lights-out screen</label>
     <div class="sec"><h4>👤 My settings · <span id="pName"></span></h4><p>These follow you. Sign in on any Mavae device and it sets itself up your way.</p></div>
-    <label class="lbl" for="pChannel">My morning TV channel (MILLITOP TV)</label><input type="text" id="pChannel" maxlength="80" placeholder="e.g. Good Morning America">
     <div class="times" style="margin-top:.3rem">
       <div><label class="lbl" for="pTimer">At night, lights out after</label><select id="pTimer"><option value="0">Never</option><option value="2">2 min</option><option value="5">5 min</option><option value="15">15 min</option></select></div>
     </div>
@@ -528,6 +541,54 @@
     function camTile(id, fps) {
       return `<div class="scam"><img alt="" data-cam-src="/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=${fps}"><span class="label">${esc(camName(id))}</span>${sndBtn(id)}</div>`;
     }
+    // The person decides: which cameras show (device setting scene_cameras, empty = all) and which is big.
+    function shownCams() {
+      const pick = state.device?.settings.scene_cameras || [];
+      const all = state.cams.map((c) => c.id);
+      const list = pick.length ? pick.filter((id) => all.includes(id)) : all;
+      return list.length ? list : all;
+    }
+    function camGrid(fps) {
+      const ids = shownCams();
+      if (!ids.length) return '<div class="slot">No cameras set up yet (Home Hub → Cameras).</div>';
+      const big = ids.includes(state.device?.settings.big_camera) ? state.device.settings.big_camera : '';
+      const order = big ? [big, ...ids.filter((id) => id !== big)] : ids;
+      const n = order.length;
+      const cols = big ? (n > 1 ? '2fr 1fr' : '1fr') : (n === 1 ? '1fr' : n <= 4 ? '1fr 1fr' : '1fr 1fr 1fr');
+      const rows = big ? Math.max(1, n - 1) : Math.ceil(n / (n === 1 ? 1 : n <= 4 ? 2 : 3));
+      return `<div class="cam-grid" style="grid-template-columns:${cols};grid-template-rows:repeat(${rows},minmax(0,1fr))">${order.map((id) =>
+        camTile(id, id === big || n === 1 ? fps : Math.max(2, fps - 2)).replace('<div class="scam">', `<div class="scam ${id === big ? 'big' : ''}" data-bigcam="${esc(id)}" title="Tap to make this one big">`)
+          .replace('</div>', `${id === big ? '<span class="bigtag">Tap to make all the same size</span>' : ''}</div>`)).join('')}</div>`;
+    }
+    async function saveCamLayout(patch) {
+      try {
+        const body = await api(`/api/mavae/devices/${encodeURIComponent(state.device.key)}`, { method: 'PUT', body: JSON.stringify({ settings: patch }) });
+        state.device = body.device; renderScene();
+      } catch (err) { toast(err.message); }
+    }
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-bigcam]'); if (!t || e.target.closest('[data-snd]')) return;
+      const id = t.dataset.bigcam;
+      saveCamLayout({ big_camera: state.device?.settings.big_camera === id ? '' : id });
+    });
+    function openCamPicker() {
+      const shown = shownCams(); const big = state.device?.settings.big_camera || '';
+      $('camPick').innerHTML = state.cams.map((c) => `<label><input type="checkbox" value="${esc(c.id)}" ${shown.includes(c.id) ? 'checked' : ''}>
+        <span>${esc(c.name || c.id)}</span><span><input type="radio" name="bigcam" value="${esc(c.id)}" ${big === c.id ? 'checked' : ''}> <small>Big</small></span></label>`).join('') || '<div class="muted">No cameras set up yet.</div>';
+      document.querySelector('#camSheet input[name=bigcam][value=""]').checked = !big || !shown.includes(big);
+      $('camWrap').classList.add('open');
+    }
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-campick]')) openCamPicker(); });
+    $('camCancel').addEventListener('click', () => $('camWrap').classList.remove('open'));
+    $('camSheet').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ids = [...document.querySelectorAll('#camPick input[type=checkbox]:checked')].map((i) => i.value);
+      if (!ids.length) { toast('Pick at least one camera'); return; }
+      let big = document.querySelector('#camSheet input[name=bigcam]:checked')?.value || '';
+      if (big && !ids.includes(big)) big = '';
+      $('camWrap').classList.remove('open');
+      await saveCamLayout({ scene_cameras: ids.length === state.cams.length ? [] : ids, big_camera: big });
+    });
     function sceneCams(on) {
       document.querySelectorAll('#scene img[data-cam-src]').forEach((img) => { if (on) { if (!img.getAttribute('src')) img.src = img.dataset.camSrc; } else img.removeAttribute('src'); });
     }
@@ -582,7 +643,7 @@
             <div class="group">${isKid() ? '✅ My chores' : '👤 My list today'}</div><div id="sTasks"></div>
             <div class="group">${isKid() ? '☀️ My morning routine' : '🧒 Kids\' morning routines'}</div><div class="kids" id="sKids"></div></div></div>
           <div class="panel news" style="grid-area:news"><h2>📰 Headlines <small id="newsSrc"></small></h2><div class="body" id="sNews"><div class="empty">Loading…</div></div></div>
-          <div class="panel tv" style="grid-area:tv"><div><h2>📺 Morning TV</h2><div class="muted">MILLITOP TV · Live TV</div><div class="chan" id="sChannel"></div></div><a href="${esc(TV_URL)}">▶ Watch on MILLITOP TV</a></div>`;
+          <div class="panel tv" style="grid-area:tv" id="sTv"><div><h2>📺 Morning TV</h2><div class="muted">Mavae is checking what you usually watch…</div></div></div>`;
         fillAll(['weather', 'agenda', 'tasks', 'kids', 'news', 'tv']);
       } else if (m === 'day') {
         el.innerHTML = `
@@ -593,22 +654,19 @@
           <div class="panel" style="grid-area:side"><h2>🌤️ <span id="sWxLine">Weather</span></h2><div class="body"><div id="sWeather"></div><div class="group" style="margin-top:.7rem">⭐ Gold stars</div><div class="stars" id="sStars"></div></div></div>`;
         fillAll(['agenda', 'tasks', 'memos', 'photo', 'weather', 'stars']);
       } else if (m === 'bedtime') {
-        const cam = kidsCamId();
         el.innerHTML = `
           <div class="panel" style="grid-area:tonight"><div class="hello"><div class="big" data-clock></div><div class="muted" data-date></div></div>
             <h2 style="margin-top:.8rem">🌙 Tonight</h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
             <div class="group" style="margin-top:.8rem">🧒 Bedtime routines</div><div class="kids" id="sKids"></div></div></div>
-          <div class="panel" style="grid-area:cam"><h2>📷 ${esc(cam ? camName(cam) : 'Camera')} ${showSounds ? '' : soundsPill()}</h2>${cam ? camTile(cam, 5) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}</div>
+          <div class="panel" style="grid-area:cam"><h2>📷 Cameras <span class="snd-tools"><button type="button" data-campick>Choose</button>${showSounds ? '' : soundsPill()}</span></h2>${camGrid(5)}</div>
           ${showSounds ? soundsPanel('sounds', true) : ''}`;
         fillAll(['tonight', 'kids']);
       } else {
-        const cam = kidsCamId();
-        const others = state.cams.filter((c) => c.id !== cam).slice(0, 1);
         el.innerHTML = `
           <div class="panel" style="grid-area:left">
             <div class="night-clock" data-clock></div><div class="night-date" data-date></div>
-            <div class="cam-stack">${cam ? camTile(cam, 4) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}${others.map((c) => camTile(c.id, 2)).join('')}</div>
-            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button>${showSounds ? '' : soundsPill()}<span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
+            ${camGrid(4)}
+            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button><button class="lights" type="button" data-campick>📷 Choose cameras</button>${showSounds ? '' : soundsPill()}<span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
           </div>
           ${showSounds ? soundsPanel('sounds', false) : ''}`;
         $('lightsBtn').addEventListener('click', (e) => { e.stopPropagation(); lightsOut(true); });
@@ -688,7 +746,17 @@
         if ($('newsSrc')) $('newsSrc').textContent = [...new Set(items.map((i) => i.source).filter(Boolean))].slice(0, 2).join(' · ');
         el.innerHTML = items.length ? `<ol>${items.slice(0, 7).map((n) => `<li>${esc(n.title)}${n.published ? `<small>${esc(new Date(n.published).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</small>` : ''}</li>`).join('')}</ol>` : '<div class="empty">No headlines right now.</div>';
       },
-      tv() { const el = $('sChannel'); if (el) el.textContent = P().morning_channel || 'Pick your channel in ⚙️'; },
+      tv() {
+        const el = $('sTv'); if (!el) return;
+        const t = state.data.tv; if (!t) return;
+        const c = t.channel;
+        el.innerHTML = c
+          ? `<div><h2>📺 Your morning channel</h2><div class="chan">${esc(c.title)}</div><div class="why">Mavae noticed you watch this most mornings${c.mornings > 1 ? ` (${c.mornings} mornings lately)` : ''}${t.matched === 'household' ? ' · from the family\'s TV' : ''}.</div></div>
+             <a href="${esc(t.open_url)}">▶ Watch ${esc(c.title)}</a>`
+          : `<div><h2>📺 Morning TV</h2><div class="why">Mavae is still learning what you watch in the mornings. MILLITOP TV opens on your last channel.</div></div>
+             <a href="${esc(t.open_url || '/go/millitop?open=livetv')}">▶ Open MILLITOP TV</a>`;
+        maybeOfferTv();
+      },
       memos() {
         const el = $('sMemos'); if (!el) return;
         const s = state.data.summary; if (!s) return;
@@ -758,6 +826,28 @@
       catch (err) { state.data.weatherError = err.message; }
       FILL.weather();
     }
+    async function loadTv() {
+      if (!state.me.name) { state.data.tv = { channel: null, open_url: '/go/millitop?open=livetv' }; FILL.tv(); return; }
+      const s = state.device?.settings.schedule || { morning: '06:30', day: '09:00' };
+      const from = Math.max(0, Number(s.morning.split(':')[0]) - 1); const to = Math.min(24, Number(s.day.split(':')[0]) + 2);
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      try { state.data.tv = await api(`/api/mavae/tv/usual?tz=${encodeURIComponent(tz)}&from=${from}&to=${to}`); }
+      catch (_) { state.data.tv = { channel: null, open_url: '/go/millitop?open=livetv' }; }
+      FILL.tv();
+    }
+    // Once each morning, Mavae asks the signed-in person if they're ready for their usual channel.
+    function maybeOfferTv() {
+      if (state.mode !== 'morning' || state.page !== 'now' || !state.me.name || !window.Mavae?.offer) return;
+      const key = `mavaeTvOffer:${state.me.name}:${iso(new Date())}`;
+      if (store.get(key, '')) return;
+      store.set(key, '1');
+      const t = state.data.tv || {}; const c = t.channel; const first = state.me.name.split(' ')[0];
+      window.Mavae.offer(c
+        ? { text: `Good morning, ${first}! Ready to watch ${c.title}? I can put it on in MILLITOP TV.`,
+            yes: { label: `▶ Yes, put on ${c.title}`, url: t.open_url, say: `Putting on ${c.title}!` }, no: { label: 'Not now', say: "Okay! It's on this screen whenever you want it." } }
+        : { text: `Good morning, ${first}! Ready for some morning TV? I'll open MILLITOP TV on your last channel.`,
+            yes: { label: '▶ Yes, open TV', url: t.open_url || '/go/millitop?open=livetv', say: 'Opening MILLITOP TV!' }, no: { label: 'Not now', say: "Okay! It's here when you want it." } });
+    }
     async function loadNews() { try { state.data.news = (await api('/api/mavae/news')).headlines || []; } catch (_) { state.data.news = []; } FILL.news(); }
     async function loadEvents() {
       try { state.data.events = (await api(`/api/calendar/events?start=${iso(new Date())}&end=${iso(addDays(new Date(), 6))}`)).events || []; } catch (_) { state.data.events = []; }
@@ -778,7 +868,7 @@
       FILL.kids();
     }
     async function loadTonight() { try { state.data.tonight = (await api('/api/routines')).routines || {}; } catch (_) { state.data.tonight = {}; } FILL.tonight(); }
-    function refreshAll() { loadWeather(); loadNews(); loadEvents(); loadTasks(); loadSummary(); loadKids(); loadTonight(); }
+    function refreshAll() { loadTv(); loadWeather(); loadNews(); loadEvents(); loadTasks(); loadSummary(); loadKids(); loadTonight(); }
 
     // ================================================================ routines page
     async function loadRoutine() {
@@ -1035,7 +1125,7 @@
       $('tMorning').value = s.morning; $('tDay').value = s.day; $('tBedtime').value = s.bedtime; $('tNight').value = s.night;
       $('sCam').value = d.settings.camera_id || ''; $('sNightCam').checked = !!d.settings.night_camera;
       $('pName').textContent = state.me.name || 'not signed in';
-      $('pChannel').value = P().morning_channel || ''; 
+ 
       $('pTimer').value = String(P().sleep_timer); if (!$('pTimer').value) $('pTimer').value = '5';
       $('pClock').checked = !!P().clock_24h; $('pAuto').checked = !!P().auto_routines; $('pChime').checked = !!P().chime;
       $('sErr').textContent = '';
@@ -1053,7 +1143,7 @@
         }) });
         state.device = body.device; store.set('mavaeNamed', '1');
         $('devName').textContent = body.device.name;
-        if (state.me.name) await savePrefs({ morning_channel: $('pChannel').value.trim(), sleep_timer: Number($('pTimer').value),
+        if (state.me.name) await savePrefs({ sleep_timer: Number($('pTimer').value),
           clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked });
         $('sheetWrap').classList.remove('open');
         toast('Saved'); renderScene(); updateDarkCam(); loadDevices();
