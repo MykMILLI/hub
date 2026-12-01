@@ -79,25 +79,26 @@ def test_mavae_needs_a_member_and_forwards_with_the_bridge_key(client, monkeypat
         s['supabase_user_id'] = 'u1'
     monkeypatch.setenv('MILLITOP_BRIDGE_KEY', 'test-bridge-key-' + 'x' * 32)
     monkeypatch.setenv('MILLITOP_API_URL', 'https://tv.example')
-    seen = {}
+    calls = {}
 
     class Reply:
         status_code = 200
         content = b'x'
 
         def json(self):
-            return {'text': 'Opening Calendar.', 'actions': [
+            return {'text': 'Here you go.', 'actions': [
                 {'label': 'Open Calendar', 'url': '/calendar', 'open': True},
                 {'label': 'Bad', 'url': 'https://evil.example'},
             ]}
 
     def fake_post(url, json=None, headers=None, timeout=None):
-        seen.update(url=url, key=headers['x-hub-key'], member=json['member'])
+        calls[url] = {'key': headers['x-hub-key'], 'member': json['member']}
         return Reply()
 
     monkeypatch.setattr('app.blueprints.mavae.requests.post', fake_post)
-    data = client.post('/api/mavae/chat', json={'message': 'open the calendar', 'page': '/'}).get_json()
-    assert seen['url'] == 'https://tv.example/api/hub/mavae'
-    assert seen['key'] == 'test-bridge-key-' + 'x' * 32
-    assert seen['member']['name'] == 'Mykal'
+    data = client.post('/api/mavae/chat', json={'message': 'tell me a fun fact about owls', 'page': '/'}).get_json()
+    answer = calls['https://tv.example/api/hub/mavae']
+    assert answer['key'] == 'test-bridge-key-' + 'x' * 32
+    assert answer['member']['name'] == 'Mykal'
+    assert all(c['key'] == 'test-bridge-key-' + 'x' * 32 for c in calls.values())
     assert data['actions'] == [{'label': 'Open Calendar', 'url': '/calendar', 'open': True}]
