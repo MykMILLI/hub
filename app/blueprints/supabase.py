@@ -126,34 +126,13 @@ def _resolve_or_create_member_from_supabase(account: dict) -> tuple[FamilyMember
     return member, None
 
 
-@main_bp.route('/api/supabase/client-config', methods=['GET'])
-def api_supabase_client_config():
-    data = supabase_service.client_config()
-    return jsonify({'ok': True, **data})
-
-
-@main_bp.route('/api/supabase/auth/login', methods=['POST'])
-def api_supabase_auth_login():
-    if not _supabase_auth_enabled():
-        return jsonify({'ok': False, 'error': 'Supabase auth is disabled'}), 403
-
-    data = request.get_json(silent=True) or {}
-    email = str(data.get('email') or data.get('username') or '').strip()
-    password = str(data.get('password') or '')
-    if email and '@' not in email:
-        by_name = _find_member_by_name(email)
-        if by_name and by_name.email:
-            email = by_name.email.strip()
-        else:
-            return jsonify({'ok': False, 'error': 'Invalid username or password'}), 401
-    login = supabase_service.auth_password_login(email=email, password=password)
-    if not login.get('ok'):
-        return jsonify({'ok': False, 'error': login.get('error') or 'Authentication failed'}), 401
-
+def _start_member_session(login: dict, email: str) -> tuple[dict | None, str | None]:
+    """Signs the Supabase user from [login] into Home Hub as their family
+    member (password sign-in and one-time links from MILLITOP TV)."""
     account = supabase_service.account_from_user(login.get('user') or {}, fallback_email=email)
     member, member_error = _resolve_or_create_member_from_supabase(account)
     if not member:
-        return jsonify({'ok': False, 'error': member_error or 'Unable to map Supabase user to HomeHub member'}), 403
+        return None, member_error or 'Unable to map Supabase user to HomeHub member'
 
     member_name = sanitize_text((member.name or '').strip()) or (account.get('display_name') or account.get('email') or 'HomeHub User')
     member_role = _normalize_member_role(member.role)
@@ -189,6 +168,37 @@ def api_supabase_auth_login():
     session['welcome_last_seen_at'] = previous_seen.isoformat() if previous_seen else ''
     session.permanent = True
 
+    return {'supabase_sync': supabase_sync}, None
+
+
+@main_bp.route('/api/supabase/client-config', methods=['GET'])
+def api_supabase_client_config():
+    data = supabase_service.client_config()
+    return jsonify({'ok': True, **data})
+
+
+@main_bp.route('/api/supabase/auth/login', methods=['POST'])
+def api_supabase_auth_login():
+    if not _supabase_auth_enabled():
+        return jsonify({'ok': False, 'error': 'Supabase auth is disabled'}), 403
+
+    data = request.get_json(silent=True) or {}
+    email = str(data.get('email') or data.get('username') or '').strip()
+    password = str(data.get('password') or '')
+    if email and '@' not in email:
+        by_name = _find_member_by_name(email)
+        if by_name and by_name.email:
+            email = by_name.email.strip()
+        else:
+            return jsonify({'ok': False, 'error': 'Invalid username or password'}), 401
+    login = supabase_service.auth_password_login(email=email, password=password)
+    if not login.get('ok'):
+        return jsonify({'ok': False, 'error': login.get('error') or 'Authentication failed'}), 401
+
+    started, start_error = _start_member_session(login, email)
+    if not started:
+        return jsonify({'ok': False, 'error': start_error}), 403
+    supabase_sync = started.get('supabase_sync')
     return jsonify({'ok': True, **_current_account_payload(), 'supabase_sync': supabase_sync})
 
 
@@ -231,3 +241,66 @@ def api_supabase_probe():
     if not is_admin_name(member_name):
         return jsonify({'ok': False, 'error': 'Admin access required'}), 403
     return jsonify(supabase_service.probe())
+
+
+# ---- MILLITOP TV <-> Home Hub ---------------------------------------------
+# Both apps share Supabase accounts. MILLITOP TV's "Go to Home Hub" opens
+# /auth/handoff#token_hash=...; Home Hub's "Open MILLITOP TV" goes through
+# /go/millitop, which sends a one-time token the other way.
+
+def _millitop_app_url() -> str:
+    import os
+    cfg = current_app.config.get('HOMEHUB_CONFIG', {}) or {}
+    millitop = cfg.get('millitop') if isinstance(cfg.get('millitop'), dict) else {}
+    return str(os.environ.get('MILLITOP_APP_URL') or millitop.get('app_url') or 'https://tvadmin.millitop.net/app/').strip()
+
+
+def _safe_next(value: str) -> str:
+    path = str(value or '/').strip()
+    return path if re.match(r'^/[A-Za-z0-9/_-]{0,80}$', path) and not path.startswith('//') else '/'
+
+
+@main_bp.route('/auth/handoff', methods=['GET'])
+def auth_handoff_page():
+    from flask import render_template
+    return render_template('auth_handoff.html', hide_user_ui=True)
+
+
+@main_bp.route('/api/supabase/auth/handoff', methods=['POST'])
+def api_supabase_auth_handoff():
+    if not _supabase_auth_enabled():
+        return jsonify({'ok': False, 'error': 'Sign-in from MILLITOP TV needs Supabase sign-in turned on in Home Hub.'}), 403
+    data = request.get_json(silent=True) or {}
+    login = supabase_service.verify_token_hash(str(data.get('token_hash') or ''))
+    if not login.get('ok'):
+        return jsonify({'ok': False, 'error': login.get('error') or 'That sign-in link has expired.'}), 401
+    user = login.get('user') or {}
+    started, start_error = _start_member_session(login, str(user.get('email') or ''))
+    if not started:
+        return jsonify({'ok': False, 'error': start_error}), 403
+    return jsonify({'ok': True, 'next': _safe_next(data.get('next')), **_current_account_payload()})
+
+
+@main_bp.route('/go/millitop', methods=['GET'])
+def go_millitop():
+    """Opens MILLITOP TV signed in as the same person when possible."""
+    from flask import redirect
+    app_url = _millitop_app_url()
+    email = str(session.get('supabase_email') or '').strip()
+    token = supabase_service.one_time_sign_in_hash(email) if email else None
+    if not token:
+        # Say why in the log, so "I had to sign in again" can be traced.
+        if not email:
+            reason = 'this session has no sign-in email (signed in with a PIN, not email and password)'
+        elif not supabase_service._admin_ready():
+            reason = "Home Hub has no Supabase service role key, so it can't make one-time sign-in links"
+        else:
+            reason = f'Supabase would not make a sign-in link for {email}'
+        current_app.logger.warning('Open MILLITOP TV: not signed in automatically: %s', reason)
+        return redirect(app_url)
+    current_app.logger.info('Open MILLITOP TV: one-time sign-in link made for %s', email)
+    # Query, not #: the web app uses the # part for its own pages. The token
+    # works once and expires; the app removes it from the address at once.
+    base = app_url.split('#', 1)[0]
+    joiner = '&' if '?' in base else '?'
+    return redirect(f"{base}{joiner}sso={token}")

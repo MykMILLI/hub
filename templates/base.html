@@ -218,6 +218,7 @@
                 </div>
                 {% endif %}
                 {% if config.menu_visibility.get('welcome', true) %}<a href="/" class="glass-sm flex items-center gap-3 py-2 px-4 rounded-xl sidebar-link hover:scale-105 transition-m3" title="Welcome" data-menu="welcome"><i class="fa-solid fa-house w-5 text-center"></i><span class="nav-label">Welcome</span></a>{% endif %}
+                <a href="/go/millitop" class="glass-sm flex items-center gap-3 py-2 px-4 rounded-xl sidebar-link hover:scale-105 transition-m3" title="Open MILLITOP TV (signs you in)" data-menu="millitop_tv"><i class="fa-solid fa-tv w-5 text-center"></i><span class="nav-label">Open MILLITOP TV</span></a>
                 {% if config.menu_visibility.get('timeline', true) %}<a href="/timeline" class="glass-sm flex items-center gap-3 py-2 px-4 rounded-xl sidebar-link hover:scale-105 transition-m3" title="Timeline" data-menu="timeline"><i class="fa-solid fa-timeline w-5 text-center"></i><span class="nav-label">Timeline</span></a>{% endif %}
                 {% if config.menu_visibility.get('notifications', true) and config.feature_toggles.get('notifications', true) %}<a href="/messages" class="glass-sm flex items-center gap-3 py-2 px-4 rounded-xl sidebar-link hover:scale-105 transition-m3" title="Messages" data-menu="notifications"><i class="fa-solid fa-message w-5 text-center"></i><span class="nav-label">Messages</span></a>{% endif %}
                 {% if config.menu_visibility.get('notifications', true) and config.feature_toggles.get('notifications', true) %}<a href="/polls" class="glass-sm flex items-center gap-3 py-2 px-4 rounded-xl sidebar-link hover:scale-105 transition-m3" title="Polls" data-menu="notifications"><i class="fa-solid fa-square-poll-vertical w-5 text-center"></i><span class="nav-label">Polls</span></a>{% endif %}
@@ -1162,6 +1163,7 @@
         </div>
     </div>
     
+{% if session.get('current_member') and not (hide_user_ui | default(false)) %}{% include '_mavae.html' %}{% endif %}
 </body>
 <script src="/static/js/reminders_api.js"></script>
 <script>

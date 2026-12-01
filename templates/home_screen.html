@@ -832,12 +832,12 @@
     let posterCtx = {};
     function parentChips() {
       const names = state.poster?.parents || [];
-      if (!names.length) return '<p class="err">No parent has a PIN yet. Set one in Home Hub → Settings → Family Members.</p>';
+      if (!names.length) return '<p class="err">No grown-up who gives stars has a PIN yet. Set one in Home Hub → Settings → Family Members.</p>';
       return choiceChips('parent', names.map((n) => [n, n]), names[0]);
     }
     function pinFields() {
-      return `<div class="field"><label>Which parent?</label>${parentChips()}</div>
-        <div class="field"><label for="pmPin">Parent PIN</label><input type="password" id="pmPin" class="pin-input" inputmode="numeric" maxlength="4" autocomplete="off"></div>`;
+      return `<div class="field"><label>Which grown-up?</label>${parentChips()}</div>
+        <div class="field"><label for="pmPin">Their PIN</label><input type="password" id="pmPin" class="pin-input" inputmode="numeric" maxlength="4" autocomplete="off"></div>`;
     }
     function dayChooser(selectedIdx, selectedIso) {
       const todayIdx = new Date().getDay();
@@ -859,13 +859,13 @@
     forms.ask = () => `
         <div class="ask"><div class="big">⭐</div>
         <h3 id="modalTitle" style="justify-content:center">Ask a parent for help!</h3>
-        <p style="margin:.2rem 0 0">Stars count when a grown-up gives them, ${esc(posterCtx.child || '')}. Go find Mom or Dad!</p></div>
+        <p style="margin:.2rem 0 0">Stars count when a grown-up gives them, ${esc(posterCtx.child || '')}. Go find Mom, Dad, or another grown-up who gives stars!</p></div>
         ${pinFields()}
         <div class="err" id="err"></div>
-        <div class="actions"><button type="button" class="secondary" data-close>OK</button><button type="submit" class="primary">Parent: unlock</button></div>`;
+        <div class="actions"><button type="button" class="secondary" data-close>OK</button><button type="submit" class="primary">Grown-up: unlock</button></div>`;
     forms.unlock = () => `
         <h3 id="modalTitle">🔒 Parent mode</h3>
-        <p style="margin:0">Unlock for 5 minutes to give stars, add stars to earlier days, or fix a star.</p>
+        <p style="margin:0">Unlock for 5 minutes to give stars, add stars to earlier days, or fix a star. Grandparents and other star givers can fix the stars they gave.</p>
         ${pinFields()}
         <div class="err" id="err"></div>
         <div class="actions"><button type="button" class="secondary" data-close>Cancel</button><button type="submit" class="primary">Unlock</button></div>`;
@@ -1262,7 +1262,10 @@
     loadInspiration();
     setInterval(loadPhotos, 60 * 60 * 1000);
     setInterval(() => { if (!document.hidden && !modal.classList.contains('open')) refresh(); }, 60 * 1000);
+    // Mavae added something (groceries, a chore, a memo, a star): show it now.
+    window.addEventListener('mavae:changed', () => { refresh(); });
   })();
   </script>
+{% if session.get('current_member') %}{% include '_mavae.html' %}{% endif %}
 </body>
 </html>

@@ -81,6 +81,9 @@ def kids_stars_live():
         names = gs.children()
         child = gs.resolve_child(request.args.get('child')) or (names[0] if names else '')
         state = gs.state_payload(actor)
+    elif gs.is_star_giver(actor):
+        # Grandparents and other star givers use the star chart on the Home screen.
+        return redirect('/home-screen')
     else:
         child = gs.resolve_child(actor)
         if not child:

@@ -171,7 +171,7 @@ def api_home_screen_add_memo():
     note = create_memo(actor, author, text, visibility, allowed)
     sent_to = []
     if data.get('devices'):
-        from .mavae import deliver_memo_to_devices
+        from .mavae_home import deliver_memo_to_devices
         sent_to = deliver_memo_to_devices(note, data.get('devices'), author)
     db.session.commit()
     return jsonify({'ok': True, 'memo': _memo_dict(note), 'memos': _visible_memos(actor), 'sent_to': sent_to})

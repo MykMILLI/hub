@@ -107,6 +107,61 @@ def is_parent(actor: str) -> bool:
     return is_admin_name(clean)
 
 
+STAR_GIVER_RESOURCE = ('gold_stars', 'give')
+
+
+def is_star_giver(actor: str) -> bool:
+    """A grown-up an admin allowed to give stars (grandparents, aunts and
+    uncles...). Givers can give stars and fix the ones they gave; everything
+    else in the Gold Star Club stays with parents."""
+    from ..permissions import has_resource_permission, is_admin_name
+
+    clean = _clean(actor, 128)
+    if not clean or resolve_child(clean) or is_admin_name(clean):
+        return False
+    return has_resource_permission(STAR_GIVER_RESOURCE[0], resource_key=STAR_GIVER_RESOURCE[1], member=clean, action='write')
+
+
+def can_give_stars(actor: str) -> bool:
+    return is_parent(actor) or is_star_giver(actor)
+
+
+def star_givers() -> list[str]:
+    from ..models import ResourcePermission
+
+    rows = ResourcePermission.query.filter_by(
+        resource_type=STAR_GIVER_RESOURCE[0], resource_key=STAR_GIVER_RESOURCE[1], subject_type='member',
+    ).all()
+    return [r.subject_value for r in rows if r.can_write or r.can_admin]
+
+
+def set_star_giver(member: str, enabled: bool, by: str) -> None:
+    from ..models import ResourcePermission
+
+    name = _clean(member, 128)
+    row = ResourcePermission.query.filter_by(
+        resource_type=STAR_GIVER_RESOURCE[0], resource_key=STAR_GIVER_RESOURCE[1],
+        resource_id=None, subject_type='member', subject_value=name,
+    ).first()
+    if enabled and not row:
+        db.session.add(ResourcePermission(
+            resource_type=STAR_GIVER_RESOURCE[0], resource_key=STAR_GIVER_RESOURCE[1], resource_id=None,
+            subject_type='member', subject_value=name, can_read=True, can_write=True, can_admin=False,
+            updated_by=_clean(by, 64) or 'admin',
+        ))
+    elif not enabled and row:
+        db.session.delete(row)
+    db.session.commit()
+
+
+def _check_can_change(actor: str, award: GoldStarAward) -> None:
+    if is_parent(actor):
+        return
+    if is_star_giver(actor) and (award.awarded_by or '').lower() == _clean(actor, 128).lower():
+        return
+    raise GoldStarError('Only a parent can change a star someone else gave.', 403)
+
+
 def can_act_for_child(actor: str, child_name: str) -> bool:
     """Parents may act for any child; a child only for themself."""
     if is_parent(actor):
@@ -209,7 +264,7 @@ def _invalidate_stale_requests(actor: str) -> int:
 # ---------------------------------------------------------------- actions
 
 def award_star(actor: str, child_name: str, note: str = '', client_token: str = '') -> GoldStarAward:
-    if not is_parent(actor):
+    if not can_give_stars(actor):
         raise GoldStarError('Only a parent can give stars.', 403)
     child = resolve_child(child_name)
     if not child:
@@ -259,7 +314,7 @@ def collect_star(actor: str, child_name: str, award_id: int) -> None:
 
 def void_award(actor: str, award_id: int, reason: str) -> None:
     """Audited correction for a mistaken star that has not been collected."""
-    if not is_parent(actor):
+    if not can_give_stars(actor):
         raise GoldStarError('Only a parent can correct stars.', 403)
     reason = _clean(reason, 220)
     if not reason:
@@ -267,6 +322,7 @@ def void_award(actor: str, award_id: int, reason: str) -> None:
     award = db.session.get(GoldStarAward, int(award_id))
     if not award or award.voided_at:
         raise GoldStarError('Star not found.', 404)
+    _check_can_change(actor, award)
     if award.collected_at:
         raise GoldStarError('Collected stars cannot be removed; that would erase the all-time record.', 409)
     award.voided_at = _now()
@@ -674,6 +730,7 @@ def state_payload(actor: str, *, only_child: str | None = None) -> dict:
         'live_mode': True,
         'child_names': names,
         'is_parent': is_parent(actor),
+        'can_give_stars': can_give_stars(actor),
         'children': child_payloads,
         'catalog': catalog,
         'requests': req_dicts,
@@ -755,7 +812,7 @@ def _check_star_day(when: datetime) -> datetime:
 def parents_with_pin() -> list[str]:
     names = []
     for m in FamilyMember.query.order_by(FamilyMember.added_at).all():
-        if (m.pin or '').strip() and is_parent(m.name):
+        if (m.pin or '').strip() and can_give_stars(m.name):
             names.append(m.name)
     return names
 
@@ -764,8 +821,8 @@ def verify_parent_pin(parent_name: str, pin: str) -> str:
     """Returns the parent's name if the PIN is right, else raises."""
     name = _clean(parent_name, 128)
     row = FamilyMember.query.filter(func.lower(FamilyMember.name) == name.lower()).first() if name else None
-    if not row or not is_parent(row.name):
-        raise GoldStarError('Choose a parent.', 400)
+    if not row or not can_give_stars(row.name):
+        raise GoldStarError('Choose a grown-up who can give stars.', 400)
     if not (row.pin or '').strip():
         raise GoldStarError(f'{row.name} needs to set a PIN in Settings first.', 400)
     if str(pin or '').strip() != str(row.pin).strip():
@@ -839,6 +896,8 @@ def poster_stick_released(actor: str, child_name: str) -> GoldStarAward:
 
 def poster_parent_add(parent: str, child_name: str, *, note: str = '', when=None, client_token: str = '') -> GoldStarAward:
     """Parent mode: give and stick a star now, or on an earlier day."""
+    if not can_give_stars(parent):
+        raise GoldStarError('Only a grown-up who can give stars can do that.', 403)
     child = resolve_child(child_name)
     if not child:
         raise GoldStarError('Unknown child.')
@@ -874,6 +933,7 @@ def poster_edit_star(parent: str, award_id: int, *, note=None, when=None) -> Gol
     award = db.session.get(GoldStarAward, int(award_id))
     if not award or award.voided_at:
         raise GoldStarError('Star not found.', 404)
+    _check_can_change(parent, award)
     changes = []
     if note is not None:
         new_note = _clean(note)
@@ -902,6 +962,7 @@ def poster_remove_star(parent: str, award_id: int, reason: str) -> None:
     award = db.session.get(GoldStarAward, int(award_id))
     if not award or award.voided_at:
         raise GoldStarError('Star not found.', 404)
+    _check_can_change(parent, award)
     if award.collected_at and balances(award.child_name)['available'] < 1:
         raise GoldStarError('That star was already spent on a reward. Refund the reward first on the Gold Star Club page.', 409)
     award.voided_at = _now()

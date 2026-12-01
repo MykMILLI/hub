@@ -616,6 +616,79 @@ class SupabaseService:
 
         return {'ok': False, 'error': last_error}
 
+    # ---- One-time sign-in links shared with MILLITOP TV -------------------
+    # Both apps use the same Supabase accounts. A one-time magic-link token
+    # hash (never a password or session) carries a signed-in person across.
+
+    def verify_token_hash(self, token_hash: str) -> dict[str, Any]:
+        """Redeems a one-time sign-in token (from MILLITOP TV) for a session."""
+        token = str(token_hash or '').strip()
+        if not self.auth_enabled:
+            return {'ok': False, 'error': 'Supabase authentication is disabled.'}
+        if not re.match(r'^[A-Za-z0-9_-]{16,200}$', token):
+            return {'ok': False, 'error': 'That sign-in link is not valid.'}
+        if not self.is_configured():
+            return {'ok': False, 'error': self.configuration_issue() or 'Supabase is not configured.'}
+        last_error = 'That sign-in link has expired or was already used.'
+        for candidate in self._url_candidates:
+            try:
+                response = requests.post(
+                    f"{candidate}/auth/v1/verify",
+                    headers=self._auth_headers(),
+                    json={'type': 'magiclink', 'token_hash': token},
+                    timeout=self._timeout_seconds,
+                )
+            except requests.RequestException as ex:
+                last_error = str(ex)
+                continue
+            if 200 <= response.status_code < 300:
+                data = response.json() if response.content else {}
+                if not isinstance(data, dict):
+                    data = {}
+                access_token = str(data.get('access_token') or '').strip()
+                user = data.get('user') if isinstance(data.get('user'), dict) else None
+                if (not user) and access_token:
+                    user = self._request_auth_user(candidate, access_token)
+                if not access_token or not user:
+                    return {'ok': False, 'error': last_error}
+                self._active_url = candidate
+                return {
+                    'ok': True,
+                    'access_token': access_token,
+                    'refresh_token': str(data.get('refresh_token') or '').strip(),
+                    'user': user,
+                }
+            if response.status_code in {400, 401, 403, 404, 422}:
+                return {'ok': False, 'error': 'That sign-in link has expired or was already used.'}
+            last_error = self._parse_auth_error(response)
+        return {'ok': False, 'error': last_error}
+
+    def one_time_sign_in_hash(self, email: str) -> str | None:
+        """A one-time sign-in token for [email] (service role), for MILLITOP TV."""
+        address = str(email or '').strip().lower()
+        if not address or '@' not in address or not self._admin_ready():
+            return None
+        for candidate in self._url_candidates:
+            try:
+                response = requests.post(
+                    f"{candidate}/auth/v1/admin/generate_link",
+                    headers=self._admin_headers(),
+                    json={'type': 'magiclink', 'email': address},
+                    timeout=self._timeout_seconds,
+                )
+            except requests.RequestException:
+                continue
+            if 200 <= response.status_code < 300:
+                data = response.json() if response.content else {}
+                if not isinstance(data, dict):
+                    return None
+                props = data.get('properties') if isinstance(data.get('properties'), dict) else {}
+                token = str(data.get('hashed_token') or props.get('hashed_token') or '').strip()
+                return token or None
+            if response.status_code in {400, 401, 403, 404, 422}:
+                return None
+        return None
+
     def account_from_user(self, user: dict[str, Any], *, fallback_email: str = '') -> dict[str, Any]:
         payload = user if isinstance(user, dict) else {}
         user_meta = payload.get('user_metadata') if isinstance(payload.get('user_metadata'), dict) else {}

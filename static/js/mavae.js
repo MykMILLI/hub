@@ -1,0 +1,637 @@
+// Mavae chat panel for Home Hub (see templates/_mavae.html).
+//
+// Home Hub plans what Mavae should do (/api/mavae/chat). When the reply carries
+// a `do` plan, this page carries it out through Home Hub's normal endpoints as
+// the signed-in person, so the usual permissions, history and notifications
+// apply, and shows an Undo. Her voice comes from /api/mavae/speech (the same
+// voice MILLITOP TV uses); if that's unavailable she uses the browser's voice.
+(function () {
+  var fab = document.getElementById('mavaeFab');
+  var panel = document.getElementById('mavaePanel');
+  var log = document.getElementById('mavaeLog');
+  var form = document.getElementById('mavaeForm');
+  var input = document.getElementById('mavaeInput');
+  var voiceBtn = document.getElementById('mavaeVoice');
+  var micBtn = document.getElementById('mavaeMic');
+  if (!fab || !panel) return;
+  var me = panel.getAttribute('data-member') || '';
+  var history = [];
+  var pending = null;
+  var lastUndo = null; // undo steps for the last thing she did, if a correction says it was wrong
+  var actingAs = me;   // who she answered as (a recognized voice can be one of the kids)
+  var lastAsked = '';
+  var busy = false;
+  var audio = null;
+  var voiceOn = true;
+  try { voiceOn = localStorage.getItem('mavae.voice') !== 'off'; } catch (_) { /* private mode */ }
+
+  // ------------------------------------------------------------------ panel
+  function toggle(open) {
+    var show = open === undefined ? !panel.classList.contains('open') : open;
+    panel.classList.toggle('open', show);
+    fab.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (show) {
+      greet();
+      setTimeout(function () { input.focus(); }, 30);
+    } else {
+      stopSpeaking();
+    }
+  }
+
+  var greeted = false;
+  function greet() {
+    if (greeted) return;
+    greeted = true;
+    var hello = document.getElementById('mavaeHello');
+    if (!hello) return;
+    var h = new Date().getHours();
+    var part = h < 5 ? 'You’re up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    var first = (me || 'there').split(' ')[0];
+    hello.firstChild.textContent = part + ', ' + first + '! What can I do for you? I can add things to your shopping lists, hand out chores, post memos, give the kids gold stars, or just chat.\n';
+  }
+
+  function bubble(text, mine) {
+    var div = document.createElement('div');
+    div.className = 'mavae-msg ' + (mine ? 'mavae-me' : 'mavae-her');
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function typing() {
+    var div = document.createElement('div');
+    div.className = 'mavae-msg mavae-her mavae-typing';
+    div.setAttribute('aria-label', 'Mavae is typing');
+    div.innerHTML = '<span></span><span></span><span></span>';
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function addRow(div) {
+    var row = document.createElement('div');
+    row.className = 'mavae-actions';
+    div.appendChild(row);
+    return row;
+  }
+
+  function addLinks(div, actions) {
+    if (!actions || !actions.length) return;
+    var row = addRow(div);
+    actions.forEach(function (action) {
+      var a = document.createElement('a');
+      a.href = action.url;
+      a.textContent = action.label;
+      row.appendChild(a);
+    });
+  }
+
+  function addChoices(div, choices) {
+    if (!choices || !choices.length) return;
+    var row = addRow(div);
+    choices.forEach(function (label) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mavae-chip';
+      b.textContent = label;
+      b.setAttribute('data-ask', label);
+      row.appendChild(b);
+    });
+  }
+
+  // ----------------------------------------------------------------- voice
+  function paintVoice() {
+    voiceBtn.setAttribute('aria-pressed', voiceOn ? 'true' : 'false');
+    voiceBtn.title = voiceOn ? 'Mavae speaks her replies (tap to mute)' : 'Mavae is muted (tap to hear her)';
+    var wave = voiceBtn.querySelector('.mavae-wave');
+    if (wave) wave.style.display = voiceOn ? '' : 'none';
+  }
+
+  function forSpeech(text) {
+    return String(text || '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}]/gu, '')
+      .replace(/[“”]/g, '"')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 600);
+  }
+
+  var speechToken = 0;
+
+  function stopSpeaking() {
+    speechToken++;
+    if (audio) { try { audio.pause(); } catch (_) {} audio = null; }
+    if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    fab.classList.remove('speaking');
+  }
+
+  // Backup voice when hers can't be reached: always a woman's voice. Browsers
+  // load their voice list late, so wait for it instead of taking the default
+  // (on Windows that's "Microsoft David", a man).
+  var FEMALE = ['Microsoft Ava', 'Microsoft Emma', 'Microsoft Jenny', 'Microsoft Aria', 'Microsoft Michelle', 'Google US English',
+    'Samantha', 'Ava', 'Allison', 'Susan', 'Microsoft Zira', 'Google UK English Female', 'Karen', 'Moira', 'Tessa', 'Fiona', 'Victoria'];
+  var MALE = /\b(david|mark|guy|george|james|daniel|alex|fred|ryan|eric|christopher|andrew|brian|roger|steffan|tony|thomas|male)\b/i;
+
+  function femaleVoice(voices) {
+    var english = voices.filter(function (v) { return /^en/i.test(v.lang || ''); });
+    for (var i = 0; i < FEMALE.length; i++) {
+      var hit = english.filter(function (v) { return v.name.indexOf(FEMALE[i]) === 0 || v.name.indexOf(FEMALE[i] + ' ') >= 0; })
+        .sort(function (a, b) { return (/natural|online|neural/i.test(b.name) ? 1 : 0) - (/natural|online|neural/i.test(a.name) ? 1 : 0); })[0];
+      if (hit) return hit;
+    }
+    return english.filter(function (v) { return /female|woman/i.test(v.name) && !MALE.test(v.name); })[0] || null;
+  }
+
+  function voicesReady() {
+    var synth = window.speechSynthesis;
+    var now = synth.getVoices() || [];
+    if (now.length) return Promise.resolve(now);
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function () { if (!done) { done = true; resolve(synth.getVoices() || []); } };
+      synth.addEventListener('voiceschanged', finish, { once: true });
+      setTimeout(finish, 1500);
+    });
+  }
+
+  function browserVoice(text) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    voicesReady().then(function (voices) {
+      var pick = femaleVoice(voices);
+      if (!pick) return; // no woman's voice on this device: stay quiet rather than sound like someone else
+      var u = new SpeechSynthesisUtterance(text);
+      u.voice = pick;
+      u.lang = pick.lang;
+      u.rate = 1.0;
+      u.pitch = /natural|online|neural/i.test(pick.name) ? 1.0 : 1.1;
+      u.onend = function () { fab.classList.remove('speaking'); };
+      fab.classList.add('speaking');
+      window.speechSynthesis.speak(u);
+    });
+  }
+
+  // Her replies are spoken a sentence at a time: the first (short) sentence
+  // starts playing as soon as it's ready while the next one is being made, so
+  // she starts talking almost right away instead of after the whole reply.
+  function sentences(text) {
+    var raw = String(text || '').match(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g) || [String(text || '')];
+    var out = [];
+    raw.forEach(function (p) {
+      p = p.trim();
+      if (!p) return;
+      if (out.length && (out[out.length - 1].length < 18 || out.length >= 6)) out[out.length - 1] += ' ' + p;
+      else out.push(p);
+    });
+    return out.length ? out : [String(text || '')];
+  }
+
+  function speechClip(text) {
+    return fetch('/api/mavae/speech', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: forSpeech(text) })
+    }).then(function (r) {
+      if (r.status !== 200) throw new Error('no voice');
+      return r.blob();
+    });
+  }
+
+  // Speaks parts in order. onPart(i) fires when part i starts playing,
+  // onDone when everything has been said (or handed to the backup voice).
+  function speakParts(parts, onPart, onDone) {
+    stopSpeaking();
+    var token = speechToken;
+    var finished = false;
+    function done() { if (!finished) { finished = true; fab.classList.remove('speaking'); onDone(); } }
+    function fail(i) {
+      if (token !== speechToken) return;
+      onPart(parts.length - 1);
+      browserVoice(forSpeech(parts.slice(i).join(' ')));
+      done();
+    }
+    function play(i, clip) {
+      clip.then(function (blob) {
+        if (token !== speechToken) return;
+        var following = i + 1 < parts.length ? speechClip(parts[i + 1]) : null;
+        if (following) following.catch(function () {});
+        var url = URL.createObjectURL(blob);
+        audio = new Audio(url);
+        audio.onplaying = function () { fab.classList.add('speaking'); onPart(i); };
+        audio.onended = function () {
+          URL.revokeObjectURL(url);
+          if (token !== speechToken) return;
+          if (following) play(i + 1, following); else done();
+        };
+        audio.onerror = function () { fail(i); };
+        var started = audio.play();
+        if (started && started.catch) started.catch(function () { fail(i); });
+      }).catch(function () { fail(i); });
+    }
+    play(0, speechClip(parts[0]));
+  }
+
+  function speak(text) {
+    if (!voiceOn || !forSpeech(text)) return;
+    speakParts(sentences(text), function () {}, function () {});
+  }
+
+  // Shows a reply in a bubble. With her voice on, each sentence appears as
+  // she starts saying it; `after` adds buttons once the words are all shown.
+  function present(div, text, after) {
+    after = after || function () {};
+    if (!voiceOn || !forSpeech(text)) { div.textContent = text; after(); return; }
+    var parts = sentences(text);
+    div.textContent = '';
+    var words = document.createElement('span');
+    var dots = document.createElement('span');
+    dots.className = 'mavae-typing';
+    dots.innerHTML = '<span></span><span></span><span></span>';
+    div.appendChild(words);
+    div.appendChild(dots);
+    var shown = 0;
+    var completed = false;
+    function reveal(upTo) {
+      if (dots.parentNode) dots.remove();
+      while (shown <= upTo && shown < parts.length) {
+        words.textContent += (shown ? ' ' : '') + parts[shown];
+        shown++;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+    function finish() { if (completed) return; completed = true; reveal(parts.length - 1); after(); }
+    // Never leave the words waiting long if her voice is slow to start.
+    var safety = setTimeout(finish, 3500);
+    speakParts(parts, function (i) {
+      if (i === 0) clearTimeout(safety);
+      reveal(i);
+      if (i === parts.length - 1) finish();
+    }, function () { clearTimeout(safety); finish(); });
+  }
+
+  // ------------------------------------------------------------ doing things
+  function call(method, url, body) {
+    return fetch(url, {
+      method: method, credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Mavae': '1' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok || data.ok === false) throw new Error(data.error || 'That didn’t go through.');
+        return data;
+      });
+    });
+  }
+
+  function token() {
+    return 'mavae-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  // Each runner returns the undo steps for what it did.
+  var runners = {
+    'shopping.add': function (plan) {
+      var undo = [];
+      return (plan.items || []).reduce(function (chain, item) {
+        return chain.then(function () {
+          return call('POST', '/api/shopping/items', { item: item, list_id: plan.list_id, creator: actingAs }).then(function (data) {
+            if (data.item && data.item.id) undo.push(['DELETE', '/api/shopping/items/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]);
+          });
+        });
+      }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
+    },
+    'chore.add': function (plan) {
+      return call('POST', '/api/chores', {
+        description: plan.description, creator: actingAs, task_type: plan.task_type || 'chore',
+        assignees: plan.assignees || [], tags: plan.up_for_grabs ? ['up-for-grabs'] : []
+      }).then(function (data) {
+        return data.item && data.item.id ? [['DELETE', '/api/chores/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]] : [];
+      });
+    },
+    'memo.add': function (plan) {
+      return call('POST', '/api/home-screen/memos', { text: plan.text, visibility: plan.visibility, for: plan['for'] || [] }).then(function (data) {
+        return data.memo && data.memo.id ? [['POST', '/api/home-screen/memos/' + data.memo.id + '/done', {}]] : [];
+      });
+    },
+    'reminder.add': function (plan) {
+      var forWho = plan['for'] || [];
+      return call('POST', '/api/calendar/events', {
+        title: plan.title, event_type: 'reminder', start_date: plan.date, end_date: plan.date,
+        start_time: plan.start_time, end_time: plan.end_time, is_all_day: false,
+        visibility: forWho.length ? 'restricted' : 'family', invited_members: forWho, for_members: forWho,
+        reminder_at: plan.reminder_at
+      }).then(function (data) {
+        return data.event && data.event.id ? [['DELETE', '/api/calendar/events/' + data.event.id]] : [];
+      });
+    },
+    'star.give': function (plan) {
+      var undo = [];
+      var jobs = [];
+      (plan.children || []).forEach(function (child) {
+        for (var i = 0; i < Math.min(plan.count || 1, 5); i++) jobs.push(child);
+      });
+      return jobs.reduce(function (chain, child) {
+        return chain.then(function () {
+          return call('POST', '/api/gold-stars/awards', { child_name: child, note: plan.note || '', client_token: token() }).then(function (data) {
+            if (data.award_id) undo.push(['POST', '/api/gold-stars/awards/' + data.award_id + '/void', { reason: 'Undone in Mavae right after it was given' }]);
+          });
+        });
+      }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
+    }
+  };
+
+  function runUndo(steps) {
+    return steps.reduceRight(function (chain, step) {
+      return chain.then(function () { return call(step[0], step[1], step[2]); });
+    }, Promise.resolve());
+  }
+
+  function changed(kind) {
+    try { window.dispatchEvent(new CustomEvent('mavae:changed', { detail: { kind: kind } })); } catch (_) {}
+  }
+
+  function tellUndo(said, did) {
+    // She notes it for the trainers to look at; nothing changes until they approve.
+    fetch('/api/mavae/feedback', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'undo', said: said, did: did })
+    }).catch(function () {});
+  }
+
+  function perform(plan, doneText, div, undoFirst) {
+    var run = runners[plan.kind];
+    if (!run) { div.textContent = 'I’m not able to do that one yet.'; return; }
+    var said = lastAsked;
+    var before = undoFirst && undoFirst.length ? runUndo(undoFirst).then(function () { changed(plan.kind); }, function () {}) : Promise.resolve();
+    before.then(function () { return run(plan); }).then(function (undo) {
+      lastUndo = undo.length ? undo : null;
+      changed(plan.kind);
+      history.push({ role: 'assistant', text: doneText });
+      present(div, doneText, function () { if (undo.length) addUndo(); });
+      function addUndo() {
+        var row = addRow(div);
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mavae-chip';
+        b.textContent = 'Undo';
+        b.addEventListener('click', function () {
+          b.disabled = true;
+          runUndo(undo).then(function () {
+            b.textContent = 'Undone';
+            if (lastUndo === undo) lastUndo = null;
+            tellUndo(said, doneText);
+            present(bubble('', false), 'Okay, I took that back. No harm done!');
+            changed(plan.kind);
+          }).catch(function (err) {
+            b.disabled = false;
+            bubble('Hmm, I couldn’t undo that: ' + err.message, false);
+          });
+        });
+        row.appendChild(b);
+      }
+    }).catch(function (err) {
+      var sorry = 'Oh no, that didn’t go through. ' + (err.message || '') + ' Want to try again?';
+      present(div, sorry);
+      if (err.undo && err.undo.length) runUndo(err.undo).catch(function () {});
+    });
+  }
+
+  // ------------------------------------------------------------ the chat
+  function ask(text, speaker) {
+    text = (text || '').trim();
+    if (!text || busy) return;
+    busy = true;
+    stopSpeaking();
+    bubble(text, true);
+    var waiting = typing();
+    var sentPending = pending;
+    pending = null;
+    lastAsked = text;
+    fetch('/api/mavae/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null })
+    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        waiting.remove();
+        var answer = data.text || data.error || 'Sorry, I lost my train of thought. Could you say that again?';
+        history.push({ role: 'user', text: text });
+        pending = data.pending || null;
+        actingAs = data.as || me;
+        // A correction ("no, I meant Costco") can mean the last thing she did was wrong.
+        var undoFirst = data.undo_last && lastUndo ? lastUndo : null;
+        if (undoFirst) lastUndo = null;
+        if (data['do']) {
+          var div = bubble('On it…', false);
+          addLinks(div, data.actions);
+          perform(data['do'], answer, div, undoFirst);
+          return;
+        }
+        if (undoFirst) runUndo(undoFirst).then(function () { changed('undo'); }, function () {});
+        var reply = bubble('', false);
+        history.push({ role: 'assistant', text: answer });
+        present(reply, answer, function () {
+          addChoices(reply, data.choices);
+          addLinks(reply, data.actions);
+        });
+        var go = (data.actions || []).filter(function (a) { return a.open; })[0];
+        if (go) setTimeout(function () { location.href = go.url; }, 1200);
+      })
+      .catch(function () {
+        waiting.remove();
+        bubble('I can’t reach Home Hub right now. Give me a moment and try again?', false);
+      })
+      .then(function () { busy = false; });
+  }
+
+  // ------------------------------------------------------------ listening
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Recognition && micBtn) {
+    micBtn.hidden = false;
+    var rec = null;
+    micBtn.addEventListener('click', function () {
+      if (earsReady()) { pushToTalk(); return; }
+      if (rec) { rec.stop(); return; }
+      stopSpeaking();
+      rec = new Recognition();
+      rec.lang = navigator.language || 'en-US';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      micBtn.classList.add('listening');
+      micBtn.setAttribute('aria-label', 'Stop listening');
+      var finalText = '';
+      rec.onresult = function (e) {
+        var interim = '';
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
+        input.value = (finalText + interim).trim();
+      };
+      rec.onerror = function () {};
+      rec.onend = function () {
+        micBtn.classList.remove('listening');
+        micBtn.setAttribute('aria-label', 'Talk to Mavae');
+        rec = null;
+        var said = input.value.trim();
+        if (said) { input.value = ''; ask(said); }
+      };
+      rec.start();
+    });
+  }
+
+  // ------------------------------------------------------- "Hey Mavae"
+  // When listening is on for this device, the microphone streams to Mavae's
+  // ears on the family's own server. They answer {type:"wake"} when someone
+  // says "Hey Mavae" and {type:"heard", text, speaker} with the request.
+  var earBtn = document.getElementById('mavaeEar');
+  var ears = null;
+  var stopEarMic = null;
+  var earPing = null;
+  var earRetry = 1000;
+  var listeningBubble = null;
+  var listenOn = false;
+  try { listenOn = localStorage.getItem('mavae.listen') === 'on'; } catch (_) {}
+
+  function earsReady() { return !!(ears && ears.readyState === 1 && stopEarMic); }
+
+  function chime() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      var ctx = new Ctx();
+      [660, 880].forEach(function (hz, i) {
+        var o = ctx.createOscillator();
+        var g = ctx.createGain();
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + i * 0.12 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.12 + 0.18);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + i * 0.12); o.stop(ctx.currentTime + i * 0.12 + 0.2);
+      });
+      setTimeout(function () { ctx.close(); }, 600);
+    } catch (_) {}
+  }
+
+  function showListening(speaker) {
+    toggle(true);
+    stopSpeaking();
+    fab.classList.add('awake');
+    if (!listeningBubble) {
+      listeningBubble = bubble(speaker ? 'Yes, ' + speaker.split(' ')[0] + '? I’m listening…' : 'I’m listening…', false);
+      listeningBubble.classList.add('mavae-typing-note');
+    }
+  }
+
+  function clearListening() {
+    fab.classList.remove('awake');
+    if (listeningBubble) { listeningBubble.remove(); listeningBubble = null; }
+  }
+
+  function pushToTalk() {
+    if (!earsReady()) return;
+    ears.send(JSON.stringify({ type: 'ptt' }));
+    chime();
+    showListening();
+  }
+
+  function paintEar() {
+    earBtn.setAttribute('aria-pressed', listenOn ? 'true' : 'false');
+    earBtn.title = listenOn ? 'Listening for “Hey Mavae” on this device (tap to stop)' : 'Listen for “Hey Mavae” on this device';
+    fab.classList.toggle('ears-on', listenOn && earsReady());
+  }
+
+  function closeEars() {
+    if (earPing) { clearInterval(earPing); earPing = null; }
+    if (stopEarMic) { stopEarMic(); stopEarMic = null; }
+    if (ears) { try { ears.onclose = null; ears.close(); } catch (_) {} ears = null; }
+    clearListening();
+    paintEar();
+  }
+
+  function openEars() {
+    if (!listenOn || ears) return;
+    fetch('/api/mavae/ears/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .then(function (data) {
+        if (!data.ok || !data.url) throw new Error(data.error || 'no ticket');
+        var socket = new WebSocket(data.url);
+        socket.binaryType = 'arraybuffer';
+        ears = socket;
+        socket.onopen = function () {
+          earRetry = 1000;
+          MavaeMic.start(function (chunk) {
+            if (socket.readyState !== 1) return;
+            if (fab.classList.contains('speaking')) return; // don't hear herself
+            socket.send(chunk.buffer);
+          }).then(function (stop) {
+            stopEarMic = stop;
+            paintEar();
+          }).catch(function (err) {
+            listenOn = false;
+            try { localStorage.setItem('mavae.listen', 'off'); } catch (_) {}
+            closeEars();
+            bubble('I can’t use the microphone here: ' + err.message, false);
+          });
+          earPing = setInterval(function () { if (socket.readyState === 1) socket.send('{"type":"ping"}'); }, 25000);
+        };
+        socket.onmessage = function (e) {
+          if (typeof e.data !== 'string') return;
+          var ev = {};
+          try { ev = JSON.parse(e.data); } catch (_) { return; }
+          if (ev.type === 'wake') { chime(); showListening(ev.speaker); }
+          else if (ev.type === 'listening') { showListening(); }
+          else if (ev.type === 'timeout') { clearListening(); }
+          else if (ev.type === 'heard' && ev.text) { clearListening(); toggle(true); ask(ev.text, ev.speaker); }
+        };
+        socket.onclose = function () {
+          closeEars();
+          if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
+        };
+      })
+      .catch(function () {
+        ears = null;
+        if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
+      });
+  }
+
+  earBtn.addEventListener('click', function () {
+    listenOn = !listenOn;
+    try { localStorage.setItem('mavae.listen', listenOn ? 'on' : 'off'); } catch (_) {}
+    if (listenOn) {
+      openEars();
+      bubble('Okay! On this device, just say “Hey Mavae” whenever you need me.', false);
+    } else {
+      closeEars();
+      bubble('Got it, I’ve stopped listening on this device.', false);
+    }
+    paintEar();
+  });
+  paintEar();
+  if (listenOn) openEars();
+
+  // --------------------------------------------------------------- wiring
+  paintVoice();
+  voiceBtn.addEventListener('click', function () {
+    voiceOn = !voiceOn;
+    try { localStorage.setItem('mavae.voice', voiceOn ? 'on' : 'off'); } catch (_) {}
+    if (!voiceOn) stopSpeaking();
+    paintVoice();
+  });
+  fab.addEventListener('click', function () { toggle(); });
+  document.getElementById('mavaeClose').addEventListener('click', function () { toggle(false); fab.focus(); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); var t = input.value; input.value = ''; ask(t); });
+  log.addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-ask]');
+    if (!chip || chip.disabled) return;
+    var row = chip.parentNode;
+    if (row && row.querySelectorAll) {
+      Array.prototype.forEach.call(row.querySelectorAll('[data-ask]'), function (b) { b.disabled = true; });
+    }
+    ask(chip.getAttribute('data-ask'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && panel.classList.contains('open')) { toggle(false); fab.focus(); }
+  });
+})();

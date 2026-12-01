@@ -500,11 +500,12 @@ def create_app(test_config: dict | None = None):
     
     # Register modular route modules to attach endpoints to main_bp
     from .blueprints import auth  # noqa: F401
+    from .blueprints import mavae  # noqa: F401
     from .blueprints import dashboard  # noqa: F401
     from .blueprints import gold_stars  # noqa: F401
     from .blueprints import home_screen  # noqa: F401
     from .blueprints import invites  # noqa: F401
-    from .blueprints import mavae  # noqa: F401
+    from .blueprints import mavae_home  # noqa: F401
     from .blueprints import notes  # noqa: F401
     from .blueprints import uploads  # noqa: F401
     from .blueprints import shortener  # noqa: F401
@@ -559,6 +560,13 @@ def create_app(test_config: dict | None = None):
                 print('[NOTIFY SCHEDULER] started')
         except Exception as sched_err:
             print(f"[NOTIFY SCHEDULER] failed to start: {sched_err}")
+
+    # Mavae's journal: successful family actions go to MILLITOP in the background.
+    try:
+        from .services.mavae_journal import install as install_mavae_journal
+        install_mavae_journal(app)
+    except Exception as journal_err:
+        print(f"[MAVAE JOURNAL] failed to start: {journal_err}")
 
     @app.before_request
     def enforce_module_permissions():
@@ -666,7 +674,12 @@ def create_app(test_config: dict | None = None):
             '/api/calendar': 'shared_calendar',
             '/api/daily-agenda': 'daily_agenda',
             '/api/home-screen': 'home_screen',
-            '/api/mavae': 'home_screen',
+            '/api/mavae/config': 'home_screen',
+            '/api/mavae/devices': 'home_screen',
+            '/api/mavae/me': 'home_screen',
+            '/api/mavae/messages': 'home_screen',
+            '/api/mavae/audio': 'home_screen',
+            '/api/mavae/routines': 'home_screen',
             '/api/access-tiers': 'settings',
             '/api/meal-planner': 'meal_planner',
             '/api/photos': 'photos',
