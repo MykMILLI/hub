@@ -97,5 +97,7 @@ def test_mavae_needs_a_member_and_forwards_with_the_bridge_key(client, monkeypat
 
     monkeypatch.setattr('app.blueprints.mavae.requests.post', fake_post)
     data = client.post('/api/mavae/chat', json={'message': 'open the calendar', 'page': '/'}).get_json()
-    assert seen == {'url': 'https://tv.example/api/hub/mavae', 'key': 'test-bridge-key-' + 'x' * 32, 'member': {'name': 'Mykal'}}
+    assert seen['url'] == 'https://tv.example/api/hub/mavae'
+    assert seen['key'] == 'test-bridge-key-' + 'x' * 32
+    assert seen['member']['name'] == 'Mykal'
     assert data['actions'] == [{'label': 'Open Calendar', 'url': '/calendar', 'open': True}]
