@@ -116,10 +116,17 @@
     .scam { position: relative; background: #000; border-radius: 1rem; overflow: hidden; flex: 1; min-height: 8em; }
     .scam img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .scam .label { position: absolute; left: .6rem; top: .5rem; color: #fff; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.8); font-size: .9em; }
-    .snd { position: absolute; right: .6rem; bottom: .6rem; border: 0; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; background: rgba(255,255,255,.9); color: #111; }
+    .snd { position: absolute; right: .6rem; top: .5rem; border: 0; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; background: rgba(255,255,255,.9); color: #111; }
     .snd.on { background: #22c55e; color: #fff; }
     .slot { flex: 1; min-height: 12em; border-radius: 1rem; background: rgba(0,0,0,.15); display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
-    .noise { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; align-items: center; }
+    .scene.bedtime.no-sounds { grid-template-columns: 1fr 2fr; grid-template-areas: "tonight cam"; }
+    .scene.night.no-sounds { grid-template-columns: 1fr; grid-template-areas: "left"; }
+    .scene.night.no-sounds .cam-stack { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; flex: 1; min-height: 0; }
+    .cam-stack { display: flex; flex-direction: column; gap: .5rem; flex: 1; min-height: 0; }
+    .snd-tools { display: flex; gap: .35rem; }
+    .snd-tools button, .sounds-pill { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: .35em .8em; font-weight: 800; cursor: pointer; font-size: .82em; }
+    .scene.night .snd-tools button, .scene.night .sounds-pill { background: #0b0606; border-color: #3b0d0d; color: #9f3a3a; }
+    .sounds-pill.playing::after { content: " ♪"; }
     .chip { border: 2px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: .4em .85em; font-weight: 700; cursor: pointer; }
     .chip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
     /* night */
@@ -130,13 +137,16 @@
     .scene.night .scam img { filter: brightness(.55) saturate(.6); }
     .scene.night .snd { background: #2a0a0a; color: #c2410c; }
     .scene.night .snd.on { background: #7f1d1d; color: #fecaca; }
-    .scene.night .chip { background: #0b0606; border-color: #3b0d0d; color: #9f3a3a; }
-    .scene.night .chip.on { background: #7f1d1d; color: #fecaca; }
     .scene.night .slot { background: #0b0606; }
     .lights { border: 1px solid #3b0d0d; background: #0b0606; color: #9f3a3a; border-radius: 999px; padding: .6em 1.1em; font-weight: 800; cursor: pointer; }
 
     /* the one Moodist window: it floats over whichever scene slot is showing, so it keeps playing */
     #moodist { position: fixed; z-index: 20; border: 0; border-radius: 1rem; background: #0b0b10; }
+    /* Mavae (Ask Mavae + ears): sit above the page dots; dim at night */
+    #mavaeFab { bottom: 4.4rem !important; }
+    #mavaePanel { bottom: 8.6rem !important; }
+    body.mode-night #mavaeFab { background: #3b0d0d !important; color: #fca5a5 !important; box-shadow: none !important; opacity: .7; }
+    body.lights-out #mavaeFab { opacity: .25; }
     #moodist.away { left: -10000px !important; top: 0 !important; width: 640px !important; height: 480px !important; }
     body.mode-night #moodist { filter: brightness(.6) saturate(.7); }
 
@@ -329,7 +339,6 @@
     <div class="sec"><h4>👤 My settings · <span id="pName"></span></h4><p>These follow you. Sign in on any Mavae device and it sets itself up your way.</p></div>
     <label class="lbl" for="pChannel">My morning TV channel (MILLITOP TV)</label><input type="text" id="pChannel" maxlength="80" placeholder="e.g. Good Morning America">
     <div class="times" style="margin-top:.3rem">
-      <div><label class="lbl" for="pSound">Simple noise (if Moodist is off)</label><select id="pSound"><option value="white">🤍 White noise</option><option value="pink">🩷 Pink noise</option><option value="brown">🤎 Brown noise</option></select></div>
       <div><label class="lbl" for="pTimer">At night, lights out after</label><select id="pTimer"><option value="0">Never</option><option value="2">2 min</option><option value="5">5 min</option><option value="15">15 min</option></select></div>
     </div>
     <label class="row" style="margin-top:.6rem"><input type="checkbox" id="pClock"> 24-hour clock</label>
@@ -340,6 +349,12 @@
   </form></div>
 
   <div class="toast" id="toast"></div>
+
+  <script>
+    // Mavae Home devices listen for "Hey Mavae" unless someone turned it off on this device.
+    try { if (localStorage.getItem('mavae.listen') === null) localStorage.setItem('mavae.listen', 'on'); } catch (_) {}
+  </script>
+  {% if session.get('current_member') %}{% include '_mavae.html' %}{% endif %}
 
   <script>
   (() => {
@@ -470,38 +485,27 @@
     const moodist = $('moodist');
     function dockMoodist() {
       const slot = document.querySelector('#scene [data-slot="moodist"]');
-      if (!MOODIST || !slot) { moodist.classList.add('away'); return; }
-      if (!moodist.src) moodist.src = MOODIST;
+      if (!MOODIST || !slot || sounds.off) { moodist.classList.add('away'); return; }
+      if (!moodist.getAttribute('src')) moodist.src = MOODIST;
       const r = slot.getBoundingClientRect();
       const onScreen = r.width > 40 && r.right > 0 && r.left < innerWidth;
       moodist.classList.toggle('away', !onScreen);
       if (onScreen) Object.assign(moodist.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     }
 
-    // simple generated noise, for when Moodist isn't reachable
+    // Moodist can be hidden (keeps playing, cameras get the room) or turned off (stops the sounds).
+    const sounds = { hidden: store.get('mavaeSoundsHidden', '') === '1', off: false };
     let actx = null;
     function audioCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
-    const noise = { node: null, kind: null };
-    function playNoise(kind) {
-      if (noise.node) { try { noise.node.stop(); } catch (_) {} }
-      noise.node = null; noise.kind = null;
-      if (kind !== 'off') {
-        const c = audioCtx(); const len = c.sampleRate * 4; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
-        for (let i = 0; i < len; i++) {
-          const w = Math.random() * 2 - 1;
-          if (kind === 'pink') { b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852; b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926; }
-          else if (kind === 'brown') { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; }
-          else d[i] = w * .5;
-        }
-        const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-        const gain = c.createGain(); gain.gain.value = Number(P().volume || 45) / 100;
-        src.connect(gain).connect(c.destination); src.start();
-        noise.node = src; noise.kind = kind;
-      }
-      document.querySelectorAll('[data-noise]').forEach((b) => b.classList.toggle('on', b.dataset.noise === noise.kind));
-    }
-    document.addEventListener('click', (e) => { const n = e.target.closest('[data-noise]'); if (n) playNoise(n.dataset.noise); });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sounds]'); if (!b) return;
+      const what = b.dataset.sounds;
+      if (what === 'hide') { sounds.hidden = true; }
+      if (what === 'show') { sounds.hidden = false; if (sounds.off) { sounds.off = false; } }
+      if (what === 'off') { sounds.off = true; sounds.hidden = true; moodist.removeAttribute('src'); }
+      store.set('mavaeSoundsHidden', sounds.hidden ? '1' : '');
+      renderScene();
+    });
     function beep(freq = 880, ms = 130, when = 0, vol = 0.15) {
       try { const c = audioCtx(); const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = freq; g.gain.value = vol;
         o.connect(g).connect(c.destination); o.start(c.currentTime + when); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + when + ms / 1000); o.stop(c.currentTime + when + ms / 1000 + .05); } catch (_) {}
@@ -558,15 +562,18 @@
       const h = new Date().getHours();
       return `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${state.me.name ? `, ${state.me.name}` : ''}!`;
     }
-    const NOISE_LABEL = { white: '🤍 White', pink: '🩷 Pink', brown: '🤎 Brown' };
-    function sleepSlot() {
-      const simple = `<div class="noise"><span class="muted" style="font-weight:700">${MOODIST ? 'Or simple noise:' : 'Noise:'}</span>${['white', 'pink', 'brown'].map((k) => `<button class="chip ${noise.kind === k ? 'on' : ''}" type="button" data-noise="${k}">${NOISE_LABEL[k]}</button>`).join('')}<button class="chip" type="button" data-noise="off">⏹ Stop</button></div>`;
-      return MOODIST ? `<div class="slot" data-slot="moodist">Loading Moodist…</div>${simple}` : `<div class="slot">Set the Moodist address to get its sounds here.</div>${simple}`;
+    function soundsPanel(area, withTitle) {
+      if (!MOODIST) return `<div class="panel" style="grid-area:${area}"><div class="slot">Set the Moodist address to get sleep sounds here.</div></div>`;
+      return `<div class="panel" style="grid-area:${area}"><h2>${withTitle ? '🎧 Sleep sounds' : '<span></span>'}<span class="snd-tools">
+          <button type="button" data-sounds="hide" title="Hide (keeps playing)">▾ Hide</button><button type="button" data-sounds="off" title="Stop the sounds">✕ Turn off</button></span></h2>
+        <div class="slot" data-slot="moodist">Loading Moodist…</div></div>`;
     }
+    const soundsPill = () => MOODIST ? `<button type="button" class="sounds-pill ${sounds.off ? '' : 'playing'}" data-sounds="show">🎧 ${sounds.off ? 'Sleep sounds' : 'Show sounds'}</button>` : '';
     function renderScene() {
       const el = $('scene');
       const m = state.mode || 'day';
-      el.className = `scene ${m}`;
+      el.className = `scene ${m}${(m === 'bedtime' || m === 'night') && (sounds.hidden || !MOODIST) ? ' no-sounds' : ''}`;
+      const showSounds = MOODIST && !sounds.hidden;
       if (m === 'morning') {
         el.innerHTML = `
           <div class="panel hello" style="grid-area:hello"><div class="big" data-clock></div><div class="greet">${esc(greeting())} ☀️</div><div class="muted" data-date></div></div>
@@ -591,8 +598,8 @@
           <div class="panel" style="grid-area:tonight"><div class="hello"><div class="big" data-clock></div><div class="muted" data-date></div></div>
             <h2 style="margin-top:.8rem">🌙 Tonight</h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
             <div class="group" style="margin-top:.8rem">🧒 Bedtime routines</div><div class="kids" id="sKids"></div></div></div>
-          <div class="panel" style="grid-area:cam"><h2>📷 ${esc(cam ? camName(cam) : 'Camera')}</h2>${cam ? camTile(cam, 5) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}</div>
-          <div class="panel" style="grid-area:sounds"><h2>🎧 Sleep sounds</h2>${sleepSlot()}</div>`;
+          <div class="panel" style="grid-area:cam"><h2>📷 ${esc(cam ? camName(cam) : 'Camera')} ${showSounds ? '' : soundsPill()}</h2>${cam ? camTile(cam, 5) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}</div>
+          ${showSounds ? soundsPanel('sounds', true) : ''}`;
         fillAll(['tonight', 'kids']);
       } else {
         const cam = kidsCamId();
@@ -600,11 +607,10 @@
         el.innerHTML = `
           <div class="panel" style="grid-area:left">
             <div class="night-clock" data-clock></div><div class="night-date" data-date></div>
-            ${cam ? camTile(cam, 4) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}
-            ${others.map((c) => `<div style="height:.5rem"></div>${camTile(c.id, 2)}`).join('')}
-            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button><span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
+            <div class="cam-stack">${cam ? camTile(cam, 4) : '<div class="slot">Choose the kids\' camera in ⚙️ Settings.</div>'}${others.map((c) => camTile(c.id, 2)).join('')}</div>
+            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button>${showSounds ? '' : soundsPill()}<span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
           </div>
-          <div class="panel" style="grid-area:sounds">${sleepSlot()}</div>`;
+          ${showSounds ? soundsPanel('sounds', false) : ''}`;
         $('lightsBtn').addEventListener('click', (e) => { e.stopPropagation(); lightsOut(true); });
       }
       tick();
@@ -1029,7 +1035,7 @@
       $('tMorning').value = s.morning; $('tDay').value = s.day; $('tBedtime').value = s.bedtime; $('tNight').value = s.night;
       $('sCam').value = d.settings.camera_id || ''; $('sNightCam').checked = !!d.settings.night_camera;
       $('pName').textContent = state.me.name || 'not signed in';
-      $('pChannel').value = P().morning_channel || ''; $('pSound').value = P().sound;
+      $('pChannel').value = P().morning_channel || ''; 
       $('pTimer').value = String(P().sleep_timer); if (!$('pTimer').value) $('pTimer').value = '5';
       $('pClock').checked = !!P().clock_24h; $('pAuto').checked = !!P().auto_routines; $('pChime').checked = !!P().chime;
       $('sErr').textContent = '';
@@ -1047,7 +1053,7 @@
         }) });
         state.device = body.device; store.set('mavaeNamed', '1');
         $('devName').textContent = body.device.name;
-        if (state.me.name) await savePrefs({ morning_channel: $('pChannel').value.trim(), sound: $('pSound').value, sleep_timer: Number($('pTimer').value),
+        if (state.me.name) await savePrefs({ morning_channel: $('pChannel').value.trim(), sleep_timer: Number($('pTimer').value),
           clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked });
         $('sheetWrap').classList.remove('open');
         toast('Saved'); renderScene(); updateDarkCam(); loadDevices();
@@ -1058,6 +1064,7 @@
     let lock = null;
     async function keepAwake() { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (_) {} }
     document.addEventListener('pointerdown', () => { keepAwake(); audioCtx(); }, { once: true });
+    window.addEventListener('mavae:changed', () => { loadTasks(); loadSummary(); loadEvents(); loadKids(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); poll(); } });
 
     (async () => {

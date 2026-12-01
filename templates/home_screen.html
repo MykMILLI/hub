@@ -1272,6 +1272,6 @@
     window.addEventListener('mavae:changed', () => { refresh(); });
   })();
   </script>
-{% if session.get('current_member') %}{% include '_mavae.html' %}{% endif %}
+{% if session.get('current_member') and not request.args.get('embed') %}{% include '_mavae.html' %}{% endif %}
 </body>
 </html>
