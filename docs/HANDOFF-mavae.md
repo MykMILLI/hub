@@ -1,0 +1,166 @@
+# Handoff: Home Hub + MILLITOP "Mavae" work
+
+You are picking up where a previous AI coding session left off. This file tells you what the system is, how we've been working (please keep doing it this way), what is finished, and what's still open. Read it all before changing anything.
+
+---
+
+## 1. The two repos and how they fit together
+
+| | Home Hub | MILLITOP TV |
+|---|---|---|
+| Repo | `github.com/MykMILLI/hub` | `github.com/MykMILLI/millitoptv` |
+| Local clone (owner's Windows PC) | `C:\clones\homehub` | `C:\clones\MILLITOPTV` |
+| Branches | Push to **both** `master` and `feature/gold-stars-preview-prototype` (they're kept identical) | Currently on `feat/mavae-drive` (it has some unfinished "mavae-drive" work from another session; see §6) |
+| Stack | Flask, SQLAlchemy, SQLite, Jinja templates, vanilla JS | Flutter TV app plus a Node/Express dashboard in `tmp_remote_dashboard/server/`, plus the Python `mavae-ears/` service |
+| Runs on | Host `mfin-225`, Docker container `homehub-prod`, database `/app/data/app.db`. Public URL `https://hub.millitop.net` | SSH alias `millitop-host`, container `millitop-tv-dashboard-dashboard-1` |
+| Deploy | `./scripts/deploy-225.ps1` | `./tools/web-deploy/deploy-web-app.ps1` |
+
+**Mavae** is the family's AI assistant (the Qwen model). Its parts:
+- **Home Hub side** (`app/blueprints/mavae.py`, `mavae_home.py`, `mavae_conversations.py`, `app/services/mavae_actions.py`, `static/js/mavae.js`, `templates/_mavae.html`). It handles sign-in and permissions, runs actions (lists, chores, memos, gold stars, routines) and saves conversations. A `do` plan returned by the server is carried out in the browser by the "runners" in `mavae.js`, using the normal Hub endpoints.
+- **MILLITOP side** (`tmp_remote_dashboard/server/hub-mavae-routes.mjs` and the `mavae-*.mjs` files). This is the brain:
+  - It calls Ollama `qwen3:8b` through `MILLITOP_AI_OLLAMA_URL`. The persona lives in `mavae-persona.mjs`.
+  - Web search goes through SearXNG (`mavae-search.mjs`, container `mavae-search`, at `http://mavae-search:8080`).
+  - She learns lessons and shortcuts in `mavae-lessons.mjs`.
+  - Her voice is Kokoro TTS (container `mavae-voice`), handled by `mavae-voice.mjs`.
+  - The journal is in `mavae-journal.mjs`, stored in the Postgres table `millitop_tv.mavae_journal`.
+- **The bridge between them:**
+  - The Hub calls MILLITOP's `/api/hub/...` endpoints with the `x-hub-key` header. `_bridge()` in `mavae.py` returns the MILLITOP address and that key.
+  - `_who(member)` sends the person along, plus every household email (admins first) in `admin_emails`. MILLITOP uses those emails to work out which household the Hub belongs to.
+- **Ears** (`mavae-ears/`): faster-whisper speech-to-text, SpeechBrain ECAPA voiceprints and WebRTC VAD. It runs on `ai-server` (192.168.1.83).
+  - A browser gets a one-time ticket from `/api/mavae/ears/ticket`, opens a WebSocket and streams 16 kHz PCM audio (`static/js/mavae_mic.js`).
+  - Ears sends back events: `wake`, `listening`, `heard`, `timeout`.
+  - The browser can send `{type:'ptt'}` (push-to-talk) or `{type:'ping'}`.
+- **Mavae Home devices:** Surface Pros running the `/mavae` page as an always-on family screen. Records: `MavaeDevice` and `MavaeMessage`. Devices get Web Push even when the screen is closed.
+- **Other services:** Moodist sleep sounds at `https://sleep.millitop.net`. Home Assistant is reached through MILLITOP's `/api/hub/home/*`.
+
+**Permissions:**
+- Family roles rank child 0, extended 1, grown-up 2, admin 3 (`_rank`).
+- When Mavae recognises a voice, `_speaking(member, speaker)` can only **narrow** what that person may do, never widen it.
+- Every new Hub route needs an entry in the module-permission maps in `app/__init__.py`: `exact_route_map`, or the prefix map. Mavae routes use the `home_screen` module.
+- The built-in **Administrator** account is the shared home-device sign-in. It is hidden from the app (`is_system_account`) and works like a kiosk for gold stars.
+
+---
+
+## 2. How we worked (please keep this workflow)
+
+This workflow is what made it possible to build a lot quickly without breaking the live house.
+
+1. **The owner describes what they want in plain language**, often several features in one message. Restate them as a short task list, then build. Only ask questions when a wrong guess would be expensive or can't be undone.
+2. **Every change comes with tests.**
+   - Hub: pytest files in `tests/`, especially `test_mavae*.py`, `test_millitop_bridge.py` and `test_gold_stars_v1.py`.
+   - MILLITOP: `node --test` files next to each `.mjs`.
+   - Tests fake outside services by monkeypatching `requests.post` and `_bridge`, never by calling the real ones.
+3. **Deploys go through PowerShell one-liners that test first and stop on failure.** The owner copies one command; it pulls, runs the tests, and deploys only if everything passes. If anything fails it prints "paste this to Claude/the agent". The owner pastes the output back, and you fix the problem. The Hub one is:
+   ```powershell
+   cd C:\clones\homehub; git pull --ff-only origin master; if ($LASTEXITCODE -ne 0) { Write-Host "STOP: git pull failed - paste this to the agent" } else { python -m pytest tests/test_mavae.py tests/test_mavae_conversations.py tests/test_mavae_home_actions.py tests/test_mavae_journal.py tests/test_millitop_bridge.py tests/test_gold_stars_v1.py tests/test_rewards_api.py tests/test_app_modules_api.py tests/test_home_surface_regressions.py -q; if ($LASTEXITCODE -ne 0) { Write-Host "Tests failed - paste the output to the agent" } else { ./scripts/deploy-225.ps1 } }
+   ```
+   When you add a new test file, add it to this list and tell the owner.
+4. **Diagnose with read-only scripts before guessing.** When something fails in production, write a small script that only reads (for example `scripts/mavae/diagnose-emails.sh` or `tools/diagnose-homehub-household.sh`). The owner runs it and pastes the output. That's how we found that MILLITOP's database is missing the `household_features` table.
+5. **Reply to the owner in plain language.** Say what changed, what to run and what to try afterwards. Don't recap every step. Write code comments and docstrings in plain English too; the existing files show the style.
+6. **Small, focused commits** with clear messages. Push the Hub to both branches. MILLITOP changes are usually left for the owner to commit; give them the exact `git add …` list.
+7. **Windows line endings:** files in `C:\clones\MILLITOPTV` that use CRLF must stay CRLF. An earlier edit accidentally converted `live_tv_screen.dart` to LF; don't let that happen again.
+8. **Jinja gotcha:** `${{` in a template's JavaScript is read as a Jinja tag. Put the text in a JS constant instead. In `<style>` blocks, always keep a space after `{` because `{#` starts a Jinja comment.
+9. **CSS gotcha:** the global `[hidden]{display:none!important}` is needed because `.panel.plain` overrode the `hidden` attribute.
+
+### Security rules (must keep)
+- Never put passwords, API keys or the bridge key in code, commits or chat. The owner sets secrets themselves, either in the Hub's Settings or as environment variables on the server.
+- Don't create accounts or set passwords for the owner. Point them to the right screen instead. For example, they link the home-device email and set its password under **Settings → Home device sign-in**.
+- When the owner pastes a secret into chat, suggest they change it.
+- Child safety: the kids use this. Mavae's search has safe search on (`safesearch=1`). Kids can't change house devices or undo locks.
+
+---
+
+## 3. What was just finished (Dec 1, 2026)
+
+**Home Hub, already pushed** (`f8ca128` and `5f22820`):
+- **Saved conversations:**
+  - Models `MavaeConversation` and `MavaeTurn`. `/api/mavae/chat` saves every exchange for the person speaking, or the signed-in person.
+  - API: `GET /api/mavae/conversations?q=`, `GET /api/mavae/conversations/<id>`, `POST /api/mavae/conversations/<id>/delete`.
+  - "Pick up where we left off" or "where were we?" reopens the last conversation without calling the model.
+- **The Mavae app** at `/mavae/app` (`templates/mavae_app.html`):
+  - An installable, Perplexity-style page that works on phones and tablets, with its own manifest at `/mavae/app/manifest.webmanifest`.
+  - Features: conversation drawer, push-to-talk (ears first, the browser's own speech recognition as a fallback), spoken replies paced by her mood, source cards, "Send to a Mavae device", and Undo for actions.
+- **Hub panel changes:** 🕘 past conversations, ＋ new chat, source links, mood sent along with speech requests, and `window.Mavae.run(plan, as)` / `window.Mavae.undo` for the app to use.
+- **Install fix:** browsers fetch the manifest **without cookies**. With Supabase sign-in on, `/manifest.webmanifest` and `/sw.js` were redirecting to the login page, so "Install app" disappeared in Chrome, Edge and Comet. Those endpoints are now public in `public_endpoints` (`app/blueprints/auth.py`). A "Mavae App" link was added to the sidebar.
+
+**MILLITOP, edited on the owner's PC and NOT yet committed** (21 of 21 node tests pass):
+- `mavae-search.mjs` and its test (new): SearXNG client. `wantsSearch()` decides when to search before asking the model; there is also an Ollama `web_search` tool (at most 2 calls) and source handling.
+- `hub-mavae-routes.mjs` and its test:
+  - `systemPrompt(..., {surface, canSearch})`. Each reply ends with `MOOD: <warm|excited|playful|calm|gentle|sympathetic|serious>`.
+  - `askModel` does the search and tool calling. Temperature is 0.75; `num_predict` is 600 for the app and 320 for voice.
+  - Replies return `mood` and `sources`; history is capped at 12 messages.
+- `mavae-persona.mjs`: a warmer, more conversational persona.
+- `mavae-voice.mjs` and its test:
+  - `MOOD_PACE` sets speaking speed per mood. `MAVAE_TTS_VOICE_<MOOD>` env vars can override the voice per mood.
+  - The mood is included in the audio cache key.
+- `tools/setup-mavae-search.ps1` (new): installs the `mavae-search` SearXNG container on the dashboard's network.
+- `tools/web-deploy/deploy-web-app.ps1` and `install-web-app.sh` now include the search files.
+
+---
+
+## 4. Outstanding tasks (do these in order)
+
+### A. Get the finished work live (owner runs these; you guide)
+1. **Commit and deploy MILLITOP.** Don't include `mavae-drive-schema.sql` or `verify-mavae-drive-schema.mjs`; they belong to other work (see §6).
+   ```powershell
+   cd C:\clones\MILLITOPTV; git add tmp_remote_dashboard/server/hub-mavae-routes.mjs tmp_remote_dashboard/server/hub-mavae-routes.test.mjs tmp_remote_dashboard/server/mavae-persona.mjs tmp_remote_dashboard/server/mavae-voice.mjs tmp_remote_dashboard/server/mavae-voice.test.mjs tmp_remote_dashboard/server/mavae-search.mjs tmp_remote_dashboard/server/mavae-search.test.mjs tools/setup-mavae-search.ps1 tools/web-deploy/deploy-web-app.ps1 tools/web-deploy/install-web-app.sh; git commit -m "Mavae: web search, moods, warmer persona, app surface"; ./tools/web-deploy/deploy-web-app.ps1
+   ```
+2. **Install search** (only needed once): `powershell -ExecutionPolicy Bypass -File tools\setup-mavae-search.ps1`
+3. **Deploy the Hub** with the one-liner in §2.3.
+   - ⚠️ The new Hub tests (`tests/test_mavae_conversations.py`) were **never run**: the previous session's sandbox had no Python packages. If they fail, fix the code or the test. Likely trouble spots:
+     - The fake `requests.post` URL matching `/api/hub/mavae`.
+     - `mavae_actions.handle` grabbing a test message before it reaches the model.
+     - The Supabase install test that changes `HOMEHUB_CONFIG`.
+4. **Check by hand after deploying:**
+   - Open `https://hub.millitop.net` signed out and confirm Chrome/Edge offers "Install". In Edge it's under ⋯ → Apps → Install; in Chrome, ⋮ → Cast, save and share → Install page as app.
+   - Open `/mavae/app` on a phone and install it.
+   - Ask "what's the weather this weekend?": the answer should have source cards.
+   - Then say "pick up where we left off" on a Mavae Home screen.
+   - Check that replies sound mood-paced and that the conversation list matches across devices.
+   - Note: the Hub manifest and the Mavae app manifest share scope `/` but have different ids, so they install as two separate apps. If Chrome mixes them up, give the Hub manifest its own `"id": "/"`.
+
+### B. Loose ends from earlier this session
+5. **Home-device account:** no `Administrator` row is linked to an email yet. The owner links it and sets the password under **Settings → Home device sign-in** (use "Forgot password" if Supabase admin isn't set up). Don't set the password yourself.
+6. **Voice training "couldn't tell which household":** fixed in MILLITOP `c53466a` (`householdFor` now handles the missing `household_features` table, error `42P01`). Confirm it's deployed and that recording voice samples works. If it still fails, run `tools/diagnose-homehub-household.sh` and read the output. The Hub's household emails at the time were Mykal (admin), Rachel (admin), Melody and Avery; Harley has none.
+
+### C. Next phases (planned with the owner, not started)
+7. **More human voice.**
+   - Kokoro can't really do emotion; only speed and choice of voice change with mood.
+   - Look into a self-hosted expressive TTS engine that runs on `ai-server`'s GPU and can take emotion or style cues. Check what's current and its licence before picking one.
+   - Keep the `/api/mavae/speech` contract (`{text, mood}` → audio) so nothing else has to change, and keep Kokoro as the fallback.
+8. **Learning routines (the "Jarvis level" goal).**
+   - Once a few weeks of `mavae_journal` and `MavaeTurn` history exist, find each person's patterns: what they ask at what time and day, usual channels, chores, bedtime.
+   - Save them as per-person "habits" with a confidence score.
+   - Let Mavae offer them ("It's 7:30, want the morning briefing?") instead of acting on her own. Respect child and grown-up limits.
+   - Let people see and delete what she has learned.
+9. **Mavae app polish:**
+   - Push notifications to the app. Reuse `WebPushSubscription` with a "person" target rather than a device key.
+   - Simple offline handling.
+   - Rename and pin conversations.
+   - Optionally summarise long conversations into the history sent to the model instead of just the last 12 messages.
+10. **Search quality:** if SearXNG results look thin, tune the engines in `~/mavae-search/settings.yml` on the server. `MAVAE_SEARCH=off` turns search off.
+
+---
+
+## 5. Key files cheat sheet
+
+**Home Hub**
+- `app/blueprints/mavae.py`: chat (`api_mavae_chat` saves the conversation, then calls `_mavae_chat_core`, which goes to MILLITOP), speech, ears ticket, `_bridge`, `_who`, `_speaking`, `_rank`, `_MOODS`, `_clean_sources`.
+- `app/blueprints/mavae_conversations.py`: conversation memory, the app page and its manifest.
+- `app/blueprints/mavae_home.py`: Mavae Home devices, messages, routines, locks, the House tab, weather and news.
+- `app/blueprints/auth.py`: the sign-in guard (`public_endpoints`).
+- `app/__init__.py`: `ensure_column` migrations and the module-permission maps. `db.create_all()` creates new tables at startup.
+- `static/js/mavae.js`, `mavae_mic.js`, `mavae_voice.js`, `mavae_device_inbox.js`, `family_album_player.js`.
+- `templates/_mavae.html` (panel on every page), `mavae.html` (the device screen), `mavae_app.html` (the app).
+
+**MILLITOP**
+- `tmp_remote_dashboard/server/hub-mavae-routes.mjs`, `mavae-search.mjs`, `mavae-persona.mjs`, `mavae-voice.mjs`, `mavae-lessons.mjs`, `mavae-journal.mjs`.
+- `mavae-ears/app.py` and `ears_core.py`.
+- `tools/web-deploy/*`, `tools/setup-mavae-search.ps1`.
+
+## 6. Watch out for
+- **The `feat/mavae-drive` branch** in MILLITOP has uncommitted `mavae-drive-schema.sql` and `verify-mavae-drive-schema.mjs` from a different session. Ask the owner before touching them.
+- **Two sessions once worked on the Hub at the same time** and the histories split. If `git pull --ff-only` fails, don't force-push; merge carefully and keep both sets of work.
+- **Settings changes need a commit:** `gs.set_setting` only stages a change, so call `db.session.commit()` after it.
+- **Config values can be blank:** the weather latitude and longitude in config may be `''`, so parse them with `_num()`.
+- **`admin_name` in config can be a real person:** the home-device account must always be the built-in Administrator.
