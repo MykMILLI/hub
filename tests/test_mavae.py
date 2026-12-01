@@ -389,3 +389,64 @@ def test_messages_reach_a_mavae_device_by_push_even_when_its_screen_is_closed(ap
         assert web_push.send_push_to_mavae_devices([kitchen], {'title': 'nope'}) == 0
         assert web_push.send_push_to_mavae_devices([kids], {'title': '💬 Message from Rachel', 'kind': 'mavae'}) == 1
     assert sent[0][0] == 'https://push.example/abc' and 'Message from Rachel' in sent[0][1]
+
+
+def test_home_device_account_links_an_email_to_the_hidden_administrator(app, monkeypatch):
+    from app.blueprints import settings as settings_bp
+    calls = {}
+    monkeypatch.setattr(settings_bp, '_sync_member_upsert_to_supabase', lambda **kw: calls.update(kw) or {'ok': True})
+    c = app.test_client()
+    as_member(c, 'Avery')
+    assert c.post('/api/settings/home-device-account', json={'email': 'home@x.co'}).status_code == 403
+    as_member(c, 'Rachel')
+    assert c.post('/api/settings/home-device-account', json={'email': 'nope'}).status_code == 400
+    r = c.post('/api/settings/home-device-account', json={'email': 'Home@X.co', 'password': 'a-long-pass'}).get_json()
+    assert r['account'] == 'Administrator' and r['email'] == 'home@x.co' and r['signin_ready']
+    assert calls['member_name'] == 'Administrator' and calls['member_role'] == 'admin' and calls['password'] == 'a-long-pass'
+    with app.app_context():
+        assert FamilyMember.query.filter_by(email='home@x.co').one().name == 'Administrator'
+    assert c.get('/api/settings/home-device-account').get_json()['email'] == 'home@x.co'
+
+
+def test_home_device_signin_is_a_kiosk_for_gold_stars(app):
+    from app.services import gold_stars as gs
+    with app.test_request_context():
+        from flask import session
+        session['current_member'] = 'Administrator'
+        assert gs.is_parent('Administrator') is False          # no parent powers by itself
+        assert gs.can_act_for_child('Administrator', 'Avery')   # kids can tap their own name
+        session['poster_parent'] = 'Rachel'
+        from datetime import datetime, timedelta
+        session['poster_parent_until'] = (datetime.utcnow() + timedelta(minutes=3)).isoformat()
+        assert gs.is_parent('Administrator') is True            # a parent's PIN unlocks it
+        award = gs.award_star('Administrator', 'Avery', 'Shared')
+        assert award.awarded_by == 'Rachel'                     # recorded as the parent who unlocked
+
+
+def test_house_controller_goes_through_millitop_with_the_right_reach(app, monkeypatch):
+    import requests
+    from app.blueprints import mavae as assistant
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    seen = []
+
+    class Reply:
+        status_code = 200
+        content = b'x'
+
+        def json(self):
+            return {'connected': True, 'devices': [{'id': 'light.kids', 'domain': 'light', 'name': 'Kids', 'state': 'on'}]} if seen[-1][0].endswith('devices') else {'ok': True, 'did': 'toggle'}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.append((url, json))
+        return Reply()
+    monkeypatch.setattr(requests, 'post', fake_post)
+    c = app.test_client()
+    as_member(c, 'Administrator')
+    body = c.get('/api/mavae/house').get_json()
+    assert body['devices'][0]['id'] == 'light.kids' and body['grownup'] is False
+    assert seen[-1][1]['member']['kind'] == 'child'            # shared screen: kid reach
+    as_member(c, 'Rachel')
+    c.get('/api/mavae/house')
+    assert seen[-1][1]['member']['is_admin'] is True
+    r = c.post('/api/mavae/house/action', json={'entity_id': 'light.kids', 'action': 'toggle'}).get_json()
+    assert r['ok'] and seen[-1][0] == 'https://tv.example/api/hub/home/action' and seen[-1][1]['action'] == 'toggle'

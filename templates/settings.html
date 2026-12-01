@@ -127,6 +127,42 @@
         <a href="/mavae/voice" class="btn btn-primary inline-flex items-center gap-2"><i class="fa-solid fa-microphone"></i> Teach Mavae my voice</a>
     </div>
 
+    {% if current_is_admin %}
+    <div class="card p-6 mb-6" id="homeDeviceCard">
+        <h3 class="text-lg font-semibold mb-2 flex items-center gap-2"><i class="fa-solid fa-tablet-screen-button text-purple-600"></i> Home device sign-in</h3>
+        <p class="mb-3 text-sm text-gray-600 dark:text-gray-300">One general sign-in for the Mavae Home devices around the house (Surfaces, tablets). It signs in as the built-in <b id="hdAccount">Administrator</b> account, which isn't a family member: no chores, never shown in lists. On those devices kids can stick their stars and do their routines; giving or changing stars still needs a parent's PIN (or Mavae recognizing a parent's voice).</p>
+        <form id="homeDeviceForm" class="grid gap-3 md:grid-cols-3 items-end" autocomplete="off">
+            <div><label for="hdEmail" class="block text-sm text-gray-600 dark:text-gray-300 mb-1">Email</label>
+                <input id="hdEmail" type="email" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-800 dark:text-white" placeholder="home@example.com" required></div>
+            <div><label for="hdPassword" class="block text-sm text-gray-600 dark:text-gray-300 mb-1">Password <span class="text-xs text-gray-500">(leave blank to keep it)</span></label>
+                <input id="hdPassword" type="password" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-800 dark:text-white" autocomplete="new-password" minlength="8"></div>
+            <div><button type="submit" class="btn btn-primary w-full">Save home device sign-in</button></div>
+        </form>
+        <p id="hdStatus" class="text-sm mt-3 text-gray-600 dark:text-gray-300"></p>
+    </div>
+    <script>
+    (() => {
+        const status = document.getElementById('hdStatus');
+        fetch('/api/settings/home-device-account', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+            if (!d.ok) return;
+            document.getElementById('hdAccount').textContent = d.account;
+            document.getElementById('hdEmail').value = d.email || '';
+            status.textContent = d.email ? `Linked: ${d.email} signs in as ${d.account}.` : 'Not set up yet.';
+            if (!d.supabase_ready) status.textContent += ' (Supabase sign-in isn’t fully configured on this Hub, so the password can’t be set from here.)';
+        }).catch(() => {});
+        document.getElementById('homeDeviceForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            status.textContent = 'Saving…';
+            const res = await fetch('/api/settings/home-device-account', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('hdEmail').value.trim(), password: document.getElementById('hdPassword').value }) });
+            const d = await res.json().catch(() => ({}));
+            document.getElementById('hdPassword').value = '';
+            status.textContent = !res.ok || !d.ok ? (d.error || 'Could not save.') : (d.signin_ready ? `Done. ${d.email} now signs in as ${d.account}.` : d.note);
+        });
+    })();
+    </script>
+    {% endif %}
+
     <div class="card p-6 mb-6">
         <h3 class="text-lg font-semibold mb-4 flex items-center gap-2"><i class="fa-solid fa-users text-blue-600"></i> Family Members</h3>
         

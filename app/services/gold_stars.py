@@ -92,12 +92,31 @@ def resolve_child(name) -> str:
     return ''
 
 
+def shared_screen_parent() -> str:
+    """On a shared screen (the Administrator / home device sign-in), the grown-up who
+    unlocked it: a parent PIN (star chart parent mode) or Mavae recognizing their voice."""
+    from flask import has_request_context, session
+    if not has_request_context():
+        return ''
+    for who_key, until_key in (('poster_parent', 'poster_parent_until'), ('mavae_grownup_voice', 'mavae_grownup_voice_until')):
+        who, until = session.get(who_key), session.get(until_key)
+        try:
+            if who and until and datetime.fromisoformat(until) > datetime.utcnow():
+                return who
+        except ValueError:
+            continue
+    return ''
+
+
 def is_parent(actor: str) -> bool:
-    from ..permissions import is_admin_name
+    from ..permissions import is_admin_name, is_system_account
 
     clean = _clean(actor, 128)
     if not clean:
         return False
+    if is_system_account(clean):
+        # The home device sign-in: parent powers only while a parent has unlocked it.
+        return bool(shared_screen_parent())
     if resolve_child(clean):
         return False
     configured = _cfg().get('gold_star_parents')
@@ -163,8 +182,10 @@ def _check_can_change(actor: str, award: GoldStarAward) -> None:
 
 
 def can_act_for_child(actor: str, child_name: str) -> bool:
-    """Parents may act for any child; a child only for themself."""
-    if is_parent(actor):
+    """Parents may act for any child; a child only for themself. On the shared home
+    device sign-in, kids tap their own name (like a kiosk)."""
+    from ..permissions import is_system_account
+    if is_parent(actor) or (is_system_account(actor) and resolve_child(child_name)):
         return True
     return bool(child_name) and _clean(actor, 128).lower() == child_name.lower()
 
@@ -264,6 +285,9 @@ def _invalidate_stale_requests(actor: str) -> int:
 # ---------------------------------------------------------------- actions
 
 def award_star(actor: str, child_name: str, note: str = '', client_token: str = '') -> GoldStarAward:
+    from ..permissions import is_system_account
+    if is_system_account(actor) and shared_screen_parent():
+        actor = shared_screen_parent()  # record the parent who unlocked the shared screen
     if not can_give_stars(actor):
         raise GoldStarError('Only a parent can give stars.', 403)
     child = resolve_child(child_name)

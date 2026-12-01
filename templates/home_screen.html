@@ -259,13 +259,7 @@
     </section>
 
     <section class="grid">
-      <div class="panel photos a-photos" id="photos">
-        <div class="ph-label">📷 Family album</div>
-        <img class="bg" id="phBg" alt="" aria-hidden="true">
-        <img id="phA" alt="Family photo"><img id="phB" alt="Family photo">
-        <div class="ph-msg" id="phMsg">Loading photos…</div>
-        <div class="ph-nav"><button type="button" id="phPrev" aria-label="Previous photo">‹</button><button type="button" id="phNext" aria-label="Next photo">›</button></div>
-      </div>
+      <div class="panel photos a-photos" id="photos"></div>
 
       <div class="panel a-agenda hidden-by-access" data-access="shared_calendar">
         <h2>Coming up <a href="/calendar">Calendar ›</a></h2>
@@ -311,6 +305,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="dim" id="dim" title="Tap to wake"></div>
 
+  <script src="{{ url_for('static', filename='js/family_album_player.js') }}"></script>
   <script>
   (() => {
     const ME = {{ (actor_name or '')|tojson }};
@@ -1152,39 +1147,13 @@
       }
     });
 
-    // ---------------------------------------------------------- photo album
-    const photo = { list: [], idx: -1, front: 'phA', timer: null };
-    async function loadPhotos() {
-      try {
-        const body = await api('/api/immich/shared-family-album');
-        const images = (body.assets || []).filter((a) => a.type !== 'VIDEO');
-        for (let i = images.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [images[i], images[j]] = [images[j], images[i]]; }
-        photo.list = images;
-        if (!images.length) throw new Error('The family album has no photos yet.');
-        $('phMsg').style.display = 'none';
-        showPhoto(1);
-      } catch (err) {
-        $('phMsg').textContent = `📷 ${err.message.includes('not configured') || err.message.includes('Immich') ? 'Connect the Shared Family Album (Immich) in Settings to show photos here.' : err.message}`;
-      }
+    // ---------------------------------------------------------- photo album (photos and videos, with controls)
+    let albumPlayer = null;
+    function loadPhotos() {
+      if (albumPlayer || !window.FamilyAlbum) return;
+      albumPlayer = window.FamilyAlbum.mount($('photos'), { seconds: 12, label: '📷 Family album' });
     }
-    function showPhoto(step) {
-      if (!photo.list.length) return;
-      photo.idx = (photo.idx + step + photo.list.length) % photo.list.length;
-      const src = `/api/immich/assets/${encodeURIComponent(photo.list[photo.idx].id)}/thumbnail`;
-      const backId = photo.front === 'phA' ? 'phB' : 'phA';
-      const back = $(backId);
-      const pre = new Image();
-      pre.onload = () => {
-        back.src = src; $('phBg').src = src;
-        back.classList.add('show'); $(photo.front).classList.remove('show');
-        photo.front = backId;
-      };
-      pre.src = src;
-      clearTimeout(photo.timer);
-      photo.timer = setTimeout(() => showPhoto(1), 12000);
-    }
-    $('phNext').addEventListener('click', () => showPhoto(1));
-    $('phPrev').addEventListener('click', () => showPhoto(-1));
+    document.addEventListener('visibilitychange', () => { if (albumPlayer) albumPlayer.setActive(!document.hidden); });
 
     // ---------------------------------------------------------- quotes & verses
     const insp = { list: [], idx: 0 };
@@ -1272,6 +1241,6 @@
     window.addEventListener('mavae:changed', () => { refresh(); });
   })();
   </script>
-{% if session.get('current_member') and not request.args.get('embed') %}{% include '_mavae.html' %}{% endif %}
+{% if session.get('current_member') and not request.args.get('embed') %}{% include '_mavae.html' %}<script src="{{ url_for('static', filename='js/mavae_device_inbox.js') }}" defer></script>{% endif %}
 </body>
 </html>

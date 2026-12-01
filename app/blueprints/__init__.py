@@ -103,10 +103,10 @@ def service_worker():
             renotify: false
           });
           if (data.kind !== 'mavae') { event.waitUntil(show()); return; }
-          // Mavae device message: if the Mavae Screen is showing, it pops the message itself.
+          // Mavae device message: if a Home Hub page is showing on the device, it pops the message itself.
           event.waitUntil(
             self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-              const open = list.filter((c) => new URL(c.url).pathname === '/mavae' && c.visibilityState === 'visible');
+              const open = list.filter((c) => c.visibilityState === 'visible' && new URL(c.url).origin === self.location.origin);
               if (open.length) { open.forEach((c) => c.postMessage({ type: 'mavae-push' })); return null; }
               return show();
             })

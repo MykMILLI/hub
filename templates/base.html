@@ -1170,6 +1170,7 @@
     </div>
     
 {% if session.get('current_member') and not (hide_user_ui | default(false)) %}{% include '_mavae.html' %}{% endif %}
+{% if session.get('current_member') %}<script src="{{ url_for('static', filename='js/mavae_device_inbox.js') }}" defer></script>{% endif %}
 </body>
 <script src="/static/js/reminders_api.js"></script>
 <script>

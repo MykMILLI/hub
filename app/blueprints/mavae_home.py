@@ -281,7 +281,7 @@ def api_mavae_update_device(key: str):
             current['scene_cameras'] = [sanitize_text(str(c)).strip()[:64] for c in incoming['scene_cameras'] if sanitize_text(str(c)).strip()][:8]
         if 'screen_lock' in incoming:
             page = str(incoming.get('screen_lock') or '')
-            current['screen_lock'] = page if page in PAGES + ('now', 'homescreen') else ''
+            current['screen_lock'] = page if page in PAGES + ('now', 'homescreen', 'house') else ''
         for k in ('camera_id', 'start_page', 'big_camera'):
             if k in incoming:
                 current[k] = sanitize_text(str(incoming.get(k) or '')).strip()[:64]
@@ -480,6 +480,74 @@ def api_mavae_tv_usual():
         'id': cid, 'title': sanitize_text(str(channel.get('title') or ''))[:120],
         'mornings': int(channel.get('mornings') or 0), 'minutes': int(channel.get('minutes') or 0)},
         'open_url': f"/go/millitop?channel={quote(cid, safe='')}"})
+
+
+# ------------------------------------------------- house controller (Home Assistant)
+# Goes through MILLITOP's Home Assistant bridge, the same one Mavae's voice uses: one
+# access token, one set of rules (kids: lights, switches, fans, TVs; grown-ups: also
+# climate, blinds, scenes; locks and alarms: admins, after an "are you sure").
+
+def _house_member() -> dict:
+    """Who is using the controller. On the shared home sign-in, a kid's reach until a
+    parent unlocks it (PIN or recognized voice); then that parent's reach."""
+    from ..services import gold_stars as gs
+    from ..services import mavae_family
+    from .mavae import _who
+    name = _actor()
+    if is_system_account(name):
+        parent = gs.shared_screen_parent()
+        if not parent:
+            return {'name': 'Family screen', 'kind': 'child', 'is_admin': False}
+        name = parent
+    who = _who(name)['member']
+    try:
+        kind = mavae_family.about(name).get('kind', 'adult')
+    except Exception:
+        kind = 'adult'
+    if is_extended_member(name):
+        kind = 'extended family'
+    return {**who, 'kind': kind, 'is_admin': bool(who.get('is_admin'))}
+
+
+def _house_call(path: str, body: dict, timeout: int = 12):
+    import requests
+    from .mavae import _bridge
+    url, key = _bridge()
+    if not key:
+        return {'connected': False, 'error': "The house controls go through MILLITOP, and Home Hub isn't connected to it yet."}, 200
+    try:
+        resp = requests.post(f"{url}{path}", json=body, headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=timeout)
+        data = resp.json() if resp.content else {}
+    except (requests.RequestException, ValueError):
+        return {'connected': False, 'error': "Couldn't reach the house controls just now."}, 200
+    return (data if isinstance(data, dict) else {}), resp.status_code
+
+
+@main_bp.route('/api/mavae/house', methods=['GET'])
+def api_mavae_house():
+    if not _actor():
+        return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
+    member = _house_member()
+    data, status = _house_call('/api/hub/home/devices', {'member': member})
+    if status >= 400:
+        return jsonify({'ok': False, 'connected': False, 'error': data.get('error') or 'Home Assistant did not answer.', 'devices': []})
+    return jsonify({'ok': True, 'connected': data.get('connected', True), 'error': data.get('error', ''),
+                    'devices': data.get('devices') or [], 'as': member.get('name'), 'grownup': member.get('kind') != 'child'})
+
+
+@main_bp.route('/api/mavae/house/action', methods=['POST'])
+def api_mavae_house_action():
+    if not _actor():
+        return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
+    if is_extended_member(_actor()):
+        return jsonify({'ok': False, 'error': 'The house controls are for the household.'}), 403
+    data = request.get_json(silent=True) or {}
+    body = {'member': _house_member(), 'entity_id': str(data.get('entity_id') or '')[:120],
+            'action': str(data.get('action') or '')[:20], 'value': data.get('value'), 'confirm': data.get('confirm') is True}
+    out, status = _house_call('/api/hub/home/action', body)
+    if status >= 400 or out.get('error'):
+        return jsonify({'ok': False, 'error': out.get('error') or 'That did not work.', 'confirm': bool(out.get('confirm'))}), (409 if out.get('confirm') else 403 if status in (401, 403) else 400)
+    return jsonify({'ok': True, **out})
 
 
 # ---------------------------------------------------------------- messages

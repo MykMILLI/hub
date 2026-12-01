@@ -77,7 +77,8 @@
                     if (payload.member_name) {
                         localStorage.setItem('username', payload.member_name);
                     }
-                    window.location.href = '/';
+                    const next = new URLSearchParams(location.search).get('next') || '';
+                    window.location.href = /^\/[A-Za-z0-9\/_-]{0,80}$/.test(next) && !next.startsWith('//') ? next : '/';
                 } catch (err) {
                     showError(String(err));
                 } finally {

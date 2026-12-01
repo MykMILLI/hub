@@ -684,6 +684,8 @@ def create_app(test_config: dict | None = None):
             '/api/mavae/weather': 'home_screen',
             '/api/mavae/news': 'home_screen',
             '/api/mavae/tv': 'home_screen',
+            '/api/mavae/house': 'home_screen',
+            '/api/mavae/grownup': 'home_screen',
             '/api/access-tiers': 'settings',
             '/api/meal-planner': 'meal_planner',
             '/api/photos': 'photos',

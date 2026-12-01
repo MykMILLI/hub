@@ -65,6 +65,46 @@ def _sync_member_upsert_to_supabase(*, member_name: str, member_email: str | Non
     )
 
 
+@main_bp.route('/api/settings/home-device-account', methods=['GET', 'POST'])
+def api_home_device_account():
+    """The shared sign-in for Mavae Home devices: an email (and password, typed by an
+    admin) linked to the built-in Administrator account. It never appears as a family
+    member; in the Gold Star Club it acts like a family kiosk (parents use their PIN)."""
+    import re
+    if not _current_member_is_admin():
+        return jsonify({"ok": False, "error": "Admin access required"}), 403
+    admin_name = sanitize_text(current_app.config['HOMEHUB_CONFIG'].get('admin_name', 'Administrator')).strip() or 'Administrator'
+    row = FamilyMember.query.filter(db.func.lower(FamilyMember.name) == admin_name.lower()).first()
+    if request.method == 'GET':
+        return jsonify({"ok": True, "account": admin_name, "email": (row.email or '') if row else '',
+                        "supabase_ready": bool(supabase_service._admin_ready())})
+    data = request.get_json(silent=True) or {}
+    email = sanitize_text(str(data.get('email') or '')).strip().lower()
+    password = str(data.get('password') or '')
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        return jsonify({"ok": False, "error": "Enter a valid email address."}), 400
+    if password and len(password) < 8:
+        return jsonify({"ok": False, "error": "Use a password of at least 8 characters."}), 400
+    taken = FamilyMember.query.filter(db.func.lower(FamilyMember.email) == email).first()
+    if taken and (not row or taken.id != row.id):
+        return jsonify({"ok": False, "error": f"That email already belongs to {taken.name}."}), 400
+    if not row:
+        row = FamilyMember(name=admin_name, role='admin')
+        db.session.add(row)
+    previous = row.email or ''
+    row.email = email
+    row.role = 'admin'
+    db.session.commit()
+    sync = _sync_member_upsert_to_supabase(member_name=admin_name, member_email=email, member_role='admin',
+                                           previous_email=previous, password=password)
+    if isinstance(sync, dict):
+        sync.pop('temporary_password', None)
+    ok = bool(sync and sync.get('ok'))
+    reason = str((sync or {}).get('reason') or (sync or {}).get('error') or 'not configured')
+    return jsonify({"ok": True, "account": admin_name, "email": email, "signin_ready": ok,
+                    "note": "" if ok else f"Saved in Home Hub, but the sign-in couldn't be set up in Supabase ({reason})."})
+
+
 def _sync_member_revoke_in_supabase(*, member_email: str | None) -> dict | None:
     clean_email = sanitize_text((member_email or '').strip().lower())
     if not clean_email:

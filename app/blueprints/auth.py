@@ -1,3 +1,4 @@
+import re
 from flask import current_app, request, session, redirect, url_for, render_template, flash, g, jsonify
 from ..blueprints import main_bp
 from ..config import load_config
@@ -97,6 +98,10 @@ def reload_config_and_auth():
         if endpoint == 'main.login' and session.get('current_member'):
             return redirect(url_for('main.index'))
         if not session.get('current_member') and not endpoint.startswith('static') and endpoint not in public_endpoints:
+            # Come back here after signing in (e.g. /mavae on a Mavae Home device).
+            path = request.path or ''
+            if request.method == 'GET' and path != '/' and re.match(r'^/[A-Za-z0-9/_-]{0,80}$', path):
+                return redirect(url_for('main.login', next=path))
             return redirect(url_for('main.login'))
         return None
 
