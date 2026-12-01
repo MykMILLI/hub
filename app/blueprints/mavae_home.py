@@ -304,6 +304,28 @@ def api_mavae_retire_device(key: str):
     return jsonify({'ok': True})
 
 
+def _unread_notifications(member: str, limit: int = 10) -> dict:
+    """The signed-in person's unread Home Hub notifications (on the shared home sign-in:
+    the ones for the whole household), for the envelope on the Mavae Screen."""
+    from sqlalchemy import or_
+    from ..models import AppNotification
+    if not member:
+        return {'unread': 0, 'items': []}
+    q = AppNotification.query.filter(AppNotification.is_read.is_(False),
+                                     or_(AppNotification.target_member == member, AppNotification.target_member.is_(None)))
+    total = q.count()
+    rows = q.order_by(AppNotification.created_at.desc(), AppNotification.id.desc()).limit(limit).all()
+    items = []
+    for row in rows:
+        try:
+            url = (json.loads(row.payload_json or '{}') or {}).get('url') or ''
+        except Exception:
+            url = ''
+        items.append({'id': row.id, 'title': row.title or '', 'message': (row.message or '')[:300], 'type': row.event_type,
+                      'created_at': _iso(row.created_at), 'url': url if isinstance(url, str) and url.startswith('/') and not url.startswith('//') else ''})
+    return {'unread': total, 'items': items}
+
+
 @main_bp.route('/api/mavae/devices/<key>/poll', methods=['GET'])
 def api_mavae_poll(key: str):
     device = _get_device(key)
@@ -315,10 +337,12 @@ def api_mavae_poll(key: str):
     since = datetime.utcnow() - timedelta(days=7)
     rows = (MavaeMessage.query.filter(MavaeMessage.device_id == device.id, MavaeMessage.created_at >= since)
             .order_by(MavaeMessage.id.desc()).limit(30).all())
+    notes = _unread_notifications(_actor())
     return jsonify({
         'ok': True,
         'device': _device_dict(device),
         'me': _me(),
+        'notifications': notes,
         'messages': [_message_dict(m) for m in rows],
         'unread': sum(1 for m in rows if not m.read_at),
     })

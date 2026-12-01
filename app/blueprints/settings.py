@@ -73,7 +73,11 @@ def api_home_device_account():
     import re
     if not _current_member_is_admin():
         return jsonify({"ok": False, "error": "Admin access required"}), 403
-    admin_name = sanitize_text(current_app.config['HOMEHUB_CONFIG'].get('admin_name', 'Administrator')).strip() or 'Administrator'
+    from ..permissions import is_system_account
+    # Always the built-in account. The config's admin_name can be a real person (e.g. "Rachel"),
+    # and the shared device sign-in must never become that person.
+    configured = sanitize_text(current_app.config['HOMEHUB_CONFIG'].get('admin_name', '')).strip()
+    admin_name = configured if is_system_account(configured) else 'Administrator'
     row = FamilyMember.query.filter(db.func.lower(FamilyMember.name) == admin_name.lower()).first()
     if request.method == 'GET':
         return jsonify({"ok": True, "account": admin_name, "email": (row.email or '') if row else '',

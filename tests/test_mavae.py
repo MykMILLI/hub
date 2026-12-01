@@ -465,3 +465,20 @@ def test_mavae_tells_millitop_every_household_email_admins_first(app):
         assert who['member']['email'] == 'mykal@x.co'
         assert who['admin_emails'][:2] == ['rachel@x.co', 'mykal@x.co'] or who['admin_emails'][:2] == ['mykal@x.co', 'rachel@x.co']
         assert 'avery@x.co' in who['admin_emails'] and 'grandma@x.co' not in who['admin_emails']
+
+
+def test_device_check_in_carries_the_signed_in_persons_unread_notifications(app):
+    from app.models import AppNotification
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    key = register(c, 'Kitchen')['device']['key']
+    with app.app_context():
+        db.session.add(AppNotification(event_type='memo_posted', title='New memo from Mykal', message='Pizza night', target_member='Rachel',
+                                       payload_json='{"url": "/home-screen?memo=3"}'))
+        db.session.add(AppNotification(event_type='chore', title='For Mykal only', target_member='Mykal'))
+        db.session.add(AppNotification(event_type='notice', title='For everyone', target_member=None))
+        db.session.add(AppNotification(event_type='old', title='Already read', target_member='Rachel', is_read=True))
+        db.session.commit()
+    notes = c.get(f'/api/mavae/devices/{key}/poll').get_json()['notifications']
+    assert notes['unread'] == 2 and {n['title'] for n in notes['items']} == {'New memo from Mykal', 'For everyone'}
+    assert next(n for n in notes['items'] if n['title'].startswith('New memo'))['url'] == '/home-screen?memo=3'

@@ -40,6 +40,10 @@
     .icon { position: relative; border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: .5em .85em; font-weight: 800; cursor: pointer; text-decoration: none; color: var(--text); white-space: nowrap; }
     .badge { position: absolute; top: -6px; right: -6px; min-width: 1.4em; height: 1.4em; border-radius: 999px; background: #f43f5e; color: #fff; font-size: .7em; display: grid; place-items: center; padding: 0 .3em; }
     .badge[hidden] { display: none; }
+    @keyframes ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); } 45% { transform: rotate(-8deg); } 60% { transform: rotate(5deg); } }
+    .icon.ringing { animation: ring 1s ease-in-out 2; background: #fef3c7; border-color: #f59e0b; }
+    .note-item { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: start; padding: .6rem 0; border-bottom: 1px dashed var(--border); }
+    .note-item b { display: block; } .note-item .when { font-size: .78em; color: var(--muted); }
     body.mode-night .bar, body.mode-night .dots { opacity: .5; }
     body.mode-night .bar .clock, body.mode-night .bar .date { visibility: hidden; }
 
@@ -307,7 +311,7 @@
       </div>
       <div class="actions">
         <button class="icon" type="button" id="whoBtn" title="Who's using this screen">👤 <span id="whoName">Sign in</span></button>
-        <button class="icon" type="button" data-goto="messages" title="Messages">✉️<span class="badge" id="unread" hidden>0</span></button>
+        <button class="icon" type="button" data-goto="messages" id="envelope" title="Messages and notifications">✉️<span class="badge" id="unread" hidden>0</span></button>
         <a class="icon" href="/">☰ Home Hub</a>
         <a class="icon" href="{{ millitoptv_url }}">📺 MILLITOP TV</a>
         <button class="icon" type="button" id="settingsBtn" title="Settings">⚙️</button>
@@ -341,7 +345,10 @@
       </div></section>
       <section class="page" data-page="messages"><div class="page-inner">
         <div class="grid2">
-          <div class="panel plain"><h2>✉️ Messages for <span id="devName">this device</span></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
+          <div>
+            <div class="panel plain" style="margin-bottom:var(--gap)"><h2>✉️ Messages for <span id="devName">this device</span></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
+            <div class="panel plain"><h2>🔔 Notifications <button class="link" type="button" id="notesAllRead" hidden>Mark all read</button></h2><div id="notes"><div class="muted">You're all caught up.</div></div></div>
+          </div>
           <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
             <p class="muted" id="kindHelp" style="margin:0">A message pops up on the devices you choose. Text, voice or both.</p>
             <label class="lbl">To which device?</label><div class="chips" id="sendTo"></div>
@@ -1271,13 +1278,39 @@
         if (settingsChanged) { applyScreenLock(); updateDarkCam(); if (state.mode === 'bedtime' || state.mode === 'night') renderScene(); }
         inboxCache = body.messages;
         renderInbox();
-        $('unread').hidden = !body.unread; $('unread').textContent = body.unread;
+        const notes = body.notifications || { unread: 0, items: [] };
+        renderNotes(notes);
+        const total = (body.unread || 0) + (notes.unread || 0);
+        $('unread').hidden = !total; $('unread').textContent = total > 99 ? '99+' : total;
+        const newNote = (notes.items || []).find((n) => !state.seenNotes.has(n.id));
+        if (newNote && state.notesPrimed) {
+          $('envelope').classList.remove('ringing'); void $('envelope').offsetWidth; $('envelope').classList.add('ringing');
+          toast(`🔔 ${newNote.title}`);
+          if (P().chime) beep(988, 160, 0, .12);
+        }
+        (notes.items || []).forEach((n) => state.seenNotes.add(n.id));
+        state.notesPrimed = true;
         const fresh = body.messages.filter((m) => !m.read && !state.seenIds.has(m.id)).reverse();
         if (fresh.length) showIncoming(fresh[0]);
       } catch (err) {
         if (err.body && err.body.code === 'unknown_device') { store.set('mavaeDeviceKey', ''); register(); }
       }
     }
+    state.seenNotes = new Set(); state.notesPrimed = false;
+    function renderNotes(notes) {
+      const items = notes.items || [];
+      $('notesAllRead').hidden = !items.length;
+      $('notes').innerHTML = items.map((n) => `<div class="note-item"><div>🔔</div><div><b>${esc(n.title)}</b>${n.message ? `<div>${esc(n.message)}</div>` : ''}<div class="when">${esc(new Date(n.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
+        <div><button class="play" type="button" data-note-read="${n.id}">✓</button></div></div>`).join('')
+        + (notes.unread > items.length ? `<div class="muted" style="margin-top:.5rem">…and ${notes.unread - items.length} more on the Home Hub Notifications page.</div>` : '')
+        || '<div class="muted">You\'re all caught up.</div>';
+    }
+    $('notes').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-note-read]'); if (!b) return;
+      await api(`/api/notifications/${b.dataset.noteRead}/read`, { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
+      poll();
+    });
+    $('notesAllRead').addEventListener('click', async () => { await api('/api/notifications/mark-read', { method: 'POST', body: JSON.stringify({}) }).catch(() => {}); poll(); });
     function renderInbox() {
       $('inbox').innerHTML = inboxCache.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'}">
           <div>${m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
