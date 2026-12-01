@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Message a Mavae device</title>
+  <style>
+    :root { --purple: #7c3aed; --text: #2e1065; --muted: #6b5b8a; --border: rgba(139,92,246,.2); }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text);
+      background: radial-gradient(circle at 0% 0%, #fff8db 0%, #fdf2f8 30%, #f3ecff 62%, #e0e7ff 100%); padding: 1rem; }
+    .card { max-width: 560px; margin: 0 auto; background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 1.4rem; padding: 1.2rem; box-shadow: 0 14px 34px rgba(76,29,149,.1); }
+    h1 { font-size: 1.4rem; margin: 0 0 .2rem; }
+    p.sub { margin: 0 0 .8rem; color: var(--muted); }
+    label { display: block; font-weight: 800; font-size: .85rem; color: var(--muted); margin: .9rem 0 .35rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+    .chip { border: 2px solid var(--border); background: #fff; border-radius: 999px; padding: .5em .9em; font-weight: 700; font-size: 1rem; cursor: pointer; }
+    .chip.on { background: var(--purple); color: #fff; border-color: var(--purple); }
+    textarea { width: 100%; font: inherit; font-size: 1.05rem; padding: .7rem; border: 2px solid var(--border); border-radius: .9rem; }
+    .rec { width: 100%; border: 0; border-radius: 1rem; padding: 1rem; font-weight: 900; font-size: 1.05rem; background: #fee2e2; color: #b91c1c; margin-top: .7rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .rec.live { background: #dc2626; color: #fff; }
+    .send { width: 100%; border: 0; border-radius: 1rem; padding: 1rem; font-weight: 900; font-size: 1.1rem; background: var(--purple); color: #fff; margin-top: .8rem; }
+    .info { color: var(--muted); font-weight: 700; margin-top: .4rem; min-height: 1.2em; }
+    .err { color: #be123c; font-weight: 700; margin-top: .5rem; min-height: 1.2em; }
+    .kind { display: flex; gap: .3rem; background: rgba(124,58,237,.1); border-radius: 999px; padding: .25rem; }
+    .kind button { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: .55em; font-weight: 800; font-size: 1rem; }
+    .kind button.on { background: var(--purple); color: #fff; }
+    a { color: var(--purple); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>📣 Message a Mavae device</h1>
+    <p class="sub">Send a note or your voice to a screen at home.</p>
+    <div class="kind" id="kind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></div>
+    <p class="sub" id="kindHelp" style="margin:.5rem 0 0">Pops up on the devices you choose. Type it, record it, or both.</p>
+    <label>To which device?</label><div class="chips" id="to"><span class="info">Loading devices…</span></div>
+    <label>From</label><div class="chips" id="from"></div>
+    <label for="text">Message</label><textarea id="text" rows="3" maxlength="500" placeholder="e.g. Home in 10 minutes!"></textarea>
+    <button class="rec" id="rec" type="button">🎙️ Hold to record a voice message</button>
+    <div class="info" id="recInfo"></div>
+    <button class="send" id="send" type="button">Send</button>
+    <div class="err" id="err"></div>
+    <p class="sub" style="margin-top:1rem"><a href="/">← Home Hub</a></p>
+  </div>
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+    const ME = {{ (actor_name or '')|tojson }};
+    async function api(url, opts) {
+      const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { location.href = '/'; throw new Error('Please sign in'); }
+      if (!res.ok || body.ok === false) throw new Error(body.error || 'Something went wrong');
+      return body;
+    }
+    (async () => {
+      try {
+        const d = await api('/api/mavae/devices');
+        $('to').innerHTML = (d.devices.length ? '<button class="chip" data-to="all">📣 All devices</button>' : '<span class="info">No Mavae devices yet. Open /mavae on a device first.</span>')
+          + d.devices.map((x) => `<button class="chip" data-to="${esc(x.key)}">${x.online ? '🟢' : '⚪'} ${esc(x.name)}${x.room && x.room !== x.name ? ` · ${esc(x.room)}` : ''}${x.signed_in ? ` (${esc(x.signed_in)})` : ''}</button>`).join('');
+      } catch (e) { $('err').textContent = e.message; }
+      try {
+        const s = await api('/api/home-screen/summary');
+        $('from').innerHTML = (s.household || []).map((n) => `<button class="chip ${n === ME ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
+      } catch (_) {}
+    })();
+    $('to').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-to]'); if (!c) return;
+      if (c.dataset.to === 'all') { document.querySelectorAll('#to .chip').forEach((x) => x.classList.toggle('on', x === c && !c.classList.contains('on'))); return; }
+      document.querySelector('#to [data-to="all"]')?.classList.remove('on'); c.classList.toggle('on');
+    });
+    $('from').addEventListener('click', (e) => { const c = e.target.closest('[data-from]'); if (!c) return; document.querySelectorAll('#from .chip').forEach((x) => x.classList.toggle('on', x === c)); });
+
+    let kind = 'message';
+    $('kind').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind;
+      document.querySelectorAll('#kind button').forEach((x) => x.classList.toggle('on', x === b));
+      $('kindHelp').textContent = kind === 'memo' ? 'Pops up on the devices you choose and goes on the Home Screen memo board, where people tap "Got it".' : 'Pops up on the devices you choose. Type it, record it, or both.';
+    });
+    const rec = { mr: null, chunks: [], blob: null, started: 0 };
+    $('rec').addEventListener('pointerdown', async (e) => {
+      e.preventDefault();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+        rec.mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); rec.chunks = []; rec.started = Date.now();
+        rec.mr.ondataavailable = (ev) => ev.data.size && rec.chunks.push(ev.data);
+        rec.mr.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const secs = Math.round((Date.now() - rec.started) / 1000);
+          rec.blob = secs < 1 ? null : new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' });
+          $('recInfo').textContent = secs < 1 ? 'Too short. Hold the button while you talk.' : `🎤 ${secs}s voice message ready`;
+        };
+        rec.mr.start(); $('rec').classList.add('live'); $('rec').textContent = '🔴 Recording… let go to stop';
+      } catch (_) { $('err').textContent = 'Microphone not available. Allow it for this site (needs https).'; }
+    });
+    const stop = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('rec').classList.remove('live'); $('rec').textContent = '🎙️ Hold to record a voice message'; };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('rec').addEventListener(ev, stop));
+    $('send').addEventListener('click', async () => {
+      $('err').textContent = '';
+      const to = [...document.querySelectorAll('#to .chip.on')].map((c) => c.dataset.to);
+      if (!to.length) { $('err').textContent = 'Choose which device to send to.'; return; }
+      const fd = new FormData();
+      fd.append('to', to.includes('all') ? 'all' : to.join(','));
+      fd.append('kind', kind);
+      fd.append('text', $('text').value.trim());
+      fd.append('from', document.querySelector('#from .chip.on')?.dataset.from || '');
+      if (rec.blob) fd.append('audio', rec.blob, `voice.${rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm'}`);
+      $('send').disabled = true;
+      try {
+        const body = await api('/api/mavae/messages', { method: 'POST', body: fd });
+        $('recInfo').textContent = `✅ Sent to ${body.sent_to.join(', ')}`;
+        $('text').value = ''; rec.blob = null;
+      } catch (e) { $('err').textContent = e.message; }
+      $('send').disabled = false;
+    });
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+# "Home Hub" dashboard for Home Assistant, laid out like the Home Hub Home Screen.
+# Paste into: Settings -> Dashboards -> + Add dashboard -> New dashboard from scratch ->
+#             open it -> pencil -> three dots -> Raw configuration editor.
+#
+# View 1 shows the real Home Hub Home Screen inside Home Assistant (always identical to the Hub).
+# View 2 is a native Home Assistant version with the same layout, using your HA devices.
+# Replace the example entity ids (weather.home, camera.kids_room, ...) with yours; the
+# entity picker in the visual editor shows the right names.
+title: Home Hub
+views:
+  - title: Home Screen
+    path: home-screen
+    icon: mdi:home-heart
+    theme: Home Hub
+    type: panel
+    cards:
+      - type: iframe
+        url: https://hub.millitop.net/home-screen
+        aspect_ratio: 0%
+        allow: autoplay; fullscreen; microphone
+
+  - title: Home
+    path: home
+    icon: mdi:view-dashboard
+    theme: Home Hub
+    type: sections
+    max_columns: 3
+    header:
+      card:
+        type: markdown
+        text_only: true
+        content: >-
+          # {{ 'Good morning' if now().hour < 12 else 'Good afternoon' if now().hour < 18 else 'Good evening' }}, Millitops! 👋
+
+          {{ now().strftime('%A, %B ') ~ now().day }}
+    sections:
+      # left: clock, weather, today's agenda
+      - type: grid
+        cards:
+          - type: clock
+            clock_size: large
+            show_seconds: false
+          - type: weather-forecast
+            entity: weather.home
+            forecast_type: daily
+          - type: calendar
+            initial_view: listWeek
+            entities:
+              - calendar.family
+
+      # middle: cameras
+      - type: grid
+        cards:
+          - type: heading
+            heading: Kids' room
+            icon: mdi:cctv
+          - type: picture-entity
+            entity: camera.kids_room
+            camera_view: live
+            show_name: false
+            show_state: false
+          - type: heading
+            heading: Front door
+            icon: mdi:door
+          - type: picture-entity
+            entity: camera.front_door
+            camera_view: auto
+            show_state: false
+
+      # right: lists, quick buttons
+      - type: grid
+        cards:
+          - type: todo-list
+            entity: todo.shopping_list
+            title: 🛒 Groceries
+          - type: heading
+            heading: Quick open
+            icon: mdi:gesture-tap
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: button
+                name: Home Hub
+                icon: mdi:home-heart
+                tap_action:
+                  action: url
+                  url_path: https://hub.millitop.net/
+              - type: button
+                name: MILLITOP TV
+                icon: mdi:television-play
+                tap_action:
+                  action: url
+                  url_path: https://tvadmin.millitop.net/app
+              - type: button
+                name: Mavae Home
+                icon: mdi:tablet-dashboard
+                tap_action:
+                  action: url
+                  url_path: https://hub.millitop.net/mavae
+              - type: button
+                name: Message a device
+                icon: mdi:bullhorn
+                tap_action:
+                  action: url
+                  url_path: https://hub.millitop.net/mavae/send

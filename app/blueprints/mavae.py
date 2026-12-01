@@ -1,0 +1,547 @@
+"""Mavae Home: always-on family devices (e.g. Surface Pro) built on the Home Screen.
+
+Pages
+  /mavae                 the device screen (swipe between pages, morning/day/bedtime/night modes)
+  /mavae/send            send a text or voice message to one or more devices (phone friendly)
+API (module permission: home_screen)
+  /api/mavae/config                       moodist / MILLITOP TV / camera settings for the screen
+  /api/mavae/devices                      list devices (for choosing who to message)
+  /api/mavae/devices/register             a screen registers itself (returns its key)
+  /api/mavae/devices/<key>                rename / settings
+  /api/mavae/devices/<key>/poll           new messages for that screen (also "last seen" and who is signed in)
+  /api/mavae/me                           the signed-in person's own Mavae preferences (follow them to any device)
+  /api/mavae/messages                     send (multipart: to, kind=message|memo, text, from, audio)
+  /api/mavae/messages/<id>/read|played    mark as read / played
+  /api/mavae/audio/<file>                 voice clip (signed-in only)
+  /api/mavae/routines ...                 morning / bedtime checklists
+"""
+import json
+import os
+import secrets
+from datetime import date, datetime, timedelta
+
+from flask import current_app, jsonify, render_template, request, send_from_directory, session
+
+from . import main_bp
+from .. import db
+from ..models import FamilyMember, MavaeDevice, MavaeMessage, MavaeRoutineCheck, MavaeRoutineItem, MavaeUserPrefs
+from ..permissions import is_admin_name, is_extended_member, is_system_account
+from ..security import sanitize_text
+
+AUDIO_TYPES = {
+    'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
+    'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+}
+MAX_AUDIO_BYTES = 6 * 1024 * 1024  # ~ a few minutes of speech
+DEFAULT_SCHEDULE = {'morning': '06:30', 'day': '09:00', 'bedtime': '19:00', 'night': '20:30'}
+ONLINE_SECONDS = 90
+PAGES = ('home', 'routines', 'album', 'cameras', 'sounds', 'messages')
+# Personal preferences: these belong to the person, not the screen, so they
+# follow whoever is signed in from device to device.
+DEFAULT_PREFS = {
+    'start_page': 'home',       # page to open on when they sign in
+    'sound': 'white',           # favourite sleep sound
+    'volume': 45,               # 0-100
+    'sleep_timer': 0,           # minutes, 0 = all night
+    'clock_24h': False,
+    'auto_routines': True,      # jump to the routine page at morning / bedtime
+    'chime': True,              # play a chime when a message arrives
+}
+
+SEED_ROUTINES = {
+    'morning': [
+        ('🛏️', 'Make bed'), ('👕', 'Get dressed'), ('🥣', 'Eat breakfast'),
+        ('🪥', 'Brush teeth'), ('💇', 'Brush hair'), ('👟', 'Shoes on'),
+    ],
+    'bedtime': [
+        ('🧸', 'Clean up toys'), ('🛁', 'Bath time'), ('🩳', 'Pajamas on'),
+        ('🪥', 'Brush teeth'), ('🚽', 'Potty'), ('📖', 'Story time'), ('😴', 'Lights out'),
+    ],
+}
+
+
+def _actor() -> str:
+    return sanitize_text(session.get('current_member') or '').strip()
+
+
+def _cfg() -> dict:
+    return current_app.config.get('HOMEHUB_CONFIG', {}) or {}
+
+
+def _setting(env: str, key: str, default: str = '') -> str:
+    return str(os.environ.get(env) or _cfg().get(key) or default).strip()
+
+
+def _audio_dir() -> str:
+    base = current_app.config.get('UPLOAD_FOLDER') or os.path.join(current_app.root_path, '..', 'uploads')
+    path = os.path.abspath(os.path.join(base, 'mavae'))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _iso(value):
+    return (value.isoformat() + 'Z') if value else ''
+
+
+def _device_settings(device: MavaeDevice) -> dict:
+    try:
+        stored = json.loads(device.settings_json or '{}')
+    except Exception:
+        stored = {}
+    schedule = dict(DEFAULT_SCHEDULE)
+    schedule.update({k: v for k, v in (stored.get('schedule') or {}).items() if k in DEFAULT_SCHEDULE and _valid_hhmm(v)})
+    return {
+        'schedule': schedule,
+        'camera_id': str(stored.get('camera_id') or ''),
+        'night_camera': bool(stored.get('night_camera', False)),
+        'start_page': str(stored.get('start_page') or 'home'),
+    }
+
+
+def _valid_hhmm(value) -> bool:
+    try:
+        datetime.strptime(str(value), '%H:%M')
+        return True
+    except ValueError:
+        return False
+
+
+def _clean_prefs(raw) -> dict:
+    prefs = dict(DEFAULT_PREFS)
+    if not isinstance(raw, dict):
+        return prefs
+    if raw.get('start_page') in PAGES:
+        prefs['start_page'] = raw['start_page']
+    if raw.get('sound') in ('white', 'pink', 'brown'):
+        prefs['sound'] = raw['sound']
+    for key, lo, hi in (('volume', 0, 100), ('sleep_timer', 0, 600)):
+        try:
+            prefs[key] = max(lo, min(hi, int(raw.get(key, prefs[key]))))
+        except (TypeError, ValueError):
+            pass
+    for key in ('clock_24h', 'auto_routines', 'chime'):
+        if key in raw:
+            prefs[key] = bool(raw[key])
+    return prefs
+
+
+def _prefs_for(name: str) -> dict:
+    if not name:
+        return dict(DEFAULT_PREFS)
+    row = MavaeUserPrefs.query.filter(db.func.lower(MavaeUserPrefs.member_name) == name.lower()).first()
+    try:
+        return _clean_prefs(json.loads(row.prefs_json or '{}') if row else {})
+    except Exception:
+        return dict(DEFAULT_PREFS)
+
+
+def _me() -> dict:
+    name = _actor()
+    return {'name': name, 'prefs': _prefs_for(name), 'is_admin': bool(name and is_admin_name(name)),
+            'extended': bool(name and is_extended_member(name))}
+
+
+def _device_dict(device: MavaeDevice) -> dict:
+    online = bool(device.last_seen_at and device.last_seen_at > datetime.utcnow() - timedelta(seconds=ONLINE_SECONDS))
+    return {
+        'key': device.device_key,
+        'name': device.name,
+        'room': device.room or '',
+        'online': online,
+        'signed_in': (device.current_member or '') if online else '',
+        'last_seen': _iso(device.last_seen_at),
+        'settings': _device_settings(device),
+    }
+
+
+def _message_dict(msg: MavaeMessage) -> dict:
+    return {
+        'id': msg.id,
+        'from': msg.from_name or '',
+        'text': msg.text or '',
+        'audio_url': f'/api/mavae/audio/{msg.audio_filename}' if msg.audio_filename else '',
+        'kind': msg.kind or 'message',
+        'memo_id': msg.memo_id,
+        'created_at': _iso(msg.created_at),
+        'read': bool(msg.read_at),
+        'played': bool(msg.played_at),
+    }
+
+
+def _get_device(key: str) -> MavaeDevice | None:
+    clean = sanitize_text(key or '').strip()
+    if not clean:
+        return None
+    return MavaeDevice.query.filter_by(device_key=clean, retired_at=None).first()
+
+
+def _deny_extended():
+    if is_extended_member(_actor()):
+        return jsonify({'ok': False, 'error': 'Mavae devices are for the household.'}), 403
+    return None
+
+
+# ------------------------------------------------------------------- pages
+
+@main_bp.route('/mavae', methods=['GET'])
+def mavae_screen():
+    return render_template(
+        'mavae.html',
+        actor_name=_actor(),
+        millitoptv_url=_setting('HOMEHUB_MILLITOPTV_URL', 'millitoptv_url', 'https://tvadmin.millitop.net/app'),
+        moodist_url=_setting('HOMEHUB_MOODIST_URL', 'moodist_url', ''),
+    )
+
+
+@main_bp.route('/mavae/send', methods=['GET'])
+def mavae_send_page():
+    return render_template('mavae_send.html', actor_name=_actor())
+
+
+@main_bp.route('/api/mavae/config', methods=['GET'])
+def api_mavae_config():
+    return jsonify({
+        'ok': True,
+        'moodist_url': _setting('HOMEHUB_MOODIST_URL', 'moodist_url', ''),
+        'millitoptv_url': _setting('HOMEHUB_MILLITOPTV_URL', 'millitoptv_url', 'https://tvadmin.millitop.net/app'),
+        'default_schedule': DEFAULT_SCHEDULE,
+        'member': _actor(),
+        'is_admin': is_admin_name(_actor()),
+    })
+
+
+# ----------------------------------------------------------------- devices
+
+@main_bp.route('/api/mavae/devices', methods=['GET'])
+def api_mavae_devices():
+    rows = MavaeDevice.query.filter_by(retired_at=None).order_by(MavaeDevice.name).all()
+    return jsonify({'ok': True, 'devices': [_device_dict(d) for d in rows]})
+
+
+@main_bp.route('/api/mavae/devices/register', methods=['POST'])
+def api_mavae_register():
+    denied = _deny_extended()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    device = _get_device(data.get('key'))
+    if not device:
+        count = MavaeDevice.query.count()
+        name = sanitize_text(str(data.get('name') or '')).strip()[:80] or f'Mavae Home {count + 1}'
+        device = MavaeDevice(device_key=secrets.token_urlsafe(24), name=name, registered_by=_actor(),
+                             settings_json=json.dumps({'schedule': DEFAULT_SCHEDULE}))
+        db.session.add(device)
+    device.last_seen_at = datetime.utcnow()
+    device.current_member = _actor()
+    db.session.commit()
+    return jsonify({'ok': True, 'device': _device_dict(device), 'me': _me()})
+
+
+@main_bp.route('/api/mavae/devices/<key>', methods=['PUT'])
+def api_mavae_update_device(key: str):
+    denied = _deny_extended()
+    if denied:
+        return denied
+    device = _get_device(key)
+    if not device:
+        return jsonify({'ok': False, 'error': 'Device not found.'}), 404
+    data = request.get_json(silent=True) or {}
+    if 'name' in data:
+        name = sanitize_text(str(data.get('name') or '')).strip()[:80]
+        if not name:
+            return jsonify({'ok': False, 'error': 'Give the device a name.'}), 400
+        device.name = name
+    if 'room' in data:
+        device.room = sanitize_text(str(data.get('room') or '')).strip()[:80]
+    if isinstance(data.get('settings'), dict):
+        current = _device_settings(device)
+        incoming = data['settings']
+        if isinstance(incoming.get('schedule'), dict):
+            for k, v in incoming['schedule'].items():
+                if k in DEFAULT_SCHEDULE and _valid_hhmm(v):
+                    current['schedule'][k] = v
+        for k in ('camera_id', 'start_page'):
+            if k in incoming:
+                current[k] = sanitize_text(str(incoming.get(k) or '')).strip()[:64]
+        if 'night_camera' in incoming:
+            current['night_camera'] = bool(incoming.get('night_camera'))
+        device.settings_json = json.dumps(current)
+    db.session.commit()
+    return jsonify({'ok': True, 'device': _device_dict(device)})
+
+
+@main_bp.route('/api/mavae/devices/<key>/retire', methods=['POST'])
+def api_mavae_retire_device(key: str):
+    if not is_admin_name(_actor()):
+        return jsonify({'ok': False, 'error': 'Only admins can remove devices.'}), 403
+    device = _get_device(key)
+    if not device:
+        return jsonify({'ok': False, 'error': 'Device not found.'}), 404
+    device.retired_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@main_bp.route('/api/mavae/devices/<key>/poll', methods=['GET'])
+def api_mavae_poll(key: str):
+    device = _get_device(key)
+    if not device:
+        return jsonify({'ok': False, 'error': 'Device not found.', 'code': 'unknown_device'}), 404
+    device.last_seen_at = datetime.utcnow()
+    device.current_member = _actor()
+    db.session.commit()
+    since = datetime.utcnow() - timedelta(days=7)
+    rows = (MavaeMessage.query.filter(MavaeMessage.device_id == device.id, MavaeMessage.created_at >= since)
+            .order_by(MavaeMessage.id.desc()).limit(30).all())
+    return jsonify({
+        'ok': True,
+        'device': _device_dict(device),
+        'me': _me(),
+        'messages': [_message_dict(m) for m in rows],
+        'unread': sum(1 for m in rows if not m.read_at),
+    })
+
+
+@main_bp.route('/api/mavae/me', methods=['GET'])
+def api_mavae_me():
+    return jsonify({'ok': True, 'me': _me()})
+
+
+@main_bp.route('/api/mavae/me', methods=['PUT'])
+def api_mavae_me_update():
+    name = _actor()
+    if not name:
+        return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
+    data = request.get_json(silent=True) or {}
+    merged = _prefs_for(name)
+    merged.update({k: v for k, v in (data.get('prefs') or {}).items() if k in DEFAULT_PREFS})
+    prefs = _clean_prefs(merged)
+    row = MavaeUserPrefs.query.filter(db.func.lower(MavaeUserPrefs.member_name) == name.lower()).first()
+    if not row:
+        row = MavaeUserPrefs(member_name=name)
+        db.session.add(row)
+    row.prefs_json = json.dumps(prefs)
+    db.session.commit()
+    return jsonify({'ok': True, 'me': _me()})
+
+
+# ---------------------------------------------------------------- messages
+
+def _resolve_targets(to_raw, exclude_device: MavaeDevice | None = None) -> list:
+    if isinstance(to_raw, list):
+        keys = [str(k) for k in to_raw]
+    else:
+        keys = [k for k in str(to_raw or '').split(',')]
+    keys = [k.strip() for k in keys if k and k.strip()]
+    if 'all' in keys:
+        targets = MavaeDevice.query.filter_by(retired_at=None).order_by(MavaeDevice.name).all()
+        return [d for d in targets if not exclude_device or d.id != exclude_device.id]
+    seen, out = set(), []
+    for d in (_get_device(k) for k in keys):
+        if d and d.id not in seen:
+            seen.add(d.id)
+            out.append(d)
+    return out
+
+
+def deliver_memo_to_devices(note, to_raw, from_name: str) -> list:
+    """Pop a Home Screen memo up on the chosen Mavae devices. The caller commits."""
+    if is_extended_member(_actor()):
+        return []
+    targets = _resolve_targets(to_raw)
+    batch = secrets.token_hex(8)
+    for device in targets:
+        db.session.add(MavaeMessage(device_id=device.id, batch=batch, from_name=from_name, kind='memo',
+                                    memo_id=note.id, text=(note.content or note.title or '')[:500]))
+    return [d.name for d in targets]
+
+
+@main_bp.route('/api/mavae/messages', methods=['POST'])
+def api_mavae_send():
+    denied = _deny_extended()
+    if denied:
+        return denied
+    actor = _actor()
+    form = request.form
+    text = sanitize_text(str(form.get('text') or '')).strip()[:500]
+    from_name = sanitize_text(str(form.get('from') or '')).strip()[:128]
+    if from_name:
+        row = FamilyMember.query.filter(db.func.lower(FamilyMember.name) == from_name.lower()).first()
+        from_name = row.name if row and not is_system_account(row.name) else ''
+    from_device = _get_device(form.get('from_device'))
+    if not from_name:
+        from_name = from_device.name if from_device else actor
+    kind = 'memo' if form.get('kind') == 'memo' else 'message'
+    targets = _resolve_targets(form.get('to'), exclude_device=from_device)
+    if not targets:
+        return jsonify({'ok': False, 'error': 'Choose which device(s) to send to.'}), 400
+
+    audio_name = None
+    upload = request.files.get('audio')
+    if upload and upload.filename is not None:
+        mime = (upload.mimetype or '').split(';')[0].strip().lower()
+        ext = AUDIO_TYPES.get(mime)
+        if not ext:
+            return jsonify({'ok': False, 'error': 'That recording format is not supported.'}), 400
+        blob = upload.read(MAX_AUDIO_BYTES + 1)
+        if len(blob) > MAX_AUDIO_BYTES:
+            return jsonify({'ok': False, 'error': 'That recording is too long.'}), 400
+        if len(blob) < 200:
+            return jsonify({'ok': False, 'error': 'The recording was empty. Try again.'}), 400
+        audio_name = f'{datetime.utcnow():%Y%m%d}-{secrets.token_hex(10)}.{ext}'
+        with open(os.path.join(_audio_dir(), audio_name), 'wb') as fh:
+            fh.write(blob)
+    if not text and not audio_name:
+        return jsonify({'ok': False, 'error': 'Type a message or record one.'}), 400
+    if kind == 'memo' and not text:
+        return jsonify({'ok': False, 'error': 'A memo needs some words (it also goes on the memo board).'}), 400
+
+    memo_id = None
+    if kind == 'memo':
+        # A memo also goes on the Home Screen memo board, so people can mark it "Got it".
+        from .home_screen import create_memo
+        memo_id = create_memo(actor, from_name if not from_device or from_name != from_device.name else actor, text).id
+    batch = secrets.token_hex(8)
+    for device in targets:
+        db.session.add(MavaeMessage(device_id=device.id, batch=batch, from_name=from_name,
+                                    from_device_id=from_device.id if from_device else None,
+                                    text=text, audio_filename=audio_name, kind=kind, memo_id=memo_id))
+    db.session.commit()
+    return jsonify({'ok': True, 'sent_to': [d.name for d in targets]})
+
+
+def _mark(msg_id: int, field: str):
+    msg = db.session.get(MavaeMessage, msg_id)
+    if not msg:
+        return jsonify({'ok': False, 'error': 'Message not found.'}), 404
+    if getattr(msg, field) is None:
+        setattr(msg, field, datetime.utcnow())
+        db.session.commit()
+    return jsonify({'ok': True})
+
+
+@main_bp.route('/api/mavae/messages/<int:msg_id>/read', methods=['POST'])
+def api_mavae_read(msg_id: int):
+    return _mark(msg_id, 'read_at')
+
+
+@main_bp.route('/api/mavae/messages/<int:msg_id>/played', methods=['POST'])
+def api_mavae_played(msg_id: int):
+    return _mark(msg_id, 'played_at')
+
+
+@main_bp.route('/api/mavae/audio/<path:filename>', methods=['GET'])
+def api_mavae_audio(filename: str):
+    safe = os.path.basename(filename)
+    if safe != filename or not MavaeMessage.query.filter_by(audio_filename=safe).first():
+        return jsonify({'ok': False, 'error': 'Not found'}), 404
+    resp = send_from_directory(_audio_dir(), safe, conditional=True)
+    resp.headers['Cache-Control'] = 'private, max-age=86400'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
+# ---------------------------------------------------------------- routines
+
+def _seed_routines() -> None:
+    if MavaeRoutineItem.query.first():
+        return
+    for routine, items in SEED_ROUTINES.items():
+        for i, (emoji, title) in enumerate(items):
+            db.session.add(MavaeRoutineItem(routine=routine, title=title, emoji=emoji, sort_order=i, created_by='Home Hub'))
+    db.session.commit()
+
+
+def _children() -> list[str]:
+    try:
+        from ..services import gold_stars as gs
+        return gs.children()
+    except Exception:
+        return []
+
+
+def _parse_day(value) -> date:
+    try:
+        return date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return date.today()
+
+
+@main_bp.route('/api/mavae/routines', methods=['GET'])
+def api_mavae_routines():
+    _seed_routines()
+    routine = 'bedtime' if request.args.get('routine') == 'bedtime' else 'morning'
+    day = _parse_day(request.args.get('day'))
+    items = (MavaeRoutineItem.query.filter_by(routine=routine, active=True)
+             .order_by(MavaeRoutineItem.sort_order, MavaeRoutineItem.id).all())
+    kids = _children()
+    checks = MavaeRoutineCheck.query.filter(MavaeRoutineCheck.day == day,
+                                            MavaeRoutineCheck.item_id.in_([i.id for i in items] or [0])).all()
+    done = {k: [] for k in kids}
+    for c in checks:
+        done.setdefault(c.child_name, []).append(c.item_id)
+    return jsonify({
+        'ok': True,
+        'routine': routine,
+        'day': day.isoformat(),
+        'children': kids,
+        'items': [{'id': i.id, 'title': i.title, 'emoji': i.emoji, 'child': i.child_name or ''} for i in items],
+        'done': done,
+        'can_edit': not is_extended_member(_actor()),
+    })
+
+
+@main_bp.route('/api/mavae/routines/check', methods=['POST'])
+def api_mavae_routine_check():
+    data = request.get_json(silent=True) or {}
+    item = db.session.get(MavaeRoutineItem, int(data.get('item_id') or 0))
+    child = sanitize_text(str(data.get('child') or '')).strip()
+    if not item or child not in _children():
+        return jsonify({'ok': False, 'error': 'Not found.'}), 404
+    day = _parse_day(data.get('day'))
+    existing = MavaeRoutineCheck.query.filter_by(item_id=item.id, child_name=child, day=day).first()
+    if data.get('done', True):
+        if not existing:
+            db.session.add(MavaeRoutineCheck(item_id=item.id, child_name=child, day=day, checked_by=_actor()))
+    elif existing:
+        db.session.delete(existing)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()  # double tap
+    return jsonify({'ok': True})
+
+
+@main_bp.route('/api/mavae/routines/items', methods=['POST'])
+def api_mavae_routine_add():
+    denied = _deny_extended()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    routine = 'bedtime' if data.get('routine') == 'bedtime' else 'morning'
+    title = sanitize_text(str(data.get('title') or '')).strip()[:60]
+    if not title:
+        return jsonify({'ok': False, 'error': 'Give the step a name.'}), 400
+    emoji = sanitize_text(str(data.get('emoji') or '⭐')).strip()[:16] or '⭐'
+    child = sanitize_text(str(data.get('child') or '')).strip()
+    if child and child not in _children():
+        child = ''
+    last = MavaeRoutineItem.query.filter_by(routine=routine).order_by(MavaeRoutineItem.sort_order.desc()).first()
+    item = MavaeRoutineItem(routine=routine, title=title, emoji=emoji, child_name=child or None,
+                            sort_order=(last.sort_order + 1) if last else 0, created_by=_actor())
+    db.session.add(item)
+    db.session.commit()
+    return jsonify({'ok': True, 'id': item.id})
+
+
+@main_bp.route('/api/mavae/routines/items/<int:item_id>/remove', methods=['POST'])
+def api_mavae_routine_remove(item_id: int):
+    denied = _deny_extended()
+    if denied:
+        return denied
+    item = db.session.get(MavaeRoutineItem, item_id)
+    if not item:
+        return jsonify({'ok': False, 'error': 'Not found.'}), 404
+    item.active = False
+    db.session.commit()
+    return jsonify({'ok': True})

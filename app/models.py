@@ -1431,3 +1431,68 @@ class MemoAck(db.Model):
     note_id = db.Column(db.Integer, nullable=False, index=True)
     member_name = db.Column(db.String(128), nullable=False)
     acked_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Mavae Home devices (wall tablets such as Surface Pro) and their messages
+# ---------------------------------------------------------------------------
+
+class MavaeDevice(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    device_key = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    room = db.Column(db.String(80), default='')
+    settings_json = db.Column(db.Text, default='{}')
+    registered_by = db.Column(db.String(128), default='')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    last_seen_at = db.Column(db.DateTime, nullable=True)
+    retired_at = db.Column(db.DateTime, nullable=True)
+    current_member = db.Column(db.String(128), default='')  # who is signed in on it right now
+
+
+class MavaeUserPrefs(db.Model):
+    """A person's own Mavae preferences. They follow the person to whichever
+    Mavae device they sign in on (like a Skylight buddy profile)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    prefs_json = db.Column(db.Text, default='{}')
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class MavaeMessage(db.Model):
+    """A text and/or voice message sent to one Mavae device."""
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(db.Integer, nullable=False, index=True)
+    batch = db.Column(db.String(32), default='')  # same value for a message sent to several devices
+    from_name = db.Column(db.String(128), default='')
+    from_device_id = db.Column(db.Integer, nullable=True)
+    text = db.Column(db.String(500), default='')
+    audio_filename = db.Column(db.String(128), nullable=True)
+    audio_seconds = db.Column(db.Integer, nullable=True)
+    kind = db.Column(db.String(16), default='message')  # message | memo
+    memo_id = db.Column(db.Integer, nullable=True)  # the Home Screen memo, when kind == memo
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    played_at = db.Column(db.DateTime, nullable=True)
+    read_at = db.Column(db.DateTime, nullable=True)
+
+
+class MavaeRoutineItem(db.Model):
+    """A step in the kids' morning or bedtime routine (shown as a big picture)."""
+    id = db.Column(db.Integer, primary_key=True)
+    routine = db.Column(db.String(16), nullable=False, index=True)  # morning|bedtime
+    title = db.Column(db.String(60), nullable=False)
+    emoji = db.Column(db.String(16), default='⭐')
+    child_name = db.Column(db.String(128), nullable=True)  # None = every child
+    sort_order = db.Column(db.Integer, default=0)
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    created_by = db.Column(db.String(128), default='')
+
+
+class MavaeRoutineCheck(db.Model):
+    __table_args__ = (db.UniqueConstraint('item_id', 'child_name', 'day', name='uq_mavae_routine_check'),)
+    id = db.Column(db.Integer, primary_key=True)
+    item_id = db.Column(db.Integer, nullable=False, index=True)
+    child_name = db.Column(db.String(128), nullable=False)
+    day = db.Column(db.Date, nullable=False, index=True)
+    checked_by = db.Column(db.String(128), default='')
+    checked_at = db.Column(db.DateTime, default=datetime.utcnow)

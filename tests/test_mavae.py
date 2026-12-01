@@ -1,0 +1,166 @@
+"""Mavae Home devices: registration, one sign-in with per-person settings, messages, memos, routines."""
+import io
+
+import pytest
+
+from app import create_app, db
+from app.models import FamilyMember, MavaeMessage, Note
+
+
+@pytest.fixture()
+def app(tmp_path):
+    app = create_app({
+        'TESTING': True,
+        'SQLALCHEMY_DATABASE_URI': 'sqlite://',
+        'SECRET_KEY': 'test',
+        'UPLOAD_FOLDER': str(tmp_path),
+        'HOMEHUB_CONFIG': {
+            'admin_name': 'Rachel',
+            'family_members': ['Rachel', 'Mykal', 'Avery', 'Harley', 'Grandma'],
+        },
+    })
+    with app.app_context():
+        db.create_all()
+        for name, role, tier, pin in [('Rachel', 'admin', 'immediate', '1234'), ('Mykal', 'admin', 'immediate', ''),
+                                      ('Avery', 'child', 'immediate', ''), ('Harley', 'child', 'immediate', ''),
+                                      ('Grandma', 'member', 'extended', '')]:
+            if not FamilyMember.query.filter_by(name=name).first():
+                db.session.add(FamilyMember(name=name, role=role, access_tier=tier, pin=pin or None))
+        db.session.commit()
+    return app
+
+
+def as_member(client, name):
+    with client.session_transaction() as session:
+        session['current_member'] = name
+
+
+def register(client, name=None):
+    body = client.post('/api/mavae/devices/register', json={'name': name} if name else {}).get_json()
+    assert body['ok'], body
+    return body
+
+
+def test_register_is_stable_and_records_who_is_signed_in(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    first = register(c, 'Kitchen')
+    key = first['device']['key']
+    again = c.post('/api/mavae/devices/register', json={'key': key}).get_json()
+    assert again['device']['key'] == key and again['device']['name'] == 'Kitchen'
+    assert again['me']['name'] == 'Mykal'
+    listed = c.get('/api/mavae/devices').get_json()['devices']
+    assert len(listed) == 1 and listed[0]['signed_in'] == 'Mykal' and listed[0]['online']
+
+
+def test_personal_settings_follow_the_person_to_another_device(app):
+    kitchen, kids = app.test_client(), app.test_client()
+    as_member(kitchen, 'Rachel')
+    as_member(kids, 'Mykal')
+    register(kitchen, 'Kitchen')
+    kids_key = register(kids, "Kids' room")['device']['key']
+
+    saved = kitchen.put('/api/mavae/me', json={'prefs': {'start_page': 'sounds', 'sound': 'brown', 'volume': 20, 'clock_24h': True, 'bogus': 1}}).get_json()
+    assert saved['me']['prefs']['start_page'] == 'sounds' and saved['me']['prefs']['volume'] == 20
+    assert 'bogus' not in saved['me']['prefs']
+
+    # Mykal's own settings are untouched
+    assert kids.get(f'/api/mavae/devices/{kids_key}/poll').get_json()['me']['prefs']['start_page'] == 'home'
+    # Rachel signs in on the kids' room device: her settings come with her
+    as_member(kids, 'Rachel')
+    me = kids.get(f'/api/mavae/devices/{kids_key}/poll').get_json()['me']
+    assert me['name'] == 'Rachel' and me['prefs']['sound'] == 'brown' and me['prefs']['clock_24h'] is True
+
+
+def test_switching_person_on_a_device_uses_the_hub_pin(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    key = register(c, 'Kitchen')['device']['key']
+    assert c.post('/api/member-login', json={'name': 'Rachel', 'pin': ''}).status_code == 403
+    assert c.post('/api/member-login', json={'name': 'Rachel', 'pin': '1234'}).status_code == 200
+    assert c.get(f'/api/mavae/devices/{key}/poll').get_json()['device']['signed_in'] == 'Rachel'
+
+
+def test_send_text_and_voice_to_chosen_device_only(app):
+    kitchen, kids = app.test_client(), app.test_client()
+    as_member(kitchen, 'Rachel')
+    as_member(kids, 'Mykal')
+    kitchen_key = register(kitchen, 'Kitchen')['device']['key']
+    kids_key = register(kids, "Kids' room")['device']['key']
+
+    r = kitchen.post('/api/mavae/messages', data={'to': kids_key, 'text': 'Lights out!', 'from': 'Rachel', 'from_device': kitchen_key})
+    assert r.status_code == 200 and r.get_json()['sent_to'] == ["Kids' room"]
+    voice = {'to': kids_key, 'audio': (io.BytesIO(b'\x1aE\xdf\xa3' + b'0' * 2000), 'voice.webm', 'audio/webm')}
+    assert kitchen.post('/api/mavae/messages', data=voice, content_type='multipart/form-data').status_code == 200
+
+    inbox = kids.get(f'/api/mavae/devices/{kids_key}/poll').get_json()
+    assert inbox['unread'] == 2
+    audio_url = next(m['audio_url'] for m in inbox['messages'] if m['audio_url'])
+    assert kids.get(audio_url).status_code == 200
+    assert kitchen.get(f'/api/mavae/devices/{kitchen_key}/poll').get_json()['unread'] == 0
+
+    msg_id = inbox['messages'][0]['id']
+    kids.post(f'/api/mavae/messages/{msg_id}/read')
+    assert kids.get(f'/api/mavae/devices/{kids_key}/poll').get_json()['unread'] == 1
+
+
+def test_send_to_all_skips_the_sending_device_and_rejects_bad_input(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    a = register(c, 'Kitchen')['device']['key']
+    register(c, 'Office')
+    register(c, "Kids' room")
+    sent = c.post('/api/mavae/messages', data={'to': 'all', 'text': 'Dinner!', 'from_device': a}).get_json()
+    assert sorted(sent['sent_to']) == ["Kids' room", 'Office']
+    assert c.post('/api/mavae/messages', data={'to': 'all', 'text': ''}).status_code == 400
+    assert c.post('/api/mavae/messages', data={'to': 'nope', 'text': 'hi'}).status_code == 400
+    bad = {'to': a, 'audio': (io.BytesIO(b'0' * 2000), 'x.exe', 'application/octet-stream')}
+    assert c.post('/api/mavae/messages', data=bad, content_type='multipart/form-data').status_code == 400
+
+
+def test_memo_to_a_device_also_goes_on_the_memo_board(app):
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    key = register(c, 'Kitchen')['device']['key']
+    r = c.post('/api/mavae/messages', data={'to': key, 'kind': 'memo', 'text': 'Field trip forms due Friday', 'from': 'Rachel'})
+    assert r.status_code == 200
+    with app.app_context():
+        note = Note.query.filter_by(note_type='memo').one()
+        msg = MavaeMessage.query.one()
+        assert msg.kind == 'memo' and msg.memo_id == note.id and note.creator == 'Rachel'
+
+    # and a memo written on the Home Screen can be popped up on chosen devices
+    r = c.post('/api/home-screen/memos', json={'text': 'Pizza night', 'devices': [key]})
+    assert r.get_json()['sent_to'] == ['Kitchen']
+    kinds = [m['kind'] for m in c.get(f'/api/mavae/devices/{key}/poll').get_json()['messages']]
+    assert kinds == ['memo', 'memo']
+
+
+def test_extended_family_cannot_register_or_send(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    key = register(c, 'Kitchen')['device']['key']
+    as_member(c, 'Grandma')
+    assert c.post('/api/mavae/devices/register', json={}).status_code == 403
+    assert c.post('/api/mavae/messages', data={'to': key, 'text': 'hi'}).status_code == 403
+
+
+def test_routines_check_off_per_child(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    body = c.get('/api/mavae/routines?routine=morning&day=2026-12-01').get_json()
+    assert body['children'] == ['Avery', 'Harley'] and len(body['items']) >= 5
+    item = body['items'][0]['id']
+    assert c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Avery', 'day': '2026-12-01', 'done': True}).status_code == 200
+    done = c.get('/api/mavae/routines?routine=morning&day=2026-12-01').get_json()['done']
+    assert done['Avery'] == [item] and done['Harley'] == []
+    c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Avery', 'day': '2026-12-01', 'done': False})
+    assert c.get('/api/mavae/routines?routine=morning&day=2026-12-01').get_json()['done']['Avery'] == []
+    assert c.post('/api/mavae/routines/check', json={'item_id': item, 'child': 'Nobody', 'day': '2026-12-01'}).status_code == 404
+
+
+def test_mavae_pages_render(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    assert c.get('/mavae').status_code == 200
+    assert c.get('/mavae/send').status_code == 200

@@ -168,6 +168,18 @@ def api_home_screen_add_memo():
     if allowed:
         visibility = 'restricted'
     author = _resolve_member(data.get('from')) or actor
+    note = create_memo(actor, author, text, visibility, allowed)
+    sent_to = []
+    if data.get('devices'):
+        from .mavae import deliver_memo_to_devices
+        sent_to = deliver_memo_to_devices(note, data.get('devices'), author)
+    db.session.commit()
+    return jsonify({'ok': True, 'memo': _memo_dict(note), 'memos': _visible_memos(actor), 'sent_to': sent_to})
+
+
+def create_memo(actor: str, author: str, text: str, visibility: str = 'family', allowed: list | None = None) -> Note:
+    """Add a memo to the Home Screen board and tell the household. The caller commits."""
+    allowed = allowed or []
     note = Note(
         title=text,
         content=text,
@@ -194,8 +206,7 @@ def api_home_screen_add_memo():
                 )
         except Exception:
             pass
-    db.session.commit()
-    return jsonify({'ok': True, 'memo': _memo_dict(note), 'memos': _visible_memos(actor)})
+    return note
 
 
 @main_bp.route('/api/home-screen/memos/<int:memo_id>/ack', methods=['POST'])

@@ -213,6 +213,9 @@ def create_app(test_config: dict | None = None):
                 ensure_column('family_member', 'weather_use_gps_location', 'INTEGER', 0)
                 ensure_column('family_member', 'access_tier', "TEXT DEFAULT 'immediate'", 'immediate')
                 ensure_column('family_calendar_event', 'for_members_json', "TEXT DEFAULT '[]'", '[]')
+                ensure_column('mavae_device', 'current_member', "TEXT DEFAULT ''", '')
+                ensure_column('mavae_message', 'kind', "TEXT DEFAULT 'message'", 'message')
+                ensure_column('mavae_message', 'memo_id', 'INTEGER', None)
                 ensure_column('plaid_account', 'plaid_item_id', 'TEXT', None)
                 ensure_column('plaid_account', 'item_account_key', 'TEXT', None)
                 ensure_column(_RecurringExpense.__tablename__, 'monthly_mode', 'TEXT', 'day_of_month')
@@ -501,6 +504,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import gold_stars  # noqa: F401
     from .blueprints import home_screen  # noqa: F401
     from .blueprints import invites  # noqa: F401
+    from .blueprints import mavae  # noqa: F401
     from .blueprints import notes  # noqa: F401
     from .blueprints import uploads  # noqa: F401
     from .blueprints import shortener  # noqa: F401
@@ -640,6 +644,8 @@ def create_app(test_config: dict | None = None):
             '/calendar': 'shared_calendar',
             '/daily-agenda': 'daily_agenda',
             '/home-screen': 'home_screen',
+            '/mavae': 'home_screen',
+            '/mavae/send': 'home_screen',
             '/meal-planner': 'meal_planner',
             '/photos': 'photos',
             '/notifications': 'notifications',
@@ -660,6 +666,7 @@ def create_app(test_config: dict | None = None):
             '/api/calendar': 'shared_calendar',
             '/api/daily-agenda': 'daily_agenda',
             '/api/home-screen': 'home_screen',
+            '/api/mavae': 'home_screen',
             '/api/access-tiers': 'settings',
             '/api/meal-planner': 'meal_planner',
             '/api/photos': 'photos',

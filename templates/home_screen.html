@@ -231,6 +231,9 @@
     .dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s ease; z-index: 40; }
     body.night .dim { opacity: .55; pointer-events: auto; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    /* Inside a Mavae Home device: the device shell shows the clock and buttons */
+    body.embedded .top { display: none; }
+    body.embedded { padding-top: var(--gap); }
   </style>
 </head>
 <body>
@@ -316,7 +319,7 @@
       summary: null, people: [], household: [], access: {}, lists: [],
       groceryListId: Number(store.get('homeScreenGroceryList', 0)) || null,
       wakeLock: null, wakeUntil: 0, poster: null, recent: {}, nameIdx: 0,
-      agendaEvents: {}, tasks: [], taskTab: store.get('homeScreenTaskTab', 'todo'),
+      agendaEvents: {}, tasks: [], taskTab: store.get('homeScreenTaskTab', 'todo'), mavaeDevices: [],
     };
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
@@ -635,6 +638,7 @@
         applyAccess();
         state.household = summary.household || [];
         state.ackers = summary.ackers || state.household;
+        api('/api/mavae/devices').then((b) => { state.mavaeDevices = b.devices || []; }).catch(() => { state.mavaeDevices = []; });
         $('inspAddBtn').hidden = !!summary.is_extended;
         if (!$('greetName').textContent) rotateName();
         renderMemos(summary.memos);
@@ -792,6 +796,8 @@
       memo: () => `
         <h3 id="modalTitle">📝 Leave a memo</h3>
         <div class="field"><label>Who's it from?</label>${peopleChips('mfrom', { multi: false })}</div>
+        ${state.mavaeDevices.length ? `<div class="field"><label>Also pop it up on these Mavae devices (optional)</label><div class="chips" data-chips="mdev" data-multi="1">${state.mavaeDevices.map((d) =>
+          `<button type="button" class="chip" data-value="${esc(d.key)}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('')}</div></div>` : ''}
         <div class="field"><label for="mText">Your note</label><textarea id="mText" placeholder="e.g. Going to a friend's house until 5" required></textarea></div>
         <div class="field"><label>Who can see it?</label>${choiceChips('vis', state.summary?.is_extended
           ? [['everyone', 'Whole family']]
@@ -1113,9 +1119,9 @@
         if (mode === 'memo') {
           const text = sheet.querySelector('#mText').value.trim();
           if (!text) throw new Error('Write your memo first.');
-          const body = await api('/api/home-screen/memos', { method: 'POST', body: JSON.stringify({ text, from: chipValues('mfrom')[0] || '', visibility: chipValues('vis')[0] || 'family' }) });
+          const body = await api('/api/home-screen/memos', { method: 'POST', body: JSON.stringify({ text, from: chipValues('mfrom')[0] || '', visibility: chipValues('vis')[0] || 'family', devices: chipValues('mdev') }) });
           renderMemos(body.memos);
-          toast('Memo posted 📝');
+          toast(body.sent_to && body.sent_to.length ? `Memo posted 📝 and sent to ${body.sent_to.join(', ')}` : 'Memo posted 📝');
           close();
         }
         if (mode === 'event') {
@@ -1225,12 +1231,26 @@
       keepAwake();
     });
 
+    // Embedded in a Mavae Home device: hide our header, pass swipes to the device shell
+    if (new URLSearchParams(location.search).has('embed')) {
+      document.body.classList.add('embedded');
+      let sx = 0, sy = 0, st = 0;
+      document.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0]; const dx = t.clientX - sx; const dy = t.clientY - sy;
+        if (Math.abs(dx) > 90 && Math.abs(dy) < 70 && Date.now() - st < 700 && !modal.classList.contains('open')) {
+          window.parent.postMessage({ type: 'mavae-swipe', dir: dx < 0 ? 'next' : 'prev' }, location.origin);
+        }
+      }, { passive: true });
+      document.addEventListener('pointerdown', () => window.parent.postMessage({ type: 'mavae-activity' }, location.origin), { passive: true });
+    }
     tick();
     setInterval(tick, 1000 * 5);
     refresh().then(() => {
       const memoId = new URLSearchParams(location.search).get('memo');
       if (!memoId) return;
-      history.replaceState(null, '', location.pathname);
+      const params = new URLSearchParams(location.search); params.delete('memo');
+      history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
       const m = (state.memos || {})[memoId];
       if (!m) { toast('That memo was cleared.'); return; }
       const card = document.querySelector(`[data-memo-card="${memoId}"]`);
