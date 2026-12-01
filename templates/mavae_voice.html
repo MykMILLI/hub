@@ -22,7 +22,7 @@
 </style>
 <div class="mv-wrap" id="mavaeVoice" data-me="{{ actor }}" data-admin="{{ 'yes' if is_admin else '' }}">
   <h2 class="text-xl font-bold mb-2">Teach Mavae your voice</h2>
-  <p class="mb-4">Mavae learns what each person sounds like, so she knows who's talking (even on a shared screen) and only wakes up for the family. It takes about a minute. Recordings are turned into a voiceprint on our own server and aren't kept.</p>
+  <p class="mb-4">Mavae learns what each person sounds like, so she knows who's talking (even on a shared screen) and only wakes up for the family. It takes about a minute. Recordings are turned into a voiceprint on our own server and aren't kept. Record again any time (on a different day, or in another room) to add to your voice: the more Mavae has, the better she knows who's talking.</p>
 
   <div class="mv-card">
     <div class="mv-row">
@@ -42,7 +42,9 @@
     <div class="mv-row">
       <button type="button" class="mv-btn" id="mvRecord">Start recording</button>
       <button type="button" class="mv-btn secondary" id="mvRedo" hidden>Say it again</button>
+      <button type="button" class="mv-btn" id="mvSend" hidden>Send again</button>
     </div>
+    <div class="mv-status" id="mvBlocked" hidden style="color:#be123c"></div>
     <div class="mv-status" id="mvStatus" aria-live="polite"></div>
   </div>
 

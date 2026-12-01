@@ -41,7 +41,8 @@
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body || {})
-    }).then(function (r) { return r.json().catch(function () { return {}; }); });
+    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+      .catch(function () { return { ok: false, error: 'I can’t reach Home Hub right now (is the device online?).' }; });
   }
 
   function paint() {
@@ -119,13 +120,33 @@
     });
   }
 
+  // Problems that aren't about the recordings (can't reach the ears, which household...):
+  // keep the recordings so they can be sent again instead of recording all of them again.
+  function keepTakes(data) {
+    var e = String((data && data.error) || '');
+    return !data || data.code === 'no_household' || /reach|connected|set up|household|try again in a moment/i.test(e) && !/recording|sound like|too short|more:/i.test(e);
+  }
+
   function submit() {
     $('mvStatus').textContent = 'Learning your voice…';
+    $('mvSend').hidden = true;
     api('/api/mavae/voice/enroll', { person: person(), samples: takes }).then(function (data) {
       if (data.ok) {
-        $('mvStatus').textContent = isKid()
+        var n = data.samples || takes.length;
+        $('mvStatus').textContent = (isKid()
           ? 'Yay! Mavae knows your voice now, ' + person() + '! Try saying “Hey Mavae!”'
-          : 'Done! Mavae knows your voice now. Try “Hey Mavae” on a device that’s listening.';
+          : 'Done! Mavae knows your voice from ' + n + ' recordings. Try “Hey Mavae” on a device that’s listening.')
+          + ' Recording again later adds to it, and she gets better at telling who’s talking.';
+        step = 0;
+        takes = [];
+      } else if (keepTakes(data)) {
+        $('mvStatus').textContent = (data.error || 'Something went wrong.') + ' Your recordings are kept: fix that, then tap Send again.';
+        $('mvSend').hidden = false;
+        paint();
+        $('mvRecord').hidden = true;
+        $('mvRedo').hidden = true;
+        loadVoices();
+        return;
       } else {
         $('mvStatus').textContent = (data.error || 'Something went wrong.') + ' Let’s try again.';
         step = 0;
@@ -140,6 +161,11 @@
   function loadVoices() {
     api('/api/mavae/voice/list').then(function (data) {
       var list = $('mvVoices');
+      // Check the connection before anyone records six phrases for nothing.
+      ready = !!data.ok;
+      $('mvBlocked').hidden = ready;
+      $('mvBlocked').textContent = ready ? '' : 'Mavae can’t save voices right now: ' + (data.error || 'her ears aren’t set up yet.');
+      if (step === 0 && !recording) $('mvRecord').disabled = !ready;
       if (!data.ok) { list.innerHTML = '<li>' + (data.error || 'Mavae’s ears aren’t set up yet.') + '</li>'; return; }
       var voices = data.voices || [];
       if (!voices.length) { list.innerHTML = '<li>No voices yet. You can be the first!</li>'; return; }
@@ -147,7 +173,7 @@
       voices.forEach(function (v) {
         var li = document.createElement('li');
         var label = document.createElement('span');
-        label.textContent = v.person + (v.updated ? ' · learned ' + new Date(v.updated).toLocaleDateString() : '');
+        label.textContent = v.person + (v.samples ? ' · ' + v.samples + ' recordings' : '') + (v.updated ? ' · updated ' + new Date(v.updated).toLocaleDateString() : '');
         li.appendChild(label);
         if (v.person === me || admin) {
           var b = document.createElement('button');
@@ -165,7 +191,9 @@
     });
   }
 
+  var ready = true;
   $('mvRecord').addEventListener('click', record);
+  $('mvSend').addEventListener('click', submit);
   $('mvRedo').addEventListener('click', function () { if (step > 0) { step -= 1; takes.length = step; paint(); } });
   $('mvPerson').addEventListener('change', reset);
   reset();

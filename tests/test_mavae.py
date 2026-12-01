@@ -450,3 +450,18 @@ def test_house_controller_goes_through_millitop_with_the_right_reach(app, monkey
     assert seen[-1][1]['member']['is_admin'] is True
     r = c.post('/api/mavae/house/action', json={'entity_id': 'light.kids', 'action': 'toggle'}).get_json()
     assert r['ok'] and seen[-1][0] == 'https://tv.example/api/hub/home/action' and seen[-1][1]['action'] == 'toggle'
+
+
+def test_mavae_tells_millitop_every_household_email_admins_first(app):
+    from app.blueprints.mavae import _who
+    with app.app_context():
+        for name, email in [('Rachel', 'rachel@x.co'), ('Mykal', 'mykal@x.co'), ('Avery', 'avery@x.co'), ('Grandma', 'grandma@x.co')]:
+            FamilyMember.query.filter_by(name=name).first().email = email
+        db.session.commit()
+    with app.test_request_context():
+        from flask import session
+        session['current_member'] = 'Mykal'
+        who = _who('Mykal')
+        assert who['member']['email'] == 'mykal@x.co'
+        assert who['admin_emails'][:2] == ['rachel@x.co', 'mykal@x.co'] or who['admin_emails'][:2] == ['mykal@x.co', 'rachel@x.co']
+        assert 'avery@x.co' in who['admin_emails'] and 'grandma@x.co' not in who['admin_emails']

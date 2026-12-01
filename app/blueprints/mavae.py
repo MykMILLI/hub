@@ -37,10 +37,19 @@ def _who(member: str) -> dict:
     from ..models import FamilyMember
     from ..permissions import is_admin_name
     row = FamilyMember.query.filter_by(name=member).first()
-    admins = [m for m in FamilyMember.query.all() if is_admin_name(m.name) and (m.email or '').strip()]
+    everyone = FamilyMember.query.all()
+    admins = [m for m in everyone if is_admin_name(m.name) and (m.email or '').strip()]
+    # After the admins, the rest of the household's emails: any one of them that is in the
+    # MILLITOP household lets MILLITOP find it (e.g. when someone signed in with a PIN).
+    others = [m for m in everyone if m not in admins and (m.email or '').strip() and (m.access_tier or 'immediate') != 'extended']
+    emails = []
+    for m in admins + others:
+        e = m.email.strip().lower()
+        if '@' in e and e not in emails and not e.endswith('.local'):
+            emails.append(e)
     return {
         'member': {'name': member, 'email': (getattr(row, 'email', '') or '').strip().lower() or None, 'is_admin': is_admin_name(member)},
-        'admin_emails': [m.email.strip().lower() for m in admins][:10],
+        'admin_emails': emails[:10],
         'admin_names': [m.name.split(' ')[0] for m in admins][:4],
     }
 
