@@ -196,3 +196,13 @@ def test_weather_uses_a_household_location_and_news_survives_a_dead_feed(app, mo
         raise OSError('feed down')
     monkeypatch.setattr(mavae_home, '_read_feed', boom)
     assert c.get('/api/mavae/news').get_json() == {'ok': True, 'headlines': []}
+
+
+def test_app_launcher_default_order_for_everyone():
+    from pathlib import Path
+    base = Path('templates/base.html').read_text(encoding='utf-8')
+    order = ['/settings', '/home-screen', '/mavae', '/go/millitop', '/shopping', '/calendar', '/chores',
+             '/gold-stars', '/cameras', '/mavae/send', '/daily-agenda', '/meal-planner']
+    assert "const DEFAULT_ORDER = [" + ", ".join(f"'{p}'" for p in order[:7]) in base
+    for href in order:  # every app in the list really is in the sidebar
+        assert f'href="{href}"' in base
