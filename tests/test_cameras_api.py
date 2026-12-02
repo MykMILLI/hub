@@ -51,6 +51,7 @@ def app():
 def client(app):
     camera_module.PTZ_LEASES.clear()
     camera_module.PTZ_BLOCKED_CAMERAS.clear()
+    camera_module._REOLINK_TOKENS.clear()
     with app.test_client() as client:
         yield client
 
@@ -382,3 +383,76 @@ def test_ptz_lease_expiration_stops_camera(client, monkeypatch):
 
     stop_ops = [entry for entry in calls if any((item.get('cmd') == 'PtzCtrl' and item.get('param', {}).get('op') == 'Stop') for item in (entry[1] or []))]
     assert stop_ops
+
+
+class _Reply:
+    def __init__(self, body):
+        self.status_code = 200
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def _fake_camera(calls, presets=None):
+    presets = presets if presets is not None else [{'id': 1, 'name': 'Driveway', 'enable': 1}, {'id': 2, 'name': '', 'enable': 0}]
+
+    def fake_post(url, json=None, timeout=None):
+        calls.append((url, json))
+        cmd = json[0]['cmd']
+        if cmd == 'Login':
+            return _Reply([{'code': 0, 'value': {'Token': {'name': f'tok{len(calls)}'}}}])
+        if cmd == 'GetPtzPreset':
+            return _Reply([{'code': 0, 'value': {'PtzPreset': presets}}])
+        if cmd == 'SetPtzPreset':
+            presets.append(dict(json[0]['param']['PtzPreset']))
+        return _Reply([{'code': 0, 'value': {'rspCode': 200}}])
+    return fake_post
+
+
+def test_ptz_reuses_one_camera_login(client, monkeypatch):
+    with client.session_transaction() as session:
+        session['current_member'] = 'Mykal'
+    calls = []
+    monkeypatch.setattr('app.blueprints.cameras.requests.post', _fake_camera(calls))
+    for action in ('up', 'left', 'right'):
+        assert client.post('/api/cameras/front/ptz', json={'action': action, 'force_takeover': True}).status_code == 200
+    logins = [c for c in calls if 'cmd=Login' in c[0]]
+    assert len(logins) == 1                      # the camera only has a few login sessions
+    assert all('token=tok1' in c[0] for c in calls if 'cmd=PtzCtrl' in c[0])
+
+
+def test_presets_list_go_and_save(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr('app.blueprints.cameras.requests.post', _fake_camera(calls))
+    assert client.get('/api/cameras/front/presets').status_code == 403     # not a camera admin
+    with client.session_transaction() as session:
+        session['current_member'] = 'Rachel'
+    listed = client.get('/api/cameras/front/presets').get_json()
+    assert listed['presets'] == [{'id': 1, 'name': 'Driveway'}]
+    assert client.post('/api/cameras/front/presets/go', json={'id': 1}).get_json()['ok']
+    go = [c[1][0]['param'] for c in calls if c[1][0]['cmd'] == 'PtzCtrl'][-1]
+    assert go['op'] == 'ToPos' and go['id'] == 1
+    saved = client.post('/api/cameras/front/presets/save', json={'name': 'Back door'}).get_json()
+    assert saved['ok']
+    new = [c[1][0]['param']['PtzPreset'] for c in calls if c[1][0]['cmd'] == 'SetPtzPreset'][-1]
+    assert new['id'] == 2 and new['name'] == 'Back door' and new['enable'] == 1
+
+
+def test_live_video_is_shared_fragmented_mp4(client, monkeypatch):
+    from app.services import camera_live
+    seen = {}
+
+    class FakeLive:
+        url = ''
+
+    def fake_stream_for(key, url):
+        seen['key'], seen['url'] = key, url
+        return FakeLive()
+    monkeypatch.setattr(camera_live, 'stream_for', fake_stream_for)
+    monkeypatch.setattr(camera_live, 'watch', lambda live: iter([b'init', b'frag']))
+    r = client.get('/api/cameras/front/live.mp4?stream=main')
+    assert r.status_code == 200 and r.mimetype == 'video/mp4' and r.data == b'initfrag'
+    assert seen['key'] == 'front:main' and 'camuser:secret@10.0.0.10' in seen['url']
+    assert client.get('/api/cameras/front/live.mp4?stream=huge').status_code == 400
+    assert client.get('/api/cameras/nope/live.mp4').status_code == 404

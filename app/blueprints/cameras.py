@@ -190,6 +190,7 @@ def _public_camera_view(camera: dict, member_name: str) -> dict:
         'frame_url': f"/api/cameras/{camera['id']}/frame",
         'stream_url': f"/api/cameras/{camera['id']}/stream",
         'audio_url': f"/api/cameras/{camera['id']}/audio",
+        'live_url': f"/api/cameras/{camera['id']}/live.mp4",
     }
 
 
@@ -481,17 +482,35 @@ def _ptz_send(camera: dict, action: str, speed: int) -> None:
     op = PTZ_ACTION_MAP.get(action)
     if not op:
         raise RuntimeError('Unsupported PTZ action')
-    token = _reolink_login_token(camera)
-    _reolink_request(
-        camera,
-        cmd_name='PtzCtrl',
-        token=token,
-        param={
-            'channel': int(camera.get('channel') or 0),
-            'op': op,
-            'speed': speed,
-        },
-    )
+    _reolink_call(camera, 'PtzCtrl', {'channel': int(camera.get('channel') or 0), 'op': op, 'speed': speed})
+
+
+# Reolink cameras allow only a few logged-in sessions. Logging in for every PTZ
+# command used them up ("max session"), so keep one token per camera and reuse it.
+_REOLINK_TOKENS: dict[str, tuple[str, float]] = {}
+_REOLINK_TOKEN_LOCK = threading.Lock()
+
+
+def _reolink_call(camera: dict, cmd_name: str, param: dict) -> list:
+    key = f"{camera.get('id')}|{camera.get('host')}|{camera.get('username')}"
+    for attempt in (0, 1):
+        with _REOLINK_TOKEN_LOCK:
+            cached = _REOLINK_TOKENS.get(key)
+        token = cached[0] if cached and cached[1] > time.monotonic() and attempt == 0 else None
+        if not token:
+            token = _reolink_login_token(camera)
+            with _REOLINK_TOKEN_LOCK:
+                _REOLINK_TOKENS[key] = (token, time.monotonic() + 45 * 60)
+        try:
+            return _reolink_request(camera, cmd_name=cmd_name, param=param, token=token)
+        except RuntimeError as err:
+            text = str(err).lower()
+            if attempt == 0 and ('login' in text or 'token' in text or '"rspcode": -6' in text or 'please' in text):
+                with _REOLINK_TOKEN_LOCK:
+                    _REOLINK_TOKENS.pop(key, None)
+                continue
+            raise
+    raise RuntimeError('Camera login failed')
 
 
 def _ptz_mark_blocked(camera_id: str, message: str) -> None:
@@ -769,6 +788,111 @@ def api_cameras_stream(camera_id: str):
     response.headers['Pragma'] = 'no-cache'
     response.headers['X-Accel-Buffering'] = 'no'
     return response
+
+
+@main_bp.route('/api/cameras/<camera_id>/live.mp4', methods=['GET'])
+def api_cameras_live(camera_id: str):
+    """The camera's own video (no re-encoding) as fragmented MP4, shared by every
+    viewer: one camera connection however many screens are watching."""
+    from ..services import camera_live
+    camera = _find_camera(camera_id)
+    if not camera:
+        return jsonify({'ok': False, 'error': 'Camera not found'}), 404
+    stream = sanitize_text(request.args.get('stream') or 'sub').strip().lower()
+    if stream not in {'main', 'sub'}:
+        return jsonify({'ok': False, 'error': 'stream must be main or sub'}), 400
+    url = _camera_rtsp_url(camera, stream=stream)
+    if not url:
+        return jsonify({'ok': False, 'error': 'Camera stream is not configured'}), 400
+    live = camera_live.stream_for(f"{camera['id']}:{stream}", url)
+    response = Response(camera_live.watch(live), mimetype='video/mp4', direct_passthrough=True)
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['X-Accel-Buffering'] = 'no'
+    return response
+
+
+@main_bp.route('/api/cameras/live-status', methods=['GET'])
+def api_cameras_live_status():
+    from ..services import camera_live
+    if not _can_manage_cameras(_current_member_name()):
+        return jsonify({'ok': False, 'error': 'Only camera admins can see this.'}), 403
+    return jsonify({'ok': True, 'streams': camera_live.status()})
+
+
+def _preset_camera(camera_id: str):
+    member = _current_member_name()
+    if not _can_manage_cameras(member):
+        return None, (jsonify({'ok': False, 'error': 'Only grown-ups who manage the cameras can move them.'}), 403)
+    camera = _find_camera(camera_id)
+    if not camera:
+        return None, (jsonify({'ok': False, 'error': 'Camera not found'}), 404)
+    if not camera.get('ptz_enabled') or camera.get('control_protocol') != 'reolink_cgi':
+        return None, (jsonify({'ok': False, 'error': 'This camera does not move.'}), 400)
+    return camera, None
+
+
+def _read_presets(camera: dict) -> list[dict]:
+    data = _reolink_call(camera, 'GetPtzPreset', {'channel': int(camera.get('channel') or 0)})
+    value = (data[0] or {}).get('value') or {}
+    out = []
+    for item in value.get('PtzPreset') or []:
+        if isinstance(item, dict) and item.get('enable'):
+            out.append({'id': int(item.get('id') or 0), 'name': sanitize_text(str(item.get('name') or '')).strip() or f"Spot {item.get('id')}"})
+    return out
+
+
+@main_bp.route('/api/cameras/<camera_id>/presets', methods=['GET'])
+def api_cameras_presets(camera_id: str):
+    camera, denied = _preset_camera(camera_id)
+    if denied:
+        return denied
+    try:
+        return jsonify({'ok': True, 'presets': _read_presets(camera)})
+    except Exception as err:
+        return jsonify({'ok': False, 'error': f'The camera did not answer: {err}', 'presets': []}), 502
+
+
+@main_bp.route('/api/cameras/<camera_id>/presets/go', methods=['POST'])
+def api_cameras_preset_go(camera_id: str):
+    camera, denied = _preset_camera(camera_id)
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    try:
+        preset_id = int(data.get('id'))
+    except (TypeError, ValueError):
+        return jsonify({'ok': False, 'error': 'Pick a saved spot.'}), 400
+    try:
+        _reolink_call(camera, 'PtzCtrl', {'channel': int(camera.get('channel') or 0), 'op': 'ToPos', 'id': preset_id,
+                                          'speed': int((camera.get('capabilities') or {}).get('speed_default') or 32)})
+    except Exception as err:
+        return jsonify({'ok': False, 'error': f'The camera did not move: {err}'}), 502
+    return jsonify({'ok': True})
+
+
+@main_bp.route('/api/cameras/<camera_id>/presets/save', methods=['POST'])
+def api_cameras_preset_save(camera_id: str):
+    """Saves where the camera is pointing now as a named spot (or renames/replaces one)."""
+    camera, denied = _preset_camera(camera_id)
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    name = sanitize_text(str(data.get('name') or '')).strip()[:30]
+    if not name:
+        return jsonify({'ok': False, 'error': 'Give the spot a name.'}), 400
+    try:
+        existing = _read_presets(camera)
+        same = next((p for p in existing if p['name'].lower() == name.lower()), None)
+        used = {p['id'] for p in existing}
+        preset_id = same['id'] if same else next((i for i in range(1, 65) if i not in used), None)
+        if preset_id is None:
+            return jsonify({'ok': False, 'error': 'This camera has no room for more spots.'}), 400
+        _reolink_call(camera, 'SetPtzPreset', {'PtzPreset': {'channel': int(camera.get('channel') or 0), 'enable': 1,
+                                                             'id': preset_id, 'name': name}})
+        return jsonify({'ok': True, 'presets': _read_presets(camera)})
+    except Exception as err:
+        return jsonify({'ok': False, 'error': f'The camera did not save it: {err}'}), 502
 
 
 @main_bp.route('/api/cameras/<camera_id>/audio', methods=['GET'])

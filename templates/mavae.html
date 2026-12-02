@@ -123,6 +123,33 @@
     .scam .label { position: absolute; left: .6rem; top: .5rem; color: #fff; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.8); font-size: .9em; }
     .snd { position: absolute; right: .6rem; top: .5rem; border: 0; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; background: rgba(255,255,255,.9); color: #111; }
     .snd.on { background: #22c55e; color: #fff; }
+    /* live camera tiles (static/js/cam_player.js fills .camv) */
+    .camv { position: absolute; inset: 0; }
+    .scam .label, .cam .label, .snd, .cam-open, .bigtag { z-index: 2; }
+    .cam-open { position: absolute; right: .6rem; bottom: .5rem; border: 0; border-radius: 999px; padding: .45em .75em; font-weight: 800; cursor: pointer; background: rgba(0,0,0,.55); color: #fff; font-size: .9em; }
+    .scene.night .cam-open { background: #2a0a0a; color: #c2410c; }
+    /* full-screen camera viewer with controls */
+    .cview { position: fixed; inset: 0; z-index: 70; background: #000; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: #fff; }
+    .cview[hidden] { display: none; }
+    .cv-top { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; background: linear-gradient(#000c, #0000); }
+    .cv-top b { flex: 1; font-size: 1.15em; }
+    .cv-top button, .cv-bar button { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.1); color: #fff; border-radius: 999px; padding: .5em .9em; font-weight: 800; cursor: pointer; font: inherit; font-weight: 800; }
+    .cv-top button.on, .cv-bar button.on { background: #22c55e; border-color: #22c55e; }
+    .cv-stage { position: relative; overflow: hidden; touch-action: none; }
+    .cv-stage .camv { position: absolute; inset: 0; }
+    .cv-zoom { position: absolute; right: .9rem; top: 50%; transform: translateY(-50%); display: grid; gap: .4rem; z-index: 3; }
+    .cv-zoom button { width: 3rem; height: 3rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.55); color: #fff; font-size: 1.4em; font-weight: 800; cursor: pointer; }
+    .cv-zoom small { text-align: center; font-weight: 800; text-shadow: 0 1px 4px #000; }
+    .cv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .7rem .9rem calc(.7rem + env(safe-area-inset-bottom)); background: #0b0b12; }
+    .cv-pad { display: grid; grid-template-columns: repeat(3, 3.6rem); grid-template-rows: repeat(3, 3.6rem); gap: .3rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .cv-pad button { border: 1px solid rgba(255,255,255,.2); background: #1c1c2b; color: #fff; border-radius: .9rem; font-size: 1.3em; cursor: pointer; touch-action: none; }
+    .cv-pad button:active, .cv-pad button.moving { background: #8b5cf6; }
+    .cv-pad button:disabled { opacity: .25; }
+    .cv-side { display: grid; gap: .5rem; flex: 1; min-width: 14rem; }
+    .cv-side label { font-weight: 700; font-size: .85em; color: #c4c4d4; display: flex; gap: .6rem; align-items: center; }
+    .cv-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .cv-presets input { border: 1px solid rgba(255,255,255,.25); background: #1c1c2b; color: #fff; border-radius: 999px; padding: .45em .8em; font: inherit; width: 9rem; }
+    .cv-note { color: #c4c4d4; font-weight: 700; }
     .slot { flex: 1; min-height: 12em; border-radius: 1rem; background: rgba(0,0,0,.15); display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
     .scene.bedtime.no-sounds { grid-template-columns: 1fr 2fr; grid-template-areas: "tonight cam"; }
     .scene.night.no-sounds { grid-template-columns: 1fr; grid-template-areas: "left"; }
@@ -145,7 +172,7 @@
     .night-clock { font-size: clamp(4rem, 10vw, 9rem); font-weight: 300; color: #8b1c1c; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
     .night-clock small { font-size: .3em; }
     .night-date { color: #6b1d1d; font-weight: 700; margin: .3rem 0 .8rem; }
-    .scene.night .scam img { filter: brightness(.55) saturate(.6); }
+    .scene.night .scam img, .scene.night .scam video { filter: brightness(.55) saturate(.6); }
     .scene.night .snd { background: #2a0a0a; color: #c2410c; }
     .scene.night .snd.on { background: #7f1d1d; color: #fecaca; }
     .scene.night .slot { background: #0b0606; }
@@ -243,7 +270,7 @@
     .dark .nclock { color: #7f1d1d; opacity: .55; font-size: clamp(5rem, 14vw, 13rem); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
     .dark .ndate { color: #7f1d1d; opacity: .4; font-weight: 600; margin-top: .3rem; }
     .dark .ncam { position: absolute; right: 1.2rem; bottom: 1.2rem; width: min(34vw, 420px); aspect-ratio: 16 / 9; border-radius: .8rem; overflow: hidden; opacity: .3; }
-    .dark .ncam img { width: 100%; height: 100%; object-fit: cover; }
+    .dark .ncam img, .dark .ncam video { object-fit: cover !important; }
     .dark .nhint { position: absolute; left: 1.2rem; bottom: 1.2rem; color: #7f1d1d; opacity: .45; font-weight: 700; }
     /* locked screen: stays on one page; nothing to swipe or switch */
     body.screen-locked .pages { overflow-x: hidden; scroll-snap-type: none; }
@@ -378,7 +405,7 @@
     <div class="nclock" id="nclock">--:--</div>
     <div class="ndate" id="ndate"></div>
     <div class="nhint">Sounds keep playing · tap to see the screen</div>
-    <div class="ncam" id="ncam" hidden><img id="ncamImg" alt=""></div>
+    <div class="ncam" id="ncam" hidden></div>
   </div>
 
   <div class="incoming" id="incoming"><div class="card">
@@ -416,6 +443,29 @@
     <div class="row" style="justify-content:space-between"><button class="secondary" type="button" id="stepDelete" style="color:#b91c1c">✕ Remove step</button>
       <span class="row" style="margin:0"><button class="secondary" type="button" id="stepCancel">Cancel</button><button class="primary" type="submit">Save</button></span></div>
   </form></div>
+
+  <div class="cview" id="camView" hidden>
+    <div class="cv-top"><b id="cvName">Camera</b>
+      <button type="button" data-cv="hd" title="Picture quality">HD</button>
+      <button type="button" data-cv="snd" title="Sound">🔈</button>
+      <button type="button" data-cv="snap" title="Save a picture" hidden>📸</button>
+      <button type="button" data-cv="refresh" title="Reconnect">↻</button>
+      <button type="button" data-cv="close" title="Close">✕</button></div>
+    <div class="cv-stage" id="cvStage"></div>
+    <div class="cv-zoom"><button type="button" data-cv="zin" aria-label="Zoom in">＋</button><small id="cvZoom">1×</small><button type="button" data-cv="zout" aria-label="Zoom out">－</button></div>
+    <div class="cv-bar" id="cvBar">
+      <div class="cv-pad" id="cvPad">
+        <button type="button" data-ptz="left_up">↖</button><button type="button" data-ptz="up">▲</button><button type="button" data-ptz="right_up">↗</button>
+        <button type="button" data-ptz="left">◀</button><button type="button" data-ptz="stop" title="Stop">■</button><button type="button" data-ptz="right">▶</button>
+        <button type="button" data-ptz="left_down">↙</button><button type="button" data-ptz="down">▼</button><button type="button" data-ptz="right_down">↘</button>
+      </div>
+      <div class="cv-side">
+        <label>Speed <input type="range" id="cvSpeed" min="1" max="64" value="32"></label>
+        <div class="cv-presets" id="cvPresets"></div>
+        <div class="cv-note" id="cvNote"></div>
+      </div>
+    </div>
+  </div>
 
   <div class="sheet-wrap" id="camWrap"><form class="sheet" id="camSheet" autocomplete="off">
     <h3>📷 Cameras on this screen</h3>
@@ -460,6 +510,7 @@
   {% if session.get('current_member') %}{% include '_mavae.html' %}{% endif %}
 
   <script src="{{ url_for('static', filename='js/family_album_player.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/cam_player.js') }}"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -626,19 +677,77 @@
     const chime = () => { beep(784, 220, 0, .25); beep(1047, 320, .22, .25); };
 
     // ================================================================ cameras (one shared sound)
+    // Sound comes from the live video when the camera sends it (no extra camera
+    // connection); otherwise from the separate audio stream.
     let camAudio = null, camAudioId = null;
+    const camPlayers = new Map();   // .camv element -> CamPlayer
+    const view = { id: null, player: null, cam: null, q: 'main', z: 1, x: 0, y: 0, lease: null, action: null, renewT: null };  // the full-screen viewer
+    function soundPlayer(id) {
+      const list = [...camPlayers.entries()].filter(([el, p]) => p.id === id);
+      return (list.find(([el]) => el.closest('#camView')) || list[0] || [])[1] || null;
+    }
+    function applyCamSound() {
+      const loud = camAudioId && !camAudio ? soundPlayer(camAudioId) : null;
+      camPlayers.forEach((p) => p.setMuted(p !== loud));
+      document.querySelectorAll('[data-snd]').forEach((b) => { const on = b.dataset.snd === camAudioId; b.classList.toggle('on', on); b.textContent = on ? '🔊 Sound on' : '🔈 Sound'; });
+      const vs = document.querySelector('[data-cv="snd"]'); if (vs) { const on = !!view.id && view.id === camAudioId; vs.classList.toggle('on', on); vs.textContent = on ? '🔊' : '🔈'; }
+    }
     function camSound(id) {
       const turnOn = camAudioId !== id;
-      if (camAudio) { camAudio.pause(); camAudio.removeAttribute('src'); camAudio = null; camAudioId = null; }
-      if (turnOn) { camAudio = new Audio(`/api/cameras/${encodeURIComponent(id)}/audio`); camAudioId = id; camAudio.play().catch(() => toast('Tap again to allow sound')); }
-      document.querySelectorAll('[data-snd]').forEach((b) => { const on = b.dataset.snd === camAudioId; b.classList.toggle('on', on); b.textContent = on ? '🔊 Sound on' : '🔈 Sound'; });
+      if (camAudio) { camAudio.pause(); camAudio.removeAttribute('src'); camAudio = null; }
+      camAudioId = turnOn ? id : null;
+      if (turnOn) {
+        const p = soundPlayer(id);
+        if (!(p && p.useMse && p.hasAudio)) {
+          camAudio = new Audio(`/api/cameras/${encodeURIComponent(id)}/audio`);
+          camAudio.play().catch(() => toast('Tap again to allow sound'));
+        }
+      }
+      applyCamSound();
     }
+    // Starts a live player for every camera spot on the page you're looking at, and
+    // stops the rest. Players reconnect by themselves, so a tile never stays black.
+    function wantCam(el) {
+      if (el.closest('#camView')) return !$('camView').hidden;
+      if (el.closest('#ncam')) return !$('ncam').hidden;
+      if (!$('camView').hidden) return false;          // the big viewer has the camera's full attention
+      return el.closest('.page')?.dataset.page === state.page;
+    }
+    function syncCams() {
+      // Parts of the screen redraw often (the House tab every 5 s): a player whose tile
+      // was redrawn moves into the new tile instead of reconnecting.
+      const spare = new Map();
+      camPlayers.forEach((p, el) => {
+        if (el.isConnected && wantCam(el)) return;
+        camPlayers.delete(el);
+        if (!el.isConnected && !el.closest('#camView')) spare.set(`${p.id}|${p.stream}`, p); else p.destroy();
+      });
+      if (!window.CamPlayer) { spare.forEach((p) => p.destroy()); return; }
+      document.querySelectorAll('.camv[data-cam]').forEach((el) => {
+        if (camPlayers.has(el) || !wantCam(el)) return;
+        const key = `${el.dataset.cam}|${el.dataset.q || 'sub'}`;
+        const reuse = spare.get(key);
+        if (reuse) {
+          spare.delete(key); reuse.el = el; el.appendChild(reuse.wrap); camPlayers.set(el, reuse);
+          const v = reuse.video; if (v) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+          return;
+        }
+        camPlayers.set(el, CamPlayer.create(el, { id: el.dataset.cam, stream: el.dataset.q || 'sub', fps: 5, muted: true,
+          onstate: (st, p) => { if (st === 'playing' && view.player === p) applyZoom(); } }));
+      });
+      spare.forEach((p) => p.destroy());
+      applyCamSound();
+    }
+    let syncT = null;
+    new MutationObserver(() => { clearTimeout(syncT); syncT = setTimeout(syncCams, 80); }).observe(document.body, { childList: true, subtree: true });
+    setInterval(syncCams, 3000);
     document.addEventListener('click', (e) => { const s = e.target.closest('[data-snd]'); if (s) { e.stopPropagation(); camSound(s.dataset.snd); } }, true);
     const kidsCamId = () => state.device?.settings.camera_id || state.cams[0]?.id || '';
     const camName = (id) => state.cams.find((c) => c.id === id)?.name || id;
     const sndBtn = (id) => `<button class="snd ${camAudioId === id ? 'on' : ''}" type="button" data-snd="${esc(id)}">${camAudioId === id ? '🔊 Sound on' : '🔈 Sound'}</button>`;
     function camTile(id, fps) {
-      return `<div class="scam"><img alt="" data-cam-src="/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=${fps}"><span class="label">${esc(camName(id))}</span>${sndBtn(id)}</div>`;
+      const q = fps >= 5 ? 'main' : 'sub';
+      return `<div class="scam"><div class="camv" data-cam="${esc(id)}" data-q="${q}"></div><span class="label">${esc(camName(id))}</span>${sndBtn(id)}<button class="cam-open" type="button" data-camopen="${esc(id)}" title="Full screen and controls">⤢</button></div>`;
     }
     // The person decides: which cameras show (device setting scene_cameras, empty = all) and which is big.
     function shownCams() {
@@ -656,7 +765,7 @@
       const cols = big ? (n > 1 ? '2fr 1fr' : '1fr') : (n === 1 ? '1fr' : n <= 4 ? '1fr 1fr' : '1fr 1fr 1fr');
       const rows = big ? Math.max(1, n - 1) : Math.ceil(n / (n === 1 ? 1 : n <= 4 ? 2 : 3));
       return `<div class="cam-grid" style="grid-template-columns:${cols};grid-template-rows:repeat(${rows},minmax(0,1fr))">${order.map((id) =>
-        camTile(id, id === big || n === 1 ? fps : Math.max(2, fps - 2)).replace('<div class="scam">', `<div class="scam ${id === big ? 'big' : ''}" data-bigcam="${esc(id)}" title="Tap to make this one big">`)
+        camTile(id, id === big || n === 1 ? 5 : 2).replace('<div class="scam">', `<div class="scam ${id === big ? 'big' : ''}" data-bigcam="${esc(id)}" title="Tap to make this one big">`)
           .replace('</div>', `${id === big ? '<span class="bigtag">Tap to make all the same size</span>' : ''}</div>`)).join('')}</div>`;
     }
     async function saveCamLayout(patch) {
@@ -666,7 +775,7 @@
       } catch (err) { toast(err.message); }
     }
     document.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-bigcam]'); if (!t || e.target.closest('[data-snd]')) return;
+      const t = e.target.closest('[data-bigcam]'); if (!t || e.target.closest('[data-snd]') || e.target.closest('[data-camopen]')) return;
       const id = t.dataset.bigcam;
       saveCamLayout({ big_camera: state.device?.settings.big_camera === id ? '' : id });
     });
@@ -688,9 +797,7 @@
       $('camWrap').classList.remove('open');
       await saveCamLayout({ scene_cameras: ids.length === state.cams.length ? [] : ids, big_camera: big });
     });
-    function sceneCams(on) {
-      document.querySelectorAll('#scene img[data-cam-src]').forEach((img) => { if (on) { if (!img.getAttribute('src')) img.src = img.dataset.camSrc; } else img.removeAttribute('src'); });
-    }
+    function sceneCams() { syncCams(); }
     async function loadCams() {
       try { state.cams = (await api('/api/cameras')).cameras || []; } catch (_) { state.cams = []; }
       $('sCam').innerHTML = '<option value="">None</option>' + state.cams.map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`).join('');
@@ -699,22 +806,178 @@
     function startCams() {
       const kids = state.device?.settings.camera_id;
       $('cams').innerHTML = state.cams.length ? state.cams.map((c) => `<div class="cam ${c.id === kids ? 'kids' : ''}" data-cam="${esc(c.id)}">
-          <img alt="${esc(c.name || '')}" src="/api/cameras/${encodeURIComponent(c.id)}/stream?stream=sub&fps=6">
-          <span class="label">${c.id === kids ? '⭐ ' : ''}${esc(c.name || c.id)}</span>${sndBtn(c.id)}</div>`).join('')
+          <div class="camv" data-cam="${esc(c.id)}" data-q="sub"></div>
+          <span class="label">${c.id === kids ? '⭐ ' : ''}${esc(c.name || c.id)}</span>${sndBtn(c.id)}<button class="cam-open" type="button" data-camopen="${esc(c.id)}" title="Full screen and controls">⤢</button></div>`).join('')
         : '<div class="muted">No cameras set up yet (Home Hub → Cameras).</div>';
     }
-    function stopCams() { document.querySelectorAll('#cams img').forEach((img) => img.removeAttribute('src')); $('cams').innerHTML = ''; }
+    function stopCams() { $('cams').innerHTML = ''; syncCams(); }
+    // Cameras page: tap a camera to open it full screen with its controls.
     $('cams').addEventListener('click', (e) => {
-      const cam = e.target.closest('[data-cam]');
-      if (cam) { const big = !cam.classList.contains('big'); document.querySelectorAll('.cam').forEach((c) => c.classList.remove('big')); cam.classList.toggle('big', big); }
+      if (e.target.closest('[data-snd]') || e.target.closest('[data-camopen]')) return;
+      const cam = e.target.closest('.cam[data-cam]');
+      if (cam) openCamView(cam.dataset.cam);
     });
     function updateDarkCam() {
       const id = state.device?.settings.camera_id;
       const show = state.mode === 'night' && state.device?.settings.night_camera && id;
       $('ncam').hidden = !show;
-      if (show) { if (!$('ncamImg').getAttribute('src')) $('ncamImg').src = `/api/cameras/${encodeURIComponent(id)}/stream?stream=sub&fps=2`; }
-      else $('ncamImg').removeAttribute('src');
+      const cur = $('ncam').querySelector('.camv');
+      if (show && (!cur || cur.dataset.cam !== id)) $('ncam').innerHTML = `<div class="camv" data-cam="${esc(id)}" data-q="sub"></div>`;
+      else if (!show && cur) $('ncam').innerHTML = '';
+      syncCams();
     }
+
+    // ================================================================ camera viewer: full screen, HD, zoom, pan/tilt, saved spots
+    const clientId = Math.random().toString(36).slice(2, 12);
+    function openCamView(id) {
+      const cam = state.cams.find((c) => c.id === id); if (!cam) return;
+      Object.assign(view, { id, cam, z: 1, x: 0, y: 0 });
+      view.q = store.get('mavaeCamHD', '1') === '1' ? 'main' : 'sub';
+      $('cvName').textContent = cam.name || cam.id;
+      $('cvStage').innerHTML = `<div class="camv" data-cam="${esc(id)}" data-q="${view.q}"></div>`;
+      $('camView').hidden = false;
+      syncCams();
+      view.player = camPlayers.get($('cvStage').firstElementChild) || null;
+      paintHd(); applyZoom();
+      const caps = cam.capabilities || {};
+      const canMove = !!(cam.ptz_enabled && cam.can_manage);
+      document.querySelector('[data-cv="snap"]').hidden = !cam.can_manage;
+      $('cvPad').hidden = !canMove; $('cvSpeed').parentElement.hidden = !canMove || !caps.speed_control;
+      $('cvSpeed').min = caps.speed_min || 1; $('cvSpeed').max = caps.speed_max || 64;
+      $('cvSpeed').value = store.get(`mavaeCamSpeed:${id}`, caps.speed_default || 32);
+      document.querySelectorAll('#cvPad [data-ptz]').forEach((b) => {
+        const a = b.dataset.ptz;
+        b.disabled = a !== 'stop' && ((/_/.test(a) && !caps.diagonal) || ((a === 'left' || a === 'right') && !caps.pan) || ((a === 'up' || a === 'down') && !caps.tilt));
+      });
+      $('cvNote').textContent = !cam.ptz_enabled ? '' : canMove ? 'Hold an arrow to move. Pinch, scroll or ＋ to zoom; drag to look around.'
+        : 'Moving the camera is for the grown-ups who manage cameras. Pinch or ＋ to zoom.';
+      $('cvBar').hidden = !cam.ptz_enabled && !cam.can_manage;
+      $('cvPresets').innerHTML = '';
+      if (canMove) loadPresets();
+    }
+    function closeCamView() {
+      ptzStop();
+      $('camView').hidden = true; $('cvStage').innerHTML = '';
+      view.id = null; view.player = null;
+      syncCams();
+    }
+    function paintHd() { const b = document.querySelector('[data-cv="hd"]'); b.classList.toggle('on', view.q === 'main'); b.textContent = view.q === 'main' ? 'HD' : 'SD'; }
+    function surface() { return view.player && view.player.surface(); }
+    function clampZoom() {
+      const st = $('cvStage'); const w = st.clientWidth, h = st.clientHeight;
+      view.z = Math.max(1, Math.min(6, view.z));
+      view.x = Math.min(0, Math.max(w - w * view.z, view.x));
+      view.y = Math.min(0, Math.max(h - h * view.z, view.y));
+    }
+    function applyZoom() {
+      clampZoom();
+      const s = surface(); if (s) s.style.transform = view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : '';
+      $('cvZoom').textContent = `${Math.round(view.z * 10) / 10}×`;
+    }
+    function zoomAt(factor, cx, cy) {
+      const st = $('cvStage').getBoundingClientRect();
+      const px = (cx ?? st.left + st.width / 2) - st.left, py = (cy ?? st.top + st.height / 2) - st.top;
+      const nz = Math.max(1, Math.min(6, view.z * factor)); const k = nz / view.z;
+      view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.z = nz;
+      applyZoom();
+    }
+    // pinch, drag and wheel on the picture
+    const pts = new Map(); let pinch = null, lastTap = 0;
+    $('cvStage').addEventListener('pointerdown', (e) => {
+      $('cvStage').setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z }; }
+      const now = Date.now(); if (now - lastTap < 300 && pts.size === 1) { view.z = 1; applyZoom(); } lastTap = now;
+    });
+    $('cvStage').addEventListener('pointermove', (e) => {
+      const prev = pts.get(e.pointerId); if (!prev) return;
+      const cur = { x: e.clientX, y: e.clientY }; pts.set(e.pointerId, cur);
+      if (pts.size === 2 && pinch) {
+        const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomAt((pinch.z * d / pinch.d) / view.z, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      } else if (pts.size === 1 && view.z > 1) { view.x += cur.x - prev.x; view.y += cur.y - prev.y; applyZoom(); }
+    });
+    const endPt = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+    $('cvStage').addEventListener('pointerup', endPt); $('cvStage').addEventListener('pointercancel', endPt);
+    $('cvStage').addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+
+    // pan / tilt: hold to move; the Hub stops the camera if this screen goes quiet
+    async function ptzCall(body) {
+      return api(`/api/cameras/${encodeURIComponent(view.id)}/ptz`, { method: 'POST', body: JSON.stringify(Object.assign({ client_id: clientId, speed: Number($('cvSpeed').value) }, body)) });
+    }
+    async function ptzStart(action) {
+      if (!view.id) return;
+      if (action === 'stop') { ptzStop(true); return; }
+      view.action = action;
+      document.querySelectorAll('#cvPad [data-ptz]').forEach((b) => b.classList.toggle('moving', b.dataset.ptz === action));
+      try {
+        const r = await ptzCall({ action, phase: 'start', force_takeover: true });
+        if (view.action !== action) { ptzCall({ action: 'stop', phase: 'stop', lease_id: r.lease_id }).catch(() => {}); return; }
+        view.lease = r.lease_id;
+        clearInterval(view.renewT);
+        view.renewT = setInterval(() => {
+          if (!view.lease) return;
+          ptzCall({ action, phase: 'renew', lease_id: view.lease }).catch(() => { clearInterval(view.renewT); });
+        }, Math.max(300, (r.lease_seconds || 1.4) * 450));
+      } catch (err) { view.action = null; paintPad(); toast(err.message); }
+    }
+    function ptzStop(force) {
+      const lease = view.lease, was = view.action;
+      clearInterval(view.renewT); view.renewT = null; view.lease = null; view.action = null; paintPad();
+      if (view.id && (lease || was || force)) ptzCall({ action: 'stop', phase: 'stop', lease_id: lease || undefined, force_stop: !!force }).catch((err) => toast(err.message));
+    }
+    function paintPad() { document.querySelectorAll('#cvPad [data-ptz]').forEach((b) => b.classList.toggle('moving', b.dataset.ptz === view.action)); }
+    $('cvPad').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-ptz]'); if (!b || b.disabled) return; e.preventDefault(); b.setPointerCapture(e.pointerId); ptzStart(b.dataset.ptz); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => $('cvPad').addEventListener(ev, () => { if (view.action) ptzStop(); }));
+    $('cvPad').addEventListener('contextmenu', (e) => e.preventDefault());
+    $('cvSpeed').addEventListener('change', () => store.set(`mavaeCamSpeed:${view.id}`, $('cvSpeed').value));
+    const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    document.addEventListener('keydown', (e) => {
+      if ($('camView').hidden) return;
+      if (e.key === 'Escape') { closeCamView(); return; }
+      if (KEYS[e.key] && !e.repeat && !$('cvPad').hidden) { e.preventDefault(); ptzStart(KEYS[e.key]); }
+      if (e.key === '+' || e.key === '=') zoomAt(1.25); if (e.key === '-') zoomAt(0.8);
+    });
+    document.addEventListener('keyup', (e) => { if (KEYS[e.key] && view.action) ptzStop(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && view.action) ptzStop(); });
+
+    // saved spots (camera presets)
+    async function loadPresets() {
+      const id = view.id;
+      try {
+        const r = await api(`/api/cameras/${encodeURIComponent(id)}/presets`);
+        if (view.id !== id) return;
+        paintPresets(r.presets || []);
+      } catch (_) { if (view.id === id) paintPresets(null); }
+    }
+    function paintPresets(list) {
+      $('cvPresets').innerHTML = (list || []).map((p) => `<button type="button" data-preset="${p.id}">📍 ${esc(p.name)}</button>`).join('')
+        + (list ? `<input id="cvSpotName" maxlength="30" placeholder="Name this spot"><button type="button" data-cv="savespot">＋ Save spot</button>` : '');
+    }
+    $('cvPresets').addEventListener('click', async (e) => {
+      const p = e.target.closest('[data-preset]');
+      if (p) { try { await api(`/api/cameras/${encodeURIComponent(view.id)}/presets/go`, { method: 'POST', body: JSON.stringify({ id: Number(p.dataset.preset) }) }); toast('Moving…'); } catch (err) { toast(err.message); } }
+    });
+
+    document.addEventListener('click', async (e) => {
+      const open = e.target.closest('[data-camopen]');
+      if (open) { e.stopPropagation(); openCamView(open.dataset.camopen); return; }
+      const b = e.target.closest('[data-cv]'); if (!b || $('camView').hidden) return;
+      const what = b.dataset.cv;
+      if (what === 'close') closeCamView();
+      else if (what === 'refresh') { view.player?.reconnect('Reconnecting…'); }
+      else if (what === 'hd') { view.q = view.q === 'main' ? 'sub' : 'main'; store.set('mavaeCamHD', view.q === 'main' ? '1' : '0'); view.player?.setStream(view.q); paintHd(); }
+      else if (what === 'snd') camSound(view.id);
+      else if (what === 'zin') zoomAt(1.4);
+      else if (what === 'zout') zoomAt(1 / 1.4);
+      else if (what === 'snap') {
+        try { await api(`/api/cameras/${encodeURIComponent(view.id)}/snapshot`, { method: 'POST', body: JSON.stringify({ stream: 'main' }) }); toast('📸 Saved to Cameras → Snapshots'); }
+        catch (err) { toast(err.message); }
+      } else if (what === 'savespot') {
+        const name = ($('cvSpotName')?.value || '').trim(); if (!name) { toast('Give the spot a name first'); return; }
+        try { const r = await api(`/api/cameras/${encodeURIComponent(view.id)}/presets/save`, { method: 'POST', body: JSON.stringify({ name }) }); paintPresets(r.presets || []); toast(`Saved “${name}”`); }
+        catch (err) { toast(err.message); }
+      }
+    }, true);
 
     // ================================================================ scenes: one screen per mode
     const WX = (code) => code === 0 ? '☀️' : code <= 2 ? '🌤️' : code === 3 ? '☁️' : code <= 48 ? '🌫️' : code <= 57 ? '🌦️' : code <= 67 ? '🌧️' : code <= 77 ? '🌨️' : code <= 82 ? '🌧️' : code <= 86 ? '🌨️' : '⛈️';
@@ -1004,7 +1267,7 @@
       renderHouse();
     }
     function startHouse() { loadHouse(); clearInterval(house.timer); house.timer = setInterval(() => { if (!document.hidden && !house.busy.size) loadHouse(); }, 5000); }
-    function stopHouse() { clearInterval(house.timer); house.timer = null; document.querySelectorAll('#houseBody img[data-cam-src]').forEach((i) => i.removeAttribute('src')); }
+    function stopHouse() { clearInterval(house.timer); house.timer = null; syncCams(); }
     const isOn = (d) => ['on', 'playing', 'open', 'opening', 'unlocked', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only', 'triggered'].includes(d.state);
     function tile(d) {
       const a = d.attrs || {};
@@ -1046,7 +1309,6 @@
         html += `<div class="hsec">📷 Cameras</div><div class="hcams">${state.cams.slice(0, 6).map((c) => camTile(c.id, 3)).join('')}</div>`;
       }
       $('houseBody').innerHTML = html || '<div class="empty">Nothing to control yet. Devices you add to Home Assistant show up here.</div>';
-      document.querySelectorAll('#houseBody img[data-cam-src]').forEach((img) => { if (state.page === 'house') img.src = img.dataset.camSrc; });
     }
     $('houseFilters').addEventListener('click', (e) => { const b = e.target.closest('[data-hfilter]'); if (!b) return; house.filter = b.dataset.hfilter; store.set('mavaeHouseFilter', house.filter); renderHouse(); });
     async function houseAct(id, action, value, confirm) {

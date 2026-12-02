@@ -50,4 +50,7 @@ RUN mkdir -p /app/data /app/uploads /app/media /app/pdfs /app/temp
 
 EXPOSE 5000
 
-CMD ["gunicorn", "wsgi:app", "-w", "2", "-k", "gthread", "--threads", "12", "--timeout", "120", "-b", "0.0.0.0:5000", "--access-logfile", "-", "--error-logfile", "-"]
+# One worker with many threads: every live camera viewer holds a thread, and one
+# process lets all screens share a single connection per camera (and keeps PTZ
+# movement leases in one place). Override with GUNICORN_WORKERS / GUNICORN_THREADS.
+CMD ["sh", "-c", "exec gunicorn wsgi:app -w ${GUNICORN_WORKERS:-1} -k gthread --threads ${GUNICORN_THREADS:-64} --timeout 120 -b 0.0.0.0:5000 --access-logfile - --error-logfile -"]
