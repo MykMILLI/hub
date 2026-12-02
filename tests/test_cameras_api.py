@@ -336,7 +336,7 @@ def test_ptz_blocks_new_movement_after_stop_failure(client, monkeypatch):
         call_index['value'] += 1
         if 'cmd=Login' in url:
             return FakeResponse([{'code': 0, 'value': {'Token': {'name': f"tok-{call_index['value']}"}}}])
-        if call_index['value'] >= 4:
+        if (json or [{}])[0].get('param', {}).get('op') == 'Stop':
             raise RuntimeError('camera unreachable')
         return FakeResponse([{'code': 0, 'value': {'rspCode': 200}}])
 
@@ -425,6 +425,8 @@ def test_ptz_reuses_one_camera_login(client, monkeypatch):
 def test_presets_list_go_and_save(client, monkeypatch):
     calls = []
     monkeypatch.setattr('app.blueprints.cameras.requests.post', _fake_camera(calls))
+    with client.session_transaction() as session:
+        session['current_member'] = 'Avery'
     assert client.get('/api/cameras/front/presets').status_code == 403     # not a camera admin
     with client.session_transaction() as session:
         session['current_member'] = 'Rachel'
