@@ -24,6 +24,8 @@
     .ibtn { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; cursor: pointer; font-size: 1.05rem; }
     .ibtn.on { background: var(--purple); border-color: var(--purple); }
     .orb { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, var(--purple) 55%, var(--pink) 100%); box-shadow: 0 0 18px rgba(139,92,246,.7); }
+    .orbc { display: inline-block; width: 2.5rem; height: 2.5rem; flex: 0 0 auto; }
+    .orbc.hero { display: block; width: min(13rem, 56vw); height: min(13rem, 56vw); margin: 0 auto .4rem; }
     .orb.big { width: 5rem; height: 5rem; margin: 0 auto 1.2rem; animation: breathe 4s ease-in-out infinite; }
     .orb.thinking { animation: breathe 1s ease-in-out infinite; }
     @keyframes breathe { 50% { transform: scale(1.08); box-shadow: 0 0 36px rgba(236,72,153,.6); } }
@@ -92,14 +94,14 @@
 <body>
   <header>
     <button class="ibtn" type="button" id="menuBtn" aria-label="Conversations">☰</button>
-    <h1><span class="orb" aria-hidden="true"></span> Mavae</h1>
+    <h1><span class="orbc" id="faceSm" aria-hidden="true"></span> Mavae</h1>
     <button class="ibtn" type="button" id="voiceBtn" aria-label="Read answers aloud" title="Read answers aloud">🔈</button>
     <button class="ibtn" type="button" id="newBtn" aria-label="New chat" title="New chat">＋</button>
   </header>
 
   <main id="main"><div class="wrap" id="thread">
     <section class="hello" id="hello">
-      <div class="orb big" aria-hidden="true"></div>
+      <div class="orbc hero" id="faceHero" aria-hidden="true"></div>
       <h2 id="helloTitle">Hi!</h2>
       <p>Ask me anything: the family's day, the house, or the wider world.</p>
       <div class="suggest">
@@ -107,6 +109,8 @@
         <button type="button" data-suggest="What's the weather going to be like tomorrow?">🌤️ Tomorrow's weather<small>I'll look it up</small></button>
         <button type="button" data-suggest="Add milk and eggs to the grocery list">🛒 Add to the grocery list<small>"Add milk and eggs"</small></button>
         <button type="button" data-suggest="Pick up where we left off">🕘 Pick up where we left off<small>Our last conversation</small></button>
+        <button type="button" data-suggest="Help me get ready for my IT priorities meeting">💼 Prep a work meeting<small>Priorities, questions, follow-ups</small></button>
+        <button type="button" data-suggest="I need to work out a budget. Ask me what you need to know.">🧮 Work out a budget<small>Costs, totals, three-year view</small></button>
       </div>
     </section>
   </div></main>
@@ -128,6 +132,7 @@
     <div class="links">
       <a href="/mavae">📟 Mavae Home screen</a>
       <a href="/mavae/send">📣 Message a Mavae device</a>
+      <a href="#" id="driveBtn">📁 Connect my Drive</a>
       <a href="/">☰ Home Hub</a>
     </div>
   </nav>
@@ -140,6 +145,8 @@
   <div class="toast" id="toast"></div>
 
   {% if actor_name %}{% include '_mavae.html' %}{% endif %}
+  <script src="/static/js/mavae_orb.js"></script>
+  <script src="/static/js/mavae_stream.js"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -147,8 +154,11 @@
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
     if (!ME) { location.href = '/login?next=/mavae/app'; return; }
-    const state = { id: Number(new URLSearchParams(location.search).get('c')) || null, history: [], pending: null, busy: false,
+    const state = { stop: null, id: Number(new URLSearchParams(location.search).get('c')) || null, history: [], pending: null, busy: false,
       voice: store.get('mavaeAppVoice', '1') === '1', convos: [], sending: '' };
+    // Her face: a plasma globe with a cube at its heart. It always moves, and follows what she is doing.
+    const faces = ['faceSm', 'faceHero'].map((id) => (window.MavaeOrb ? window.MavaeOrb.mount($(id), { state: 'idle' }) : null)).filter(Boolean);
+    const face = (s) => faces.forEach((f) => f.setState(s));
     const first = /^(administrator|admin)$/i.test(ME) ? 'there' : ME.split(' ')[0];
     const h = new Date().getHours();
     $('helloTitle').textContent = `${h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${first}.`;
@@ -215,11 +225,27 @@
       $('input').value = ''; autosize();
       const el = addTurn(text, speaker && speaker !== ME ? `${speaker} asked` : '');
       let data;
+      let spoken = false;
+      const payload = { message: text, history: state.history.slice(-10), page: '/mavae/app', pending: state.pending, speaker: speaker || null,
+        conversation_id: state.id, surface: 'app' };
+      const view = el.querySelector('.body');
+      let shownSomething = false;
       try {
-        data = await api('/api/mavae/chat', { method: 'POST', body: JSON.stringify({
-          message: text, history: state.history.slice(-10), page: '/mavae/app', pending: state.pending, speaker: speaker || null,
-          conversation_id: state.id, surface: 'app' }) });
-      } catch (err) { data = { error: err.message }; }
+        // Her answer appears sentence by sentence, each one as its voice starts.
+        const out = await window.MavaeStream.ask({
+          url: '/api/mavae/chat/stream', body: payload, voice: state.voice, speechUrl: '/api/mavae/speech',
+          onReveal: (t) => { if (t) { shownSomething = true; view.textContent = t; scrollDown(); } },
+          onState: face,
+        });
+        data = out.data; spoken = state.voice; state.stop = out.stop;
+      } catch (err) {
+        face('idle');
+        if (err.code === 401) { location.href = '/login?next=/mavae/app'; return; }
+        try {
+          if (shownSomething) throw err;
+          data = await api('/api/mavae/chat', { method: 'POST', body: JSON.stringify(payload) });
+        } catch (err2) { data = { error: err2.message }; }
+      }
       state.pending = data.pending || null;
       if (data.conversation_id && data.conversation_id !== state.id) { state.id = data.conversation_id; history.replaceState(null, '', `/mavae/app?c=${state.id}`); loadConvos(); }
       if (data.resume && data.resume.turns) { renderConversation(data.resume.turns); }
@@ -237,7 +263,7 @@
       } else {
         fillTurn(el, data);
       }
-      if (data.text) { state.history.push({ role: 'assistant', text: data.text }); if (state.voice) speak(data.text, data.mood); }
+      if (data.text) { state.history.push({ role: 'assistant', text: data.text }); if (state.voice && !spoken) speak(data.text, data.mood); }
       state.busy = false; $('sendBtn').disabled = !$('input').value.trim();
       if (data.actions && data.actions.some((a) => a.open)) toast('Tap the link to open it');
     }
@@ -275,12 +301,12 @@
       }
     }
     function paintVoice() { $('voiceBtn').classList.toggle('on', state.voice); $('voiceBtn').textContent = state.voice ? '🔊' : '🔈'; }
-    $('voiceBtn').addEventListener('click', () => { state.voice = !state.voice; store.set('mavaeAppVoice', state.voice ? '1' : '0'); if (!state.voice && player) player.pause(); paintVoice(); });
+    $('voiceBtn').addEventListener('click', () => { state.voice = !state.voice; store.set('mavaeAppVoice', state.voice ? '1' : '0'); if (!state.voice) { if (player) player.pause(); if (state.stop) state.stop(); } paintVoice(); });
     paintVoice();
 
     // ---------------------------------------------------------------- talking (Mavae's ears, push to talk)
     const mic = { ws: null, stop: null, live: false, rec: null };
-    function setLive(on, hint) { mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
+    function setLive(on, hint) { face(on ? 'listening' : 'idle'); mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
     function stopTalking() {
       if (mic.stop) { mic.stop(); mic.stop = null; }
       if (mic.ws) { try { mic.ws.close(); } catch (_) {} mic.ws = null; }
@@ -323,6 +349,7 @@
     $('micBtn').addEventListener('click', async () => {
       if (mic.live) { stopTalking(); return; }
       if (player) player.pause();
+      if (state.stop) state.stop();
       let heard = null;
       try { heard = await talkWithEars(); }
       catch (_) {
@@ -402,6 +429,31 @@
       catch (err) { toast(err.message); }
     });
     $('sendCancel').addEventListener('click', closeDrawer);
+
+    // ---------------------------------------------------------------- connect Drive (sign in once; no commands to remember)
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const driveCall = (action) => api('/api/mavae/drive/connect', { method: 'POST', body: JSON.stringify({ action }) });
+    function paintDrive(linked) { $('driveBtn').textContent = linked ? '📁 Drive connected ✓' : '📁 Connect my Drive'; $('driveBtn').dataset.linked = linked ? '1' : ''; }
+    async function waitForDrive() {
+      for (let i = 0; i < 100; i++) {
+        await sleep(3000);
+        const r = await driveCall('status').catch(() => null);
+        if (r && r.linked) { paintDrive(true); toast('Drive connected. Ask me to find or save anything.'); return; }
+      }
+    }
+    $('driveBtn').addEventListener('click', async (e) => {
+      e.preventDefault();
+      if ($('driveBtn').dataset.linked) { toast('Your Drive is already connected'); return; }
+      try {
+        const r = await driveCall('link');
+        if (r.linked) { paintDrive(true); toast('Your Drive is already connected'); return; }
+        if (!r.link) { toast("Drive isn't set up for me yet"); return; }
+        window.open(r.link, '_blank', 'noopener');
+        toast('Sign in to Drive, then tap "Link Mavae". I\'ll notice.');
+        waitForDrive();
+      } catch (err) { toast(err.message); }
+    });
+    driveCall('status').then((r) => paintDrive(!!(r && r.linked))).catch(() => {});
 
     // ---------------------------------------------------------------- start
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

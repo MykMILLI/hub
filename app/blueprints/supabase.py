@@ -315,3 +315,36 @@ def go_millitop():
     base = app_url.split('#', 1)[0]
     joiner = '&' if '?' in base else '?'
     return redirect(f"{base}{joiner}sso={token}")
+
+
+def _drive_app_url() -> str:
+    import os
+    cfg = current_app.config.get('HOMEHUB_CONFIG', {}) or {}
+    drive = cfg.get('drive') if isinstance(cfg.get('drive'), dict) else {}
+    return str(os.environ.get('DRIVE_APP_URL') or drive.get('app_url') or 'https://files.millitop.net').strip().rstrip('/')
+
+
+@main_bp.route('/go/drive', methods=['GET'])
+def go_drive():
+    """Opens Drive signed in as the same person (single sign-on through Supabase).
+
+    ?to=/meetings opens a page inside Drive. Drive redeems the one-time token
+    at /login?sso=..., which works once and expires.
+    """
+    from flask import redirect
+    from urllib.parse import urlencode
+    app_url = _drive_app_url()
+    target = _safe_next(request.args.get('to') or '/')
+    email = str(session.get('supabase_email') or '').strip()
+    token = supabase_service.one_time_sign_in_hash(email) if email else None
+    if not token:
+        if not email:
+            reason = 'this session has no sign-in email (signed in with a PIN, not email and password)'
+        elif not supabase_service._admin_ready():
+            reason = "Home Hub has no Supabase service role key, so it can't make one-time sign-in links"
+        else:
+            reason = f'Supabase would not make a sign-in link for {email}'
+        current_app.logger.warning('Open Drive: not signed in automatically: %s', reason)
+        return redirect(f"{app_url}/login?{urlencode({'redirect': target})}")
+    current_app.logger.info('Open Drive: one-time sign-in link made for %s', email)
+    return redirect(f"{app_url}/login?{urlencode({'sso': token, 'redirect': target})}")

@@ -149,8 +149,16 @@
 
   var speechToken = 0;
 
+  // Her face in the panel header: a plasma globe that follows what she is doing.
+  var orb = null;
+  try { var faceEl = document.getElementById('mavaeFace'); if (faceEl && window.MavaeOrb) orb = window.MavaeOrb.mount(faceEl, { state: 'idle' }); } catch (_) { orb = null; }
+  function orbState(st) { if (orb) { try { orb.setState(st); } catch (_) {} } }
+  var streamAbort = null;
+
   function stopSpeaking() {
     speechToken++;
+    if (streamAbort) { try { streamAbort.abort(); } catch (_) {} streamAbort = null; }
+    orbState('idle');
     if (audio) { try { audio.pause(); } catch (_) {} audio = null; }
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (_) {} }
     fab.classList.remove('speaking');
@@ -456,15 +464,37 @@
     var sentPending = pending;
     pending = null;
     lastAsked = text;
-    fetch('/api/mavae/chat', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null,
-        conversation_id: conversationId, surface: surface() })
-    }).then(function (r) { return r.json().catch(function () { return {}; }); })
+    var payload = { message: text, history: history.slice(-8), page: location.pathname, pending: sentPending, speaker: speaker || null,
+      conversation_id: conversationId, surface: surface() };
+    var live = null;       // the bubble her words are appearing in as she speaks
+    var streamedOk = false;
+    function plainChat() {
+      return fetch('/api/mavae/chat', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      }).then(function (r) { return r.json().catch(function () { return {}; }); });
+    }
+    var getData;
+    if (window.MavaeStream && window.MavaeStream.ask && window.fetch && window.AbortController) {
+      streamAbort = new AbortController();
+      orbState('thinking');
+      getData = window.MavaeStream.ask({
+        url: '/api/mavae/chat/stream', body: payload, voice: voiceOn, speechUrl: '/api/mavae/speech', signal: streamAbort.signal,
+        onReveal: function (t) {
+          if (!t) return;
+          if (!live) { waiting.remove(); live = bubble('', false); }
+          live.textContent = t; streamedOk = true; log.scrollTop = log.scrollHeight;
+        },
+        onState: function (st) { orbState(st); if (st === 'speaking') fab.classList.add('speaking'); }
+      }).then(function (out) { streamAbort = null; return out.data; },
+        function (err) { streamAbort = null; if (streamedOk || (err && err.name === 'AbortError')) throw err; return plainChat(); });
+    } else {
+      getData = plainChat();
+    }
+    getData
       .then(function (data) {
         waiting.remove();
+        orbState('idle'); fab.classList.remove('speaking');
         var answer = data.text || data.error || 'Sorry, I lost my train of thought. Could you say that again?';
         history.push({ role: 'user', text: text });
         currentMood = data.mood || null;
@@ -482,19 +512,23 @@
           return;
         }
         if (undoFirst) runUndo(undoFirst).then(function () { changed('undo'); }, function () {});
-        var reply = bubble('', false);
+        var reply = live || bubble('', false);
         history.push({ role: 'assistant', text: answer });
-        present(reply, answer, function () {
+        var extras = function () {
           addChoices(reply, data.choices);
           addLinks(reply, data.actions);
           addSources(reply, data.sources);
-        });
+        };
+        if (live) { if (reply.textContent !== answer) reply.textContent = answer; extras(); } // already shown and spoken, in step
+        else present(reply, answer, extras);
         var go = (data.actions || []).filter(function (a) { return a.open; })[0];
         if (go) setTimeout(function () { location.href = go.url; }, 1200);
       })
-      .catch(function () {
+      .catch(function (err) {
         waiting.remove();
-        bubble('I can’t reach Home Hub right now. Give me a moment and try again?', false);
+        orbState('idle'); fab.classList.remove('speaking');
+        if (err && err.name === 'AbortError') return;
+        if (!live) bubble('I can’t reach Home Hub right now. Give me a moment and try again?', false);
       })
       .then(function () { busy = false; });
   }

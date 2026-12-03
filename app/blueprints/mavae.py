@@ -259,7 +259,8 @@ def api_mavae_chat():
     return jsonify(payload)
 
 
-def _mavae_chat_core():
+def _mavae_chat_core(stream_ctx=None):
+    """stream_ctx: when given, stop right before asking MILLITOP and hand back what is needed to stream it."""
     member = (session.get('current_member') or '').strip()
     if not member:
         return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
@@ -311,6 +312,10 @@ def _mavae_chat_core():
 
     if not key:
         return jsonify({'ok': True, 'text': "I'm not set up in Home Hub yet. Ask your admin to add the MILLITOP bridge key.", 'actions': []})
+    if stream_ctx is not None:
+        stream_ctx.update(message=message, history=history, page=page, url=url, key=key, who=who, member=member,
+                          surface='app' if data.get('surface') == 'app' else 'voice', home=_safe_context(mavae_actions, member))
+        return None
     try:
         response = requests.post(
             f"{url}/api/hub/mavae",
@@ -336,6 +341,12 @@ def _mavae_chat_core():
     if response.status_code >= 400 or not isinstance(reply, dict):
         error = reply.get('error') if isinstance(reply, dict) else None
         return jsonify({'ok': True, 'text': error or "I couldn't answer that right now. Try again in a moment.", 'actions': []})
+    return jsonify(_finish_reply(reply, member, url, key, who))
+
+
+def _finish_reply(reply: dict, member: str, url: str, key: str, who: dict) -> dict:
+    """Turn MILLITOP's answer into Home Hub's reply: carry out intents, learn from corrections, clean it up."""
+    from ..services import mavae_actions
     # She learned from a correction: say so, and redo it the right way if asked.
     if reply.get('learned') is not None or reply.get('redo') or reply.get('undo_last'):
         said = str(reply.get('text') or '')[:600]
@@ -350,8 +361,8 @@ def _mavae_chat_core():
         if planned:
             planned['text'] = f"{said} {planned['text']}".strip()
             planned['undo_last'] = undo_last
-            return jsonify(planned)
-        return jsonify({'ok': True, 'text': said or 'Thanks for telling me!', 'actions': [], 'choices': [], 'pending': None,
+            return (planned)
+        return ({'ok': True, 'text': said or 'Thanks for telling me!', 'actions': [], 'choices': [], 'pending': None,
                         'do': None, 'undo_last': undo_last})
     intent = reply.get('intent') if isinstance(reply.get('intent'), dict) else None
     if intent:
@@ -361,8 +372,8 @@ def _mavae_chat_core():
             current_app.logger.exception('Mavae intent failed')
             planned = None
         if planned:
-            return jsonify(planned)
-    return jsonify({
+            return (planned)
+    return ({
         'ok': True,
         'text': str(reply.get('text') or '')[:1500],
         'actions': _clean_actions(reply.get('actions')),
@@ -392,6 +403,111 @@ def _safe_context(actions_module, member: str) -> dict:
         return actions_module.context_for_ai(member)
     except Exception:
         return {}
+
+
+@main_bp.route('/api/mavae/chat/stream', methods=['POST'])
+def api_mavae_chat_stream():
+    """Same as /api/mavae/chat, but the answer arrives as server-sent events while she writes it:
+    {type: 'delta', text} then {type: 'done', ...the usual reply}. Instant answers (lists, chores,
+    sums) come back as a single 'done'."""
+    import json
+    from flask import stream_with_context
+    from . import mavae_conversations as convo
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
+    data = request.get_json(silent=True) or {}
+    who_name = _speaking(member, data.get('speaker'))
+    message = str(data.get('message') or '').strip()[:800]
+    headers = {'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no'}
+
+    def sse(obj):
+        return f"data: {json.dumps(obj)}\n\n"
+
+    def only(payload):
+        return Response(sse({'type': 'done', **payload}), mimetype='text/event-stream', headers=headers)
+
+    resumed = convo.maybe_resume(who_name, message, data.get('conversation_id'))
+    if resumed:
+        return only(resumed)
+    conversation = convo.open_conversation(who_name, data.get('conversation_id'), data.get('surface'))
+    if conversation is not None and not data.get('history'):
+        data['history'] = convo.history_for(conversation)
+
+    def remember(payload):
+        if conversation is not None and isinstance(payload, dict) and message:
+            convo.save_exchange(conversation, who_name, message, payload)
+            payload['conversation_id'] = conversation.id
+            payload['conversation_title'] = conversation.title
+        return payload
+
+    ctx: dict = {}
+    early = _mavae_chat_core(stream_ctx=ctx)
+    if early is not None:
+        response, status = (early if isinstance(early, tuple) else (early, 200))
+        if status >= 400:
+            return early
+        return only(remember(response.get_json(silent=True) or {}))
+
+    def generate():
+        final = None
+        try:
+            with requests.post(f"{ctx['url']}/api/hub/mavae/stream",
+                               json={'message': ctx['message'], 'history': ctx['history'], 'page': ctx['page'], **ctx['who'],
+                                     'surface': ctx['surface'], 'home': ctx['home']},
+                               headers={'x-hub-key': ctx['key'], 'User-Agent': 'HomeHub-Mavae/1'},
+                               stream=True, timeout=(5, 70)) as upstream:
+                if upstream.status_code != 200:
+                    raise requests.RequestException(f"status {upstream.status_code}")
+                for line in upstream.iter_lines(chunk_size=None, decode_unicode=True):
+                    if not line or not line.startswith('data: '):
+                        continue
+                    try:
+                        event = json.loads(line[6:])
+                    except ValueError:
+                        continue
+                    if event.get('type') == 'delta':
+                        yield sse({'type': 'delta', 'text': str(event.get('text') or '')[:2000]})
+                    elif event.get('type') == 'done':
+                        final = {k: v for k, v in event.items() if k != 'type'}
+        except requests.RequestException as error:
+            current_app.logger.warning('Mavae stream: MILLITOP at %s failed: %s', ctx['url'], error)
+        if final is None:
+            payload = {'ok': True, 'text': "Sorry, I'm thinking slowly right now. Could you ask me again in a moment?", 'actions': []}
+        else:
+            try:
+                payload = _finish_reply(final, ctx['member'], ctx['url'], ctx['key'], ctx['who'])
+            except Exception:
+                current_app.logger.exception('Mavae stream: finishing the reply failed')
+                payload = {'ok': True, 'text': str(final.get('text') or '')[:1500], 'actions': []}
+        yield sse({'type': 'done', **remember(payload)})
+
+    return Response(stream_with_context(generate()), mimetype='text/event-stream', headers=headers)
+
+
+@main_bp.route('/api/mavae/drive/connect', methods=['POST'])
+def api_mavae_drive_connect():
+    """Connect Mavae to this person's Drive by signing in to Drive once. 'link' returns the Drive sign-in
+    link to open; 'status' says whether it has been linked yet (the page polls it)."""
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    data = request.get_json(silent=True) or {}
+    url, key = _bridge()
+    if not key:
+        return jsonify({'ok': False, 'error': "Mavae isn't connected to MILLITOP yet."}), 503
+    try:
+        response = requests.post(f"{url}/api/hub/mavae/drive",
+                                 json={'action': 'status' if data.get('action') == 'status' else 'link', **_who(_speaking(member, None))},
+                                 headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=15)
+        reply = response.json()
+    except (requests.RequestException, ValueError):
+        return jsonify({'ok': False, 'error': "I can't reach Drive right now."}), 502
+    if response.status_code != 200 or not isinstance(reply, dict):
+        return jsonify({'ok': False, 'error': str(reply.get('error') if isinstance(reply, dict) else '') or "I couldn't start that just now."}), 502
+    link = str(reply.get('link') or '')
+    return jsonify({'ok': True, 'available': reply.get('available') is not False, 'linked': reply.get('linked') is True,
+                    'link': link if re.match(r'^https://[^\s]{4,600}$', link) else None})
 
 
 @main_bp.route('/api/mavae/feedback', methods=['POST'])
