@@ -355,6 +355,29 @@
         return data.item && data.item.id ? [['DELETE', '/api/chores/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]] : [];
       });
     },
+    'todo.add': function (plan) {
+      var undo = [];
+      return (plan.items || []).reduce(function (chain, text) {
+        return chain.then(function () {
+          return call('POST', '/api/chores', { description: text, creator: actingAs, task_type: 'todo', assignees: plan.assignees || [actingAs], tags: [] }).then(function (data) {
+            if (data.item && data.item.id) undo.push(['DELETE', '/api/chores/' + data.item.id + '?user=' + encodeURIComponent(actingAs)]);
+          });
+        });
+      }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
+    },
+    'agenda.add': function (plan) {
+      var undo = [];
+      return (plan.entries || []).reduce(function (chain, e) {
+        return chain.then(function () {
+          return call('POST', '/api/daily-agenda/entries', {
+            member_name: plan.member || actingAs, date: e.date, start_time: e.start_time, end_time: e.end_time || '',
+            location_name: e.location_name, location_address: e.location_address || '', details: e.details || ''
+          }).then(function (data) {
+            if (data.entry && data.entry.id) undo.push(['DELETE', '/api/daily-agenda/entries/' + data.entry.id]);
+          });
+        });
+      }, Promise.resolve()).then(function () { return undo; }, function (err) { err.undo = undo; throw err; });
+    },
     'memo.add': function (plan) {
       return call('POST', '/api/home-screen/memos', { text: plan.text, visibility: plan.visibility, for: plan['for'] || [] }).then(function (data) {
         return data.memo && data.memo.id ? [['POST', '/api/home-screen/memos/' + data.memo.id + '/done', {}]] : [];

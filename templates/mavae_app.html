@@ -447,7 +447,7 @@
       try {
         const r = await driveCall('link');
         if (r.linked) { paintDrive(true); toast('Your Drive is already connected'); return; }
-        if (!r.link) { toast("Drive isn't set up for me yet"); return; }
+        if (!r.link) { toast(r.available === false ? "Drive isn't switched on in MILLITOP yet (Mavae Drive is off on the server)" : (r.message || "I couldn't start the Drive link just now. Try again in a minute.")); return; }
         window.open(r.link, '_blank', 'noopener');
         toast('Sign in to Drive, then tap "Link Mavae". I\'ll notice.');
         waitForDrive();
@@ -460,6 +460,13 @@
     if (state.id) openConversation(state.id);
     loadConvos();
     autosize();
+    // Opened from another app with something to ask (e.g. Drive Meetings: "?ask=Prep me for this meeting…").
+    // It is sent once, then removed from the address so a refresh doesn't ask again.
+    const preset = new URLSearchParams(location.search).get('ask');
+    if (preset && preset.trim()) {
+      history.replaceState(null, '', location.pathname);
+      setTimeout(() => ask(preset.trim().slice(0, 3500)), 500);
+    }
   })();
   </script>
 </body>

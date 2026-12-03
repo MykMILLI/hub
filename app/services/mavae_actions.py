@@ -312,6 +312,61 @@ def _chore_plan(actor: str, text: str, who: str = '', task_type: str = 'chore', 
                   actions=[{'label': 'Open chores', 'url': '/chores', 'open': False}])
 
 
+def _todo_plan(actor: str, items: list[str]) -> dict:
+    """Meeting follow-ups (or anything they said) as to-dos on their own list, which shows in their daily agenda."""
+    if not can_access_app_module('chores', actor):
+        return _reply("I'd add those for you, but chores and to-dos aren't open to you yet. Mykal or Rachel can turn them on.")
+    items = [_clean_text(i, 200) for i in items if _clean_text(i, 200)][:MAX_ITEMS]
+    if not items:
+        return _reply(_pick('Sure! Which to-dos should I add?', 'Of course. What should go on your list?'))
+    items = [i[:1].upper() + i[1:] for i in items]
+    things = _join([f'“{i}”' for i in items[:4]]) + (f' and {len(items) - 4} more' if len(items) > 4 else '')
+    done = _pick(f'Done. {things} {"is" if len(items) == 1 else "are"} on your to-do list now.',
+                 f'Added to your list: {things}. They’ll show up in your day.')
+    return _reply(done, do={'kind': 'todo.add', 'items': items, 'assignees': [actor]},
+                  actions=[{'label': 'Open my day', 'url': '/daily-agenda', 'open': False}])
+
+
+_DATE_RX = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+_TIME_RX = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+
+
+def _agenda_plan(actor: str, entries: list) -> dict:
+    """Somewhere they need to be, at a day and time: it goes on their daily agenda, and Home Hub puts it on the
+    family calendar from there, so the family knows where they are. Nothing is guessed: a missing day or time is asked for."""
+    if not can_access_app_module('daily_agenda', actor):
+        return _reply("I'd put that on your agenda, but the daily agenda isn't open to you yet. Mykal or Rachel can turn it on.")
+    good: list[dict] = []
+    missing: list[str] = []
+    for raw in entries[:8] if isinstance(entries, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        title = _clean_text(raw.get('title') or raw.get('details') or '', 160)
+        place = _clean_text(raw.get('place') or '', 300)
+        date, start, end = str(raw.get('date') or '').strip(), str(raw.get('time') or '').strip(), str(raw.get('end') or '').strip()
+        if not (title or place):
+            continue
+        if not (_DATE_RX.match(date) and _TIME_RX.match(start)):
+            missing.append(title or place)
+            continue
+        if end and not (_TIME_RX.match(end) and end > start):
+            end = ''
+        good.append({'date': date, 'start_time': start, 'end_time': end or None, 'location_name': title or place,
+                     'location_address': place if title else '', 'details': _clean_text(raw.get('details') or '', 300)})
+    if not good:
+        if missing:
+            return _reply(_pick(f'What day and time should I put “{missing[0]}” on your agenda? I don’t want to guess.',
+                                f'I need a day and a start time for “{missing[0]}” before I can add it.'))
+        return _reply(_pick('Sure! Where do you need to be, and when?', 'Of course. What’s the place and the day and time?'))
+    names = _join([f'“{g["location_name"]}”' for g in good[:3]]) + (f' and {len(good) - 3} more' if len(good) > 3 else '')
+    done = _pick(f'Done. {names} {"is" if len(good) == 1 else "are"} on your agenda, and the family calendar shows where you’ll be.',
+                 f'Added {names} to your day. The family can see it on the calendar.')
+    if missing:
+        done += f' I held back “{missing[0]}” because I need its day and time.'
+    return _reply(done, do={'kind': 'agenda.add', 'member': actor, 'entries': good},
+                  actions=[{'label': 'Open my day', 'url': '/daily-agenda', 'open': False}])
+
+
 _AUDIENCE_EVERYONE = {'everyone', 'everybody', 'all', 'the whole family', 'whole family', 'everyone (with extended family)', 'all of us', 'the family and extended family'}
 _AUDIENCE_HOUSE = {'the family', 'family', 'the house', 'household', 'the household', 'home', 'the household only', 'just the household', 'just the house', 'the kids and parents'}
 
@@ -549,6 +604,14 @@ def handle_intent(intent: dict, actor: str) -> dict | None:
     if tool == 'chore.add':
         return _chore_plan(actor, _clean_text(intent.get('text') or '', 200), _clean_text(intent.get('who') or '', 80),
                            'todo' if str(intent.get('type') or '') == 'todo' else 'chore')
+    if tool == 'todo.add':
+        raw = intent.get('items')
+        return _todo_plan(actor, raw if isinstance(raw, list) else split_items(str(raw or '')))
+    if tool == 'agenda.add':
+        entries = intent.get('entries')
+        if not isinstance(entries, list):
+            entries = [intent]
+        return _agenda_plan(actor, entries)
     if tool == 'memo.add':
         return _memo_plan(actor, _clean_text(intent.get('text') or '', 500), _clean_text(intent.get('who') or '', 80))
     if tool == 'star.give':

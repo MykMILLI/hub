@@ -410,3 +410,58 @@ def test_settings_links_to_voice_training(client):
     as_member(client, 'Rachel')
     page = client.get('/settings').data.decode()
     assert 'href="/mavae/voice"' in page and 'Teach Mavae my voice' in page
+
+
+def test_meeting_follow_ups_become_todos_on_my_own_list(app):
+    from app.services import mavae_actions
+
+    with app.app_context():
+        plan = mavae_actions.handle_intent({'tool': 'todo.add', 'items': ['order cables', 'Confirm cutover date', '  ']}, 'Mykal')
+        assert plan['do']['kind'] == 'todo.add'
+        assert plan['do']['items'] == ['Order cables', 'Confirm cutover date']
+        assert plan['do']['assignees'] == ['Mykal']
+        assert 'order cables' in plan['text'].lower()
+        empty = mavae_actions.handle_intent({'tool': 'todo.add', 'items': []}, 'Mykal')
+        assert empty['do'] is None
+
+
+def test_a_place_with_a_day_and_time_goes_on_the_agenda_and_nothing_is_guessed(app):
+    from app.services import mavae_actions
+
+    with app.app_context():
+        plan = mavae_actions.handle_intent({'tool': 'agenda.add', 'entries': [
+            {'title': 'Walk the annex', 'place': 'Annex, 12 Main St', 'date': '2026-12-10', 'time': '09:30'},
+            {'title': 'Pick up cables', 'place': 'Micro Center', 'date': '', 'time': ''},
+        ]}, 'Mykal')
+        assert plan['do']['kind'] == 'agenda.add'
+        assert plan['do']['member'] == 'Mykal'
+        assert len(plan['do']['entries']) == 1
+        entry = plan['do']['entries'][0]
+        assert entry['location_name'] == 'Walk the annex'
+        assert entry['location_address'] == 'Annex, 12 Main St'
+        assert (entry['date'], entry['start_time']) == ('2026-12-10', '09:30')
+        assert 'family' in plan['text'].lower()
+        assert 'pick up cables' in plan['text'].lower()  # held back, and said so
+
+        asked = mavae_actions.handle_intent({'tool': 'agenda.add', 'entries': [{'title': 'Dentist', 'date': '', 'time': ''}]}, 'Mykal')
+        assert asked['do'] is None
+        assert 'day and' in asked['text'].lower() or 'start time' in asked['text'].lower()
+
+        bad = mavae_actions.handle_intent({'tool': 'agenda.add', 'entries': [
+            {'title': 'Visit', 'place': 'Site', 'date': '2026-13-45', 'time': '25:99'}]}, 'Mykal')
+        assert bad['do'] is None
+
+
+def test_the_agenda_creates_the_family_calendar_event_the_plan_relies_on(client):
+    """The browser carries the plan out through the normal agenda endpoint; that is what shows it to the family."""
+    from app.models import FamilyCalendarEvent
+
+    as_member(client, 'Mykal')
+    resp = client.post('/api/daily-agenda/entries', json={
+        'member_name': 'Mykal', 'date': '2026-12-10', 'start_time': '09:30', 'end_time': '',
+        'location_name': 'Walk the annex', 'location_address': 'Annex, 12 Main St', 'details': ''})
+    assert resp.status_code == 201
+    event = FamilyCalendarEvent.query.filter_by(start_date=__import__('datetime').date(2026, 12, 10)).first()
+    assert event is not None
+    assert event.visibility == 'family'
+    assert 'Walk the annex' in event.title

@@ -506,8 +506,11 @@ def api_mavae_drive_connect():
     if response.status_code != 200 or not isinstance(reply, dict):
         return jsonify({'ok': False, 'error': str(reply.get('error') if isinstance(reply, dict) else '') or "I couldn't start that just now."}), 502
     link = str(reply.get('link') or '')
+    # MILLITOP's own words say why a link could not be made (not set up, whose Drive, ...); pass them on.
+    message = str(reply.get('text') or '')[:300] if reply.get('linked') is not True else ''
     return jsonify({'ok': True, 'available': reply.get('available') is not False, 'linked': reply.get('linked') is True,
-                    'link': link if re.match(r'^https://[^\s]{4,600}$', link) else None})
+                    'link': link if re.match(r'^https://[^\s]{4,600}$', link) else None,
+                    'message': message if message not in ('linked', 'waiting') else ''})
 
 
 @main_bp.route('/api/mavae/feedback', methods=['POST'])
