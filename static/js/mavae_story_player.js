@@ -59,7 +59,7 @@
   // ------------------------------------------------------------------ player
   const player = {
     mode: 'story', story: null, lessonId: null, queue: [], index: 0, hasMore: false,
-    paused: false, token: 0, audio: new Audio(), utterance: null, resume: null
+    paused: false, token: 0, audio: new Audio(), resume: null
   };
 
   function setStatus(text) { $('msStatus').textContent = text || ''; }
@@ -93,24 +93,13 @@
         if (token !== player.token) return resolve();
         if (url) {
           player.audio.src = url;
-          player.audio.onended = () => resolve();
-          player.audio.onerror = () => resolve();
-          if (!player.paused) player.audio.play().catch(() => resolve());
+          player.audio.onended = () => resolve('played');
+          player.audio.onerror = () => resolve('novoice');
+          if (!player.paused) player.audio.play().catch(() => resolve('novoice'));
           return;
         }
-        if (!('speechSynthesis' in window)) return setTimeout(resolve, 1500);
-        const u = new SpeechSynthesisUtterance(segment.text);
-        // Some browsers never fire "end" (no voices installed): move on after about as long as it takes to say it.
-        const words = segment.text.split(/\s+/).length;
-        let guard = null;
-        const done = () => { clearTimeout(guard); resolve(); };
-        const arm = () => { clearTimeout(guard); guard = setTimeout(() => (player.paused ? arm() : done()), (words / 2.2 + 2) * 1000); };
-        u.onend = done;
-        u.onerror = done;
-        player.utterance = u;
-        window.speechSynthesis.speak(u);
-        arm();
-        if (player.paused) window.speechSynthesis.pause();
+        // Never another voice: stories are only ever read in Mavae's (and her characters') voices.
+        resolve('novoice');
       });
     });
   }
@@ -141,9 +130,21 @@
       player.queue.slice(player.index + 1, player.index + 3).forEach(voiceFor);
       player.queue.forEach((s, i) => s.line.classList.toggle('now', i === player.index));
       segment.line.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      await speak(segment, token);
+      let result = await speak(segment, token);
       forget(segment);
       if (token !== player.token) return;
+      if (result === 'novoice') {
+        await new Promise(r => setTimeout(r, 1500));
+        if (token !== player.token) return;
+        result = await speak(segment, token);
+        forget(segment);
+        if (token !== player.token) return;
+      }
+      if (result === 'novoice') {
+        pause(true);
+        setStatus('Mavae\'s voice isn\'t available right now. Press "Keep going" to try again.');
+        continue;
+      }
       player.index += 1;
     }
   }
@@ -151,7 +152,6 @@
   function stopSound() {
     player.audio.pause();
     player.audio.removeAttribute('src');
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
   function start(mode, response, extra = {}) {
@@ -171,10 +171,8 @@
     $('msPause').textContent = on ? 'Keep going' : 'Pause';
     if (on) {
       player.audio.pause();
-      if ('speechSynthesis' in window) window.speechSynthesis.pause();
     } else {
       if (player.audio.src && player.audio.paused && !player.audio.ended) player.audio.play().catch(() => {});
-      if ('speechSynthesis' in window) window.speechSynthesis.resume();
       if (player.resume) { const r = player.resume; player.resume = null; r(); }
     }
   }
