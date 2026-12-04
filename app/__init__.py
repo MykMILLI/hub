@@ -508,6 +508,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import invites  # noqa: F401
     from .blueprints import mavae_home  # noqa: F401
     from .blueprints import mavae_conversations  # noqa: F401
+    from .blueprints import mavae_study  # noqa: F401
     from .blueprints import notes  # noqa: F401
     from .blueprints import uploads  # noqa: F401
     from .blueprints import shortener  # noqa: F401
@@ -688,6 +689,7 @@ def create_app(test_config: dict | None = None):
             '/api/mavae/house': 'home_screen',
             '/api/mavae/conversations': 'home_screen',
             '/api/mavae/grownup': 'home_screen',
+            '/api/mavae/study': 'home_screen',
             '/api/access-tiers': 'settings',
             '/api/meal-planner': 'meal_planner',
             '/api/photos': 'photos',
