@@ -26,7 +26,7 @@ _ACTIONS = {
     'lesson.start': 300, 'lesson.ask': 180, 'lesson.check': 180, 'quiz.create': 300, 'quiz.get': 30,
     'quiz.submit': 180, 'assignment.create': 180, 'assignment.submit': 240, 'grades': 30,
     'report.card': 240, 'story.start': 300, 'story.next': 240, 'story.ask': 120, 'story.get': 30,
-    'story.list': 30, 'book.read': 120,
+    'story.list': 30, 'book.read': 120, 'story.audio': 30, 'audio.prepare': 30, 'audio.ready': 30,
 }
 _VOICE = re.compile(r'^[a-z]{2}_[a-z]{2,20}$')
 # Feelings a story line can carry (MILLITOP mavae-stories.mjs LINE_MOODS).

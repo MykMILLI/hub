@@ -76,13 +76,13 @@
     player.paused = false;
   }
 
-  function addLines(segments) {
-    for (const segment of segments) {
+  function addLines(segments, part = 0) {
+    for (const [partIndex, segment] of segments.entries()) {
       const line = el('p', 'ms-line');
       if (segment.speaker && segment.speaker !== 'Narrator') line.append(el('span', 'who', segment.speaker));
       line.append(document.createTextNode(segment.text));
       $('msStage').append(line);
-      player.queue.push({ ...segment, line });
+      player.queue.push({ ...segment, line, part, partIndex });
     }
   }
 
@@ -109,8 +109,40 @@
     return new Promise(resolve => { player.resume = resolve; });
   }
 
-  async function run(token) {
-    while (token === player.token) {
+  // Her storytelling voice is prepared ahead on the server; wait until enough is ready to play
+  // without stopping (the server works out how much that is), telling the listener how long.
+  function aboutTime(seconds) {
+    if (seconds < 60) return 'less than a minute';
+    const minutes = Math.ceil(seconds / 60);
+    return minutes === 1 ? 'about a minute' : `about ${minutes} minutes`;
+  }
+
+  async function untilVoiceReady(token) {
+    let prepared = false;
+    for (;;) {
+      const here = player.queue[player.index];
+      if (!here) return true;
+      let info;
+      try {
+        if (player.mode === 'story') {
+          info = await call('story.audio', { storyId: player.story.id, part: here.part, from: here.partIndex });
+        } else {
+          const segments = player.queue.slice(player.index).map(({ text, voice, mood }) => ({ text, voice, mood }));
+          if (!prepared) { await call('audio.prepare', { segments }); prepared = true; }
+          info = await call('audio.ready', { segments });
+        }
+      } catch (_) {
+        return token === player.token; // can't tell: just play (lines are voiced on demand)
+      }
+      if (token !== player.token) return false;
+      if (info.can_start) { setStatus(''); return true; }
+      setStatus(`Mavae is getting her storytelling voice ready… ${aboutTime(info.wait_seconds || 30)}. It will start by itself.`);
+      await new Promise(r => setTimeout(r, 8000));
+      if (token !== player.token) return false;
+    }
+  }
+
+  async function run(token) {    while (token === player.token) {
       await waitWhilePaused();
       if (token !== player.token) return;
       if (player.index >= player.queue.length) {
@@ -121,8 +153,9 @@
           if (token !== player.token) return;
           if (next.done || !next.part) { setStatus(next.say || 'The end.'); return; }
           player.hasMore = Boolean(next.has_more);
-          addLines(next.part.segments || []);
+          addLines(next.part.segments || [], next.part.position);
           setStatus('');
+          if (!(await untilVoiceReady(token))) return;
         } catch (error) { setStatus(error.message); return; }
         continue;
       }
@@ -160,10 +193,11 @@
     Object.assign(player, { mode, queue: [], index: 0, story: response.story || null, hasMore: Boolean(response.has_more), lessonId: extra.lessonId || null });
     showPlayer(extra.kind || (response.story && response.story.kind === 'book' ? 'Reading aloud' : 'Story'),
       extra.title || (response.story && response.story.title), response.story && response.story.cast);
-    addLines((response.part && response.part.segments) || extra.segments || []);
+    addLines((response.part && response.part.segments) || extra.segments || [], response.part ? response.part.position : 0);
     setStatus(response.story && response.story.note ? response.story.note : '');
     $('msPlayer').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    run(player.token);
+    const token = player.token;
+    untilVoiceReady(token).then(ok => { if (ok) run(token); });
   }
 
   function pause(on) {
