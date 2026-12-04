@@ -117,6 +117,8 @@ def test_kids_corner_lets_grown_ups_pick_the_listener_but_not_kids(app, sent):
     assert 'id="msListener"' in page and '<option value="Avery"' in page and 'data-start="story"' in page
     page = client(app, 'Avery').get('/mavae/stories').get_data(as_text=True)
     assert 'id="msListener"' not in page and 'id="msTell"' in page
+    # Mavae's chat opens tabs by path (chat links can't carry a query string).
+    assert 'data-start="learn"' in client(app, 'Avery').get('/mavae/stories/learn').get_data(as_text=True)
 
 
 def test_errors_from_mavae_come_back_readable(app, monkeypatch):

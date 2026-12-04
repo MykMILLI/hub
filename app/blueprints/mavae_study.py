@@ -181,7 +181,8 @@ def api_mavae_study_speech():
 
 
 @main_bp.route('/mavae/stories', methods=['GET'])
-def mavae_stories_page():
+@main_bp.route('/mavae/stories/<any(story, books, learn):tab>', methods=['GET'])
+def mavae_stories_page(tab: str = ''):
     """Kids' corner: stories, read-alouds and learning with Mavae."""
     from ..permissions import is_admin_name, is_system_account
     from ..services import gold_stars as gs
@@ -189,4 +190,4 @@ def mavae_stories_page():
     grown_up = is_admin_name(member) or is_system_account(member) or not gs.resolve_child(member)
     kids = gs.children() if grown_up else [gs.resolve_child(member)]
     return render_template('mavae_stories.html', actor=member, grown_up=grown_up, kids=kids,
-                           listener=request.args.get('listener') or '', start=request.args.get('start') or '')
+                           listener=request.args.get('listener') or '', start=tab or request.args.get('start') or '')
