@@ -732,7 +732,37 @@
   });
   fab.addEventListener('click', function () { toggle(); });
   document.getElementById('mavaeClose').addEventListener('click', function () { toggle(false); fab.focus(); });
-  form.addEventListener('submit', function (e) { e.preventDefault(); var t = input.value; input.value = ''; ask(t); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); var t = input.value; input.value = ''; fitInput(); ask(t); });
+  // The message box grows with what is typed (long context is welcome);
+  // Enter sends, Shift+Enter starts a new line.
+  var counter = document.getElementById('mavaeCount');
+  function fitInput() {
+    if (input.tagName !== 'TEXTAREA') return;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight + 2, Math.round(window.innerHeight * 0.4)) + 'px';
+    if (counter) {
+      var n = input.value.length;
+      counter.hidden = n < 2000;
+      counter.textContent = n.toLocaleString() + ' / 12,000';
+    }
+  }
+  input.addEventListener('input', fitInput);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+  });
+  var bigBtn = document.getElementById('mavaeBig');
+  if (bigBtn) {
+    try { if (localStorage.getItem('mavae.big') === 'on') { panel.classList.add('big'); bigBtn.setAttribute('aria-pressed', 'true'); } } catch (_) {}
+    bigBtn.addEventListener('click', function () {
+      var on = panel.classList.toggle('big');
+      bigBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      try { localStorage.setItem('mavae.big', on ? 'on' : 'off'); } catch (_) {}
+      input.focus();
+    });
+  }
   log.addEventListener('click', function (e) {
     var chip = e.target.closest('[data-ask]');
     if (!chip || chip.disabled) return;

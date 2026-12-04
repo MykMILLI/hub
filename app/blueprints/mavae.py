@@ -242,7 +242,7 @@ def api_mavae_chat():
         return _mavae_chat_core()
     data = request.get_json(silent=True) or {}
     who = _speaking(member, data.get('speaker'))
-    message = str(data.get('message') or '').strip()[:800]
+    message = str(data.get('message') or '').strip()[:12000]
     resumed = convo.maybe_resume(who, message, data.get('conversation_id'))
     if resumed:
         return jsonify(resumed)
@@ -272,14 +272,14 @@ def _mavae_chat_core(stream_ctx=None):
     if spoken_by and spoken_by == member and _rank(member) >= 2:
         from .mavae_home import note_grownup_voice
         note_grownup_voice(member)
-    message = str(data.get('message') or '').strip()[:800]
+    message = str(data.get('message') or '').strip()[:12000]
     if not message:
         return jsonify({'ok': False, 'error': 'Ask me something.'}), 400
     history = []
     for item in (data.get('history') if isinstance(data.get('history'), list) else [])[-12:]:
         if isinstance(item, dict) and isinstance(item.get('text'), str):
             role = 'assistant' if item.get('role') == 'assistant' else 'user'
-            history.append({'role': role, 'text': item['text'][:800]})
+            history.append({'role': role, 'text': item['text'][:4000]})
     page = str(data.get('page') or '/')
     page = page if _SAFE_PATH.match(page) else '/'
     pending = data.get('pending') if isinstance(data.get('pending'), dict) else None
@@ -418,7 +418,7 @@ def api_mavae_chat_stream():
         return jsonify({'ok': False, 'error': 'Sign in to talk to Mavae.'}), 401
     data = request.get_json(silent=True) or {}
     who_name = _speaking(member, data.get('speaker'))
-    message = str(data.get('message') or '').strip()[:800]
+    message = str(data.get('message') or '').strip()[:12000]
     headers = {'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no'}
 
     def sse(obj):

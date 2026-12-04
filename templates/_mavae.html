@@ -8,6 +8,7 @@
 #mavaeFab.awake { background:#be185d }
 #mavaePanel { position:fixed;right:18px;bottom:84px;z-index:9001;width:min(390px,calc(100vw - 24px));max-height:min(580px,calc(100vh - 110px));display:none;flex-direction:column;background:#15172e;color:#e8e9f7;border:1px solid #2a2d52;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:14px;overflow:hidden }
 #mavaePanel.open { display:flex }
+#mavaePanel.big { width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 110px);height:calc(100vh - 110px) }
 #mavaePanel header { display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #2a2d52 }
 #mavaePanel header strong { flex:1;font-size:16px }
 #mavaeLog { flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;line-height:1.45 }
@@ -24,8 +25,9 @@
 .mavae-icon { width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid #4c4f86;background:none;color:#ddd6fe;cursor:pointer }
 .mavae-icon[aria-pressed="false"] { opacity:.55 }
 .mavae-icon.listening { background:#be185d;border-color:#be185d;color:#fff }
-#mavaeForm { display:flex;gap:8px;padding:10px;border-top:1px solid #2a2d52 }
-#mavaeInput { flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #2a2d52;background:#0f1126;color:#e8e9f7;font-size:14px }
+#mavaeForm { display:flex;gap:8px;padding:10px;border-top:1px solid #2a2d52;align-items:flex-end }
+#mavaeInput { flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid #2a2d52;background:#0f1126;color:#e8e9f7;font-size:14px;font-family:inherit;line-height:1.4;resize:none;min-height:42px;max-height:40vh;overflow-y:auto }
+#mavaeCount { font-size:11px;color:#a5a8d6;padding:0 12px 6px;text-align:right }
 #mavaeForm button[type=submit] { padding:10px 14px;border:0;border-radius:12px;background:#8b5cf6;color:#fff;font-weight:700;cursor:pointer }
 @media (max-width:640px) { #mavaeFab { bottom:76px;right:12px;padding:12px } #mavaeFab .mavae-label { display:none } #mavaePanel { right:12px;bottom:136px } }
 @media (prefers-reduced-motion: reduce) { .mavae-typing span { animation:none } }
@@ -47,6 +49,7 @@
     </button>
     <button type="button" id="mavaeHistory" class="mavae-icon" aria-label="Past conversations" title="Past conversations (any device)">🕘</button>
     <button type="button" id="mavaeNew" class="mavae-icon" aria-label="New chat" title="New chat">＋</button>
+    <button type="button" id="mavaeBig" class="mavae-icon" aria-pressed="false" aria-label="Make the chat bigger" title="Bigger chat">⤢</button>
     <a href="/mavae/app" class="mavae-chip" style="border-color:#8b5cf6" title="Open the Mavae app">App</a>
     <a href="/go/millitop" class="mavae-chip" style="border-color:#8b5cf6" title="MILLITOP TV">TV</a>
     <button type="button" id="mavaeClose" class="mavae-icon" aria-label="Close Mavae">&times;</button>
@@ -66,9 +69,10 @@
     <button type="button" id="mavaeMic" class="mavae-icon" aria-label="Talk to Mavae" title="Talk to Mavae" hidden>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     </button>
-    <input id="mavaeInput" maxlength="800" placeholder="Talk to Mavae…">
+    <textarea id="mavaeInput" rows="1" maxlength="12000" placeholder="Talk to Mavae… (Shift+Enter for a new line)"></textarea>
     <button type="submit">Send</button>
   </form>
+  <div id="mavaeCount" hidden></div>
 </section>
 <script src="{{ url_for('static', filename='js/mavae_orb.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mavae_stream.js') }}"></script>

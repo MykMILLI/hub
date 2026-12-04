@@ -67,7 +67,7 @@ def history_for(conversation: MavaeConversation) -> list[dict]:
         return []
     rows = (MavaeTurn.query.filter_by(conversation_id=conversation.id)
             .order_by(MavaeTurn.id.desc()).limit(HISTORY_TURNS).all())
-    return [{'role': r.role, 'text': (r.text or '')[:800]} for r in reversed(rows) if r.text]
+    return [{'role': r.role, 'text': (r.text or '')[:4000]} for r in reversed(rows) if r.text]
 
 
 def _title(message: str) -> str:
@@ -83,7 +83,7 @@ def save_exchange(conversation: MavaeConversation, who: str, message: str, paylo
         db.session.add(conversation)
         db.session.flush()
     answer = str(payload.get('text') or payload.get('error') or '')[:4000]
-    db.session.add(MavaeTurn(conversation_id=conversation.id, role='user', text=message[:2000], speaker=who, created_at=now))
+    db.session.add(MavaeTurn(conversation_id=conversation.id, role='user', text=message[:12000], speaker=who, created_at=now))
     db.session.add(MavaeTurn(
         conversation_id=conversation.id, role='assistant', text=answer, mood=str(payload.get('mood') or '')[:16],
         sources_json=json.dumps(payload.get('sources') or [])[:4000],

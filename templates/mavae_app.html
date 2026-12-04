@@ -117,7 +117,7 @@
 
   <footer>
     <form class="composer" id="composer" autocomplete="off">
-      <textarea id="input" rows="1" maxlength="800" placeholder="Ask Mavae…" aria-label="Ask Mavae"></textarea>
+      <textarea id="input" rows="1" maxlength="12000" placeholder="Ask Mavae…" aria-label="Ask Mavae"></textarea>
       <button class="mic" type="button" id="micBtn" aria-label="Talk to Mavae" title="Talk to Mavae">🎙️</button>
       <button class="send" type="submit" id="sendBtn" aria-label="Send" disabled>↑</button>
     </form>
@@ -269,7 +269,7 @@
     }
     $('composer').addEventListener('submit', (e) => { e.preventDefault(); ask($('input').value); });
     $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask($('input').value); } });
-    function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 144) + 'px'; $('sendBtn').disabled = !t.value.trim() || state.busy; }
+    function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.45)) + 'px'; $('sendBtn').disabled = !t.value.trim() || state.busy; }
     $('input').addEventListener('input', autosize);
     document.querySelectorAll('[data-suggest]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.suggest)));
 
@@ -465,7 +465,7 @@
     const preset = new URLSearchParams(location.search).get('ask');
     if (preset && preset.trim()) {
       history.replaceState(null, '', location.pathname);
-      setTimeout(() => ask(preset.trim().slice(0, 3500)), 500);
+      setTimeout(() => ask(preset.trim().slice(0, 12000)), 500);
     }
   })();
   </script>
