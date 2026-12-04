@@ -29,6 +29,9 @@ _ACTIONS = {
     'story.list': 30, 'book.read': 120,
 }
 _VOICE = re.compile(r'^[a-z]{2}_[a-z]{2,20}$')
+# Feelings a story line can carry (MILLITOP mavae-stories.mjs LINE_MOODS).
+_MOODS = {'warm', 'gentle', 'calm', 'sleepy', 'excited', 'playful', 'happy', 'curious', 'sad', 'sympathetic',
+          'scared', 'suspense', 'angry', 'proud', 'serious', 'teaching'}
 _MAX_UPLOAD = 40 * 1024 * 1024
 _HEADERS = {'User-Agent': 'HomeHub-Mavae/1'}
 
@@ -159,19 +162,22 @@ def api_mavae_study_upload():
 
 @main_bp.route('/api/mavae/study/speech', methods=['POST'])
 def api_mavae_study_speech():
-    """One line of a story in a character's voice (204 when voices aren't available)."""
+    """One line of a story or lesson in Mavae's (or a character's) expressive voice, with the
+    line's feeling (204 when her voice isn't available; the page never uses another voice)."""
     if not (session.get('current_member') or '').strip():
         return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
     body = request.get_json(silent=True) or {}
     text = str(body.get('text') or '').strip()[:600]
     voice = str(body.get('voice') or '').strip()
+    mood = str(body.get('mood') or '').strip().lower()
     url, key = _bridge()
     if not text or not key:
         return Response(status=204)
+    payload = {'text': text, 'style': 'story', **({'voice': voice} if _VOICE.match(voice) else {}),
+               **({'mood': mood} if mood in _MOODS else {})}
     try:
-        upstream = requests.post(f"{url}/api/hub/mavae/speech",
-                                 json={'text': text, **({'voice': voice} if _VOICE.match(voice) else {})},
-                                 headers={**_HEADERS, 'x-hub-key': key}, timeout=45)
+        upstream = requests.post(f"{url}/api/hub/mavae/speech", json=payload,
+                                 headers={**_HEADERS, 'x-hub-key': key}, timeout=(10, 150))
     except requests.RequestException:
         return Response(status=204)
     ctype = upstream.headers.get('Content-Type', '')

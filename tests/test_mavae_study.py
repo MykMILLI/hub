@@ -105,11 +105,13 @@ def test_books_upload_as_raw_bytes_with_the_member_in_a_header(app, sent):
 
 def test_story_lines_are_spoken_in_the_character_voice_only_if_it_looks_like_one(app, sent):
     c = client(app, 'Avery')
-    r = c.post('/api/mavae/study/speech', json={'text': 'Hello, moon!', 'voice': 'am_puck'})
+    r = c.post('/api/mavae/study/speech', json={'text': 'Hello, moon!', 'voice': 'am_puck', 'mood': 'excited'})
     assert r.status_code == 200 and r.data == b'mp3'
-    assert sent[0]['json'] == {'text': 'Hello, moon!', 'voice': 'am_puck'}
-    c.post('/api/mavae/study/speech', json={'text': 'Hi', 'voice': '../etc/passwd'})
-    assert sent[1]['json'] == {'text': 'Hi'}
+    assert sent[0]['json'] == {'text': 'Hello, moon!', 'voice': 'am_puck', 'mood': 'excited', 'style': 'story'}
+    # Stories can take a while to voice with feeling: the Hub waits for it.
+    assert sent[0]['timeout'][1] >= 120
+    c.post('/api/mavae/study/speech', json={'text': 'Hi', 'voice': '../etc/passwd', 'mood': 'evil'})
+    assert sent[1]['json'] == {'text': 'Hi', 'style': 'story'}
 
 
 def test_kids_corner_lets_grown_ups_pick_the_listener_but_not_kids(app, sent):

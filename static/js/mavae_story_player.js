@@ -40,17 +40,17 @@
   // ------------------------------------------------------------------ voices
   const voiceCache = new Map();
   function voiceFor(segment) {
-    const key = `${segment.voice}|${segment.text}`;
+    const key = `${segment.voice}|${segment.mood || ''}|${segment.text}`;
     if (!voiceCache.has(key)) {
       voiceCache.set(key, fetch('/api/mavae/study/speech', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: segment.text, voice: segment.voice })
+        body: JSON.stringify({ text: segment.text, voice: segment.voice, mood: segment.mood || 'warm' })
       }).then(r => (r.status === 200 ? r.blob() : null)).then(b => (b ? URL.createObjectURL(b) : null)).catch(() => null));
     }
     return voiceCache.get(key);
   }
   function forget(segment) {
-    const key = `${segment.voice}|${segment.text}`;
+    const key = `${segment.voice}|${segment.mood || ''}|${segment.text}`;
     const p = voiceCache.get(key);
     voiceCache.delete(key);
     if (p) p.then(url => url && URL.revokeObjectURL(url));
@@ -200,7 +200,7 @@
         : await call('story.ask', { storyId: player.story.id, question });
       $('msQuestion').value = '';
       $('msAskBox').hidden = true;
-      const answer = { speaker: 'Mavae', voice: NARRATOR, text: reply.answer || '' };
+      const answer = { speaker: 'Mavae', voice: NARRATOR, mood: 'warm', text: reply.answer || '' };
       const line = el('p', 'ms-line now');
       line.append(el('span', 'who', `You asked: ${question}`), el('br'), el('span', 'who', 'Mavae'), document.createTextNode(answer.text));
       const current = player.queue[player.index];
@@ -214,7 +214,7 @@
         await new Promise(resolve => { a.onended = resolve; a.onerror = resolve; a.play().catch(resolve); });
         URL.revokeObjectURL(clip);
       }
-      voiceCache.delete(`${answer.voice}|${answer.text}`);
+      voiceCache.delete(`${answer.voice}|${answer.mood}|${answer.text}`);
       setStatus('Press "Keep going" when you\'re ready.');
     } catch (error) { toast(error.message); } finally { busy(button, false); }
   }
@@ -390,7 +390,7 @@
         if (out.length && (out[out.length - 1] + sentence).length < 400) out[out.length - 1] += sentence;
         else out.push(sentence);
         return out;
-      }, []).map(t => ({ speaker: 'Narrator', voice: NARRATOR, text: t.trim() })).filter(s => s.text));
+      }, []).map(t => ({ speaker: 'Narrator', voice: NARRATOR, mood: 'teaching', text: t.trim() })).filter(s => s.text));
     start('lesson', {}, { kind: 'Lesson', title: lesson.lesson.title, segments, lessonId: lesson.lesson.id });
   });
 
