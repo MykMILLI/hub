@@ -112,6 +112,13 @@ def test_story_lines_are_spoken_in_the_character_voice_only_if_it_looks_like_one
     assert sent[1]['json'] == {'text': 'Hi'}
 
 
+def test_kids_corner_lets_grown_ups_pick_the_listener_but_not_kids(app, sent):
+    page = client(app, 'Rachel').get('/mavae/stories?start=story').get_data(as_text=True)
+    assert 'id="msListener"' in page and '<option value="Avery"' in page and 'data-start="story"' in page
+    page = client(app, 'Avery').get('/mavae/stories').get_data(as_text=True)
+    assert 'id="msListener"' not in page and 'id="msTell"' in page
+
+
 def test_errors_from_mavae_come_back_readable(app, monkeypatch):
     from app.blueprints import mavae_study
     monkeypatch.setattr(mavae_study, '_bridge', lambda: ('https://tv.example', 'k' * 30))

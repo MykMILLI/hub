@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block content %}
+{# Kids' corner: Mavae tells stories, reads books aloud and teaches. Keep a space after every "{" in CSS: "{" followed by "#" starts a Jinja comment. #}
+<style>
+.ms-wrap { max-width: 920px; margin: 0 auto; }
+.ms-card { border-radius: 18px; padding: 18px; margin-bottom: 14px; background: rgba(255,255,255,.88); border: 1px solid rgba(139,92,246,.2); }
+.dark .ms-card { background: #15172e; border-color: #2a2d52; color: #e8e9f7; }
+.ms-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.ms-tab { border: 2px solid #c4b5fd; border-radius: 999px; padding: 8px 18px; font-weight: 800; background: none; color: #6d28d9; cursor: pointer; }
+.ms-tab[aria-selected="true"] { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
+.dark .ms-tab { color: #c4b5fd; }
+.ms-btn { border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 800; cursor: pointer; background: #8b5cf6; color: #fff; }
+.ms-btn.secondary { background: none; color: #6d28d9; border: 2px solid #c4b5fd; }
+.dark .ms-btn.secondary { color: #c4b5fd; }
+.ms-btn[disabled] { opacity: .5; cursor: default; }
+.ms-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ms-input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid #d4d4d8; background: #fff; color: #111; }
+.dark .ms-input { background: #0f1124; border-color: #2a2d52; color: #e8e9f7; }
+.ms-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ms-item { border-radius: 14px; padding: 12px; border: 1px solid rgba(139,92,246,.25); background: rgba(237,233,254,.45); cursor: pointer; text-align: left; }
+.dark .ms-item { background: #1b1e3a; }
+.ms-item b { display: block; }
+.ms-item small { opacity: .75; }
+.ms-player { position: sticky; top: 8px; z-index: 5; }
+.ms-stage { max-height: 46vh; overflow: auto; font-size: 1.2rem; line-height: 1.6; padding: 6px 2px; }
+.ms-line { margin: 0 0 10px; opacity: .55; transition: opacity .2s; }
+.ms-line.now { opacity: 1; }
+.ms-line .who { font-weight: 800; color: #7c3aed; margin-right: 6px; }
+.dark .ms-line .who { color: #c4b5fd; }
+.ms-cast span { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #ede9fe; color: #5b21b6; margin: 2px; font-size: .85rem; font-weight: 700; }
+.ms-status { font-weight: 600; margin-top: 8px; min-height: 1.4em; }
+.ms-lesson h4 { font-weight: 800; margin-top: 12px; }
+.ms-lesson .example { border-left: 4px solid #c4b5fd; padding-left: 10px; margin: 6px 0; opacity: .9; }
+.ms-q { margin: 10px 0; }
+.ms-q label { display: block; margin: 4px 0; }
+.ms-result.ok { color: #15803d; }
+.ms-result.no { color: #b91c1c; }
+[hidden] { display: none !important; }
+</style>
+<div class="ms-wrap" id="mavaeStudy" data-me="{{ actor }}" data-grownup="{{ 'yes' if grown_up else '' }}" data-start="{{ start }}" data-listener="{{ listener }}">
+  <div class="ms-row" style="justify-content: space-between; margin-bottom: 8px;">
+    <h2 class="text-2xl font-bold">📖 Stories &amp; learning with Mavae</h2>
+    {% if grown_up %}
+    <label class="ms-row"><b>Who's listening?</b>
+      <select id="msListener" class="p-2 border rounded">
+        <option value="">Me ({{ actor }})</option>
+        {% for k in kids %}<option value="{{ k }}" {% if k == listener %}selected{% endif %}>{{ k }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  </div>
+
+  <div class="ms-card ms-player" id="msPlayer" hidden>
+    <div class="ms-row" style="justify-content: space-between;">
+      <div><div class="text-xs uppercase tracking-wide opacity-70" id="msKind">Story</div><div class="text-xl font-bold" id="msTitle"></div></div>
+      <div class="ms-row">
+        <button type="button" class="ms-btn" id="msPause">Pause</button>
+        <button type="button" class="ms-btn secondary" id="msAsk">Ask a question</button>
+        <button type="button" class="ms-btn secondary" id="msStop">Stop</button>
+      </div>
+    </div>
+    <div class="ms-cast" id="msCast"></div>
+    <div class="ms-row" id="msAskBox" hidden style="margin-top: 8px;">
+      <input class="ms-input" id="msQuestion" maxlength="1000" placeholder="What do you want to ask?" style="flex: 1;">
+      <button type="button" class="ms-btn" id="msAskSend">Ask</button>
+    </div>
+    <div class="ms-stage" id="msStage"></div>
+    <div class="ms-status" id="msStatus" aria-live="polite"></div>
+  </div>
+
+  <div class="ms-tabs" role="tablist">
+    <button type="button" class="ms-tab" role="tab" data-tab="stories" aria-selected="true">Stories</button>
+    <button type="button" class="ms-tab" role="tab" data-tab="books" aria-selected="false">Books</button>
+    <button type="button" class="ms-tab" role="tab" data-tab="learn" aria-selected="false">Learn</button>
+  </div>
+
+  <section data-panel="stories">
+    <div class="ms-card">
+      <h3 class="font-bold mb-2">Tell me a story</h3>
+      <textarea class="ms-input" id="msPrompt" rows="3" maxlength="4000" placeholder="A brave little turtle who wants to see the ocean… or a classic, like Goldilocks"></textarea>
+      <div class="ms-row" style="margin-top: 10px;">
+        <label>How long?
+          <select id="msMinutes" class="p-2 border rounded">
+            <option value="5">5 minutes</option><option value="10" selected>10 minutes</option><option value="20">20 minutes</option>
+            <option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">About an hour</option>
+          </select>
+        </label>
+        {% if grown_up %}<label>For <select id="msAudience" class="p-2 border rounded"><option value="kids">kids</option><option value="adults">grown-ups</option></select></label>{% endif %}
+        <button type="button" class="ms-btn" id="msTell">Tell the story</button>
+      </div>
+      <p class="text-sm mt-2 opacity-75">Mavae writes it as she goes. The first part takes about a minute; you can stop to ask questions and pick up where you left off.</p>
+    </div>
+    <div class="ms-card">
+      <h3 class="font-bold mb-2">Stories Mavae remembers</h3>
+      <div class="ms-list" id="msStories"><p>Loading…</p></div>
+    </div>
+  </section>
+
+  <section data-panel="books" hidden>
+    <div class="ms-card">
+      <h3 class="font-bold mb-2">Add a book</h3>
+      <p class="text-sm mb-2">EPUB, PDF or a text file (40 MB at most). Mavae can read it aloud with a voice for each character, or build a class around it.</p>
+      <div class="ms-row">
+        <input type="file" id="msFile" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain">
+        <label>For <select id="msBookAudience" class="p-2 border rounded"><option value="kids">kids</option><option value="adults">grown-ups</option></select></label>
+        <button type="button" class="ms-btn" id="msUpload">Add to the library</button>
+      </div>
+    </div>
+    <div class="ms-card">
+      <h3 class="font-bold mb-2">The library</h3>
+      <div class="ms-list" id="msBooks"><p>Loading…</p></div>
+    </div>
+  </section>
+
+  <section data-panel="learn" hidden>
+    <div class="ms-card" id="msCourseNew">
+      <h3 class="font-bold mb-2">Learn something new</h3>
+      <input class="ms-input" id="msSubject" maxlength="600" placeholder="Fractions, the solar system, reading short vowels, public speaking…">
+      <div class="ms-row" style="margin-top: 10px;">
+        <label>Level <input class="p-2 border rounded" id="msLevel" maxlength="80" placeholder="2nd grade" style="width: 10rem;"></label>
+        <label>Weeks <input class="p-2 border rounded" id="msWeeks" type="number" min="1" max="20" value="4" style="width: 5rem;"></label>
+        <label>From a book <select id="msCourseBook" class="p-2 border rounded"><option value="">(none)</option></select></label>
+        <button type="button" class="ms-btn" id="msCreateCourse">Plan the class</button>
+      </div>
+    </div>
+    <div class="ms-card">
+      <h3 class="font-bold mb-2">Classes</h3>
+      <div class="ms-list" id="msCourses"><p>Loading…</p></div>
+    </div>
+    <div class="ms-card" id="msCourse" hidden>
+      <div class="ms-row" style="justify-content: space-between;"><h3 class="text-xl font-bold" id="msCourseTitle"></h3><button type="button" class="ms-btn secondary" id="msCourseClose">Close</button></div>
+      <p id="msCourseDesc" class="mt-1"></p>
+      <div class="ms-list" id="msLessons" style="margin-top: 10px;"></div>
+    </div>
+    <div class="ms-card ms-lesson" id="msLesson" hidden>
+      <div class="ms-row" style="justify-content: space-between;"><h3 class="text-xl font-bold" id="msLessonTitle"></h3>
+        <div class="ms-row"><button type="button" class="ms-btn secondary" id="msLessonRead">Read it to me</button><button type="button" class="ms-btn secondary" id="msLessonClose">Close</button></div></div>
+      <div id="msLessonBody"></div>
+      <div class="ms-row" style="margin-top: 12px;">
+        <input class="ms-input" id="msLessonQ" maxlength="4000" placeholder="Ask Mavae about this lesson" style="flex: 1;">
+        <button type="button" class="ms-btn secondary" id="msLessonAsk">Ask</button>
+      </div>
+      <div id="msLessonAnswer" class="mt-2"></div>
+      <h4>Check what you learned</h4>
+      <form id="msCheck"></form>
+      <button type="button" class="ms-btn" id="msCheckSend">Check my answers</button>
+      <div id="msCheckResult" class="mt-2"></div>
+    </div>
+  </section>
+</div>
+<script src="{{ url_for('static', filename='js/mavae_story_player.js') }}?v={{ asset_version }}"></script>
+{% endblock %}

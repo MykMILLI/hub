@@ -334,6 +334,7 @@
         <button class="pill" data-mode="morning">☀️ Morning</button>
         <button class="pill" data-mode="day">🏠 Daytime</button>
         <button class="pill" data-mode="bedtime">🌙 Bedtime</button>
+        <a class="pill" href="/mavae/stories?start=story" style="text-decoration: none; color: inherit;" title="Mavae reads or tells a story">📖 Read a story</a>
         <button class="pill" data-mode="night">🌑 Night</button>
       </div>
       <div class="actions">
@@ -1018,7 +1019,7 @@
       } else if (m === 'bedtime') {
         el.innerHTML = `
           <div class="panel" style="grid-area:tonight"><div class="hello"><div class="big" data-clock></div><div class="muted" data-date></div></div>
-            <h2 style="margin-top:.8rem">🌙 Tonight</h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
+            <h2 style="margin-top:.8rem">🌙 Tonight <a class="pill" href="/mavae/stories?start=story" style="text-decoration:none;color:inherit;font-size:.6em;margin-left:.5em;vertical-align:middle">📖 Read a story</a></h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
             <div class="group" style="margin-top:.8rem">🧒 Bedtime routines</div><div class="kids" id="sKids"></div></div></div>
           <div class="panel" style="grid-area:cam"><h2>📷 Cameras <span class="snd-tools"><button type="button" data-campick>Choose</button>${showSounds ? '' : soundsPill()}</span></h2>${camGrid(5)}</div>
           ${showSounds ? soundsPanel('sounds', true) : ''}`;
