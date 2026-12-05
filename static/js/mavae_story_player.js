@@ -32,8 +32,8 @@
     else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
   }
 
-  function toast(message) {
-    if (typeof window.showToast === 'function') window.showToast(message, 'error');
+  function toast(message, type = 'error') {
+    if (typeof window.globalToast === 'function') window.globalToast(message, type);
     else alert(message);
   }
 
@@ -283,6 +283,42 @@
   }
   function empty(text) { return el('p', 'opacity-75', text); }
 
+  // How ready her voice is for each saved story ('Ready to play' or a percentage).
+  const storyVoice = new Map();
+  let lastStories = [];
+  let voiceTimer = null;
+
+  function renderStories(stories) {
+    lastStories = stories;
+    $('msStories').replaceChildren(...(stories.length ? stories.map(s => {
+      const v = storyVoice.get(s.id);
+      const badge = v ? (v.ready ? ' · ✓ Ready to play' : v.percent > 0 ? ` · Getting ready (${v.percent}%)` : '') : '';
+      return card(s.title,
+        `${s.minutes} min · ${s.kind === 'classic' ? 'a classic' : s.kind === 'inspired' ? 'inspired by a favourite' : 'Mavae\'s own'}${badge}`, [
+          ['Continue', async () => {
+            const saved = await call('story.get', { storyId: s.id });
+            start('story', await call('story.next', { storyId: s.id, part: Math.min(saved.position || 0, s.parts_total - 1) }));
+          }],
+          ['From the start', async () => start('story', await call('story.next', { storyId: s.id, part: 0 })), true]
+        ]);
+    }) : [empty('No stories yet. Ask for one above!')]));
+  }
+
+  async function refreshStoryVoices() {
+    clearTimeout(voiceTimer);
+    let reply;
+    try { reply = await call('story.list', { voice: true }); } catch (_) { return; }
+    let preparing = false;
+    for (const s of reply.stories || []) {
+      if (!s.voice) continue;
+      storyVoice.set(s.id, s.voice);
+      if (!s.voice.ready && s.voice.percent > 0) preparing = true;
+    }
+    renderStories(lastStories);
+    // Keep the badges moving while a story is being voiced (and the page is open).
+    if (preparing && !document.hidden) voiceTimer = setTimeout(refreshStoryVoices, 30000);
+  }
+
   async function loadLibrary() {
     try {
       library = await call('library');
@@ -291,14 +327,8 @@
       return;
     }
     const stories = (library.stories || []).filter(s => s.kind !== 'book');
-    $('msStories').replaceChildren(...(stories.length ? stories.map(s => card(s.title,
-      `${s.minutes} min · ${s.kind === 'classic' ? 'a classic' : s.kind === 'inspired' ? 'inspired by a favourite' : 'Mavae\'s own'}`, [
-        ['Continue', async () => {
-          const saved = await call('story.get', { storyId: s.id });
-          start('story', await call('story.next', { storyId: s.id, part: Math.min(saved.position || 0, s.parts_total - 1) }));
-        }],
-        ['From the start', async () => start('story', await call('story.next', { storyId: s.id, part: 0 })), true]
-      ])) : [empty('No stories yet. Ask for one above!')]));
+    renderStories(stories);
+    refreshStoryVoices();
 
     const books = library.books || [];
     $('msBooks').replaceChildren(...(books.length ? books.map(b => card(b.title,
@@ -326,6 +356,21 @@
       $('msPrompt').value = '';
       start('story', reply);
       loadLibrary();
+    } catch (error) { toast(error.message); } finally { busy(button, false); }
+  });
+
+  $('msLater').addEventListener('click', async () => {
+    const prompt = $('msPrompt').value.trim();
+    if (!prompt) { $('msPrompt').focus(); return; }
+    const button = $('msLater');
+    busy(button, true, 'Mavae is writing…');
+    try {
+      const reply = await call('story.start', { prompt, minutes: Number($('msMinutes').value), later: true,
+        audience: $('msAudience') ? $('msAudience').value : 'kids', listener: listener || root.dataset.me });
+      $('msPrompt').value = '';
+      storyVoice.set(reply.story.id, { percent: 1, ready: false });
+      await loadLibrary();
+      toast(`Mavae is getting "${reply.story.title}" ready. It will say Ready to play below.`, 'success');
     } catch (error) { toast(error.message); } finally { busy(button, false); }
   });
 
