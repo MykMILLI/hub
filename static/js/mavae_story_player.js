@@ -431,6 +431,7 @@
     note.hidden = b.state === 'done';
     note.replaceChildren(document.createTextNode(
       b.state === 'failed' ? `Mavae stopped while writing this class (${b.error || 'an error'}). ` :
+      b.state === 'planning' ? 'Mavae is planning the syllabus: the framework, outcomes and how many lessons this class needs. It appears here in a minute or two.' :
       b.state === 'lessons' ? `Mavae is writing the lessons: ${b.lessons_written} of ${b.lessons_planned} so far.` :
       `Mavae is writing lesson plans: ${b.plans_ready} of ${b.lessons_written} ready. Open any lesson and she writes that one next.`));
     if (b.state === 'failed') {
@@ -439,7 +440,7 @@
       retry.addEventListener('click', async () => { try { showCourse(await call('course.rebuild', { courseId: data.course.id })); } catch (error) { toast(error.message); } });
       note.append(retry);
     }
-    if (b.state === 'lessons' || b.state === 'plans') {
+    if (b.state === 'planning' || b.state === 'lessons' || b.state === 'plans') {
       buildTimer = setTimeout(async () => {
         if ($('msCourse').hidden) return;
         try { showCourse(await call('course.get', { courseId: data.course.id })); } catch { /* try again on the next visit */ }
