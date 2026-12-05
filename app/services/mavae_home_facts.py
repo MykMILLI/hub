@@ -174,12 +174,48 @@ def handle(message: str, actor: str, pending: dict | None) -> dict | None:
 
 # ------------------------------------------------------------ for the AI
 
+_WEATHER: dict = {}
+
+
+def weather_fact(actor: str) -> str:
+    """The house's weather as one sentence (the same location as the Weather page), so
+    Mavae answers "what's the weather" from it right away instead of searching the web.
+    Kept for 10 minutes; a failed lookup is not retried for 2 minutes."""
+    import time
+    from ..models import FamilyMember
+    from .weather_service import WeatherService
+    rows = FamilyMember.query.filter(FamilyMember.weather_latitude.isnot(None), FamilyMember.weather_longitude.isnot(None)).all()
+    row = next((r for r in rows if r.name == actor), None) or next((r for r in rows if not _is_extended(r.name)), None)
+    if row is None:
+        return ''
+    key = f'{float(row.weather_latitude):.2f},{float(row.weather_longitude):.2f}'
+    hit = _WEATHER.get(key)
+    if hit and time.time() - hit[0] < (600 if hit[1] else 120):
+        return hit[1]
+    data = WeatherService.fetch_weather(float(row.weather_latitude), float(row.weather_longitude), row.weather_location_name or '')
+    text = ''
+    if data:
+        where = data.location_name or row.weather_location_name or 'home'
+        text = f"Weather now in {where} (from the Weather page): {data.narrative}"
+        later = data.daily_forecast[1] if len(data.daily_forecast) > 1 else None
+        if later:
+            text += f" Tomorrow: {later.description.lower()}, high {round(later.max_temp)}, low {round(later.min_temp)}."
+    _WEATHER[key] = (time.time(), text)
+    return text
+
+
 def facts_for_ai(actor: str) -> list[str]:
     """Short plain sentences about today that the AI can use to answer."""
     facts: list[str] = []
     now = _now()
     facts.append(f"It's {now.strftime('%A, %B')} {now.day}, {_clock(now.strftime('%H:%M'))}.")
     extended = _is_extended(actor)
+    try:
+        weather = weather_fact(actor)
+        if weather:
+            facts.append(weather)
+    except Exception:
+        current_app.logger.debug('Mavae weather fact skipped', exc_info=True)
 
     def safe(fn):
         try:
