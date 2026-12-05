@@ -555,7 +555,9 @@ def api_mavae_speech():
             f"{url}/api/hub/mavae/speech",
             json={'text': text, **({'mood': mood} if mood in _MOODS else {})},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
-            timeout=30,
+            # Her expressive voice can take a while on a long sentence; the dashboard
+            # falls back to her usual voice after 45 s, so wait a little longer than that.
+            timeout=(10, 60),
         )
     except requests.RequestException:
         return Response(status=204)
