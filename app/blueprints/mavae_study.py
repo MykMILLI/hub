@@ -22,7 +22,8 @@ from .mavae import _bridge, _who
 # Actions the dashboard knows (mavae-study.mjs ACTIONS) and how long each may take:
 # anything that asks the model to write can run for minutes.
 _ACTIONS = {
-    'library': 30, 'book.add_text': 120, 'course.create': 300, 'course.get': 30, 'course.enrol': 30,
+    'library': 30, 'book.add_text': 120, 'course.create': 480, 'course.get': 30, 'course.enrol': 30,
+    'course.rebuild': 30, 'lesson.plan': 60,
     'lesson.start': 300, 'lesson.ask': 180, 'lesson.check': 180, 'quiz.create': 300, 'quiz.get': 30,
     'quiz.submit': 180, 'assignment.create': 180, 'assignment.submit': 240, 'grades': 30,
     'report.card': 240, 'story.start': 300, 'story.next': 240, 'story.ask': 120, 'story.get': 30,

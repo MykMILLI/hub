@@ -36,6 +36,10 @@
 .ms-result.ok { color: #15803d; }
 .ms-result.no { color: #b91c1c; }
 [hidden] { display: none !important; }
+  .ms-table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: .95rem; }
+  .ms-table th, .ms-table td { border: 1px solid rgba(127,127,127,.35); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .ms-notes { white-space: pre-wrap; }
+  .ms-build { padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.12); }
 </style>
 <div class="ms-wrap" id="mavaeStudy" data-me="{{ actor }}" data-grownup="{{ 'yes' if grown_up else '' }}" data-start="{{ start }}" data-listener="{{ listener }}">
   <div class="ms-row" style="justify-content: space-between; margin-bottom: 8px;">
@@ -119,10 +123,15 @@
       <input class="ms-input" id="msSubject" maxlength="600" placeholder="Fractions, the solar system, reading short vowels, public speaking…">
       <div class="ms-row" style="margin-top: 10px;">
         <label>Level <input class="p-2 border rounded" id="msLevel" maxlength="80" placeholder="2nd grade" style="width: 10rem;"></label>
-        <label>Weeks <input class="p-2 border rounded" id="msWeeks" type="number" min="1" max="20" value="4" style="width: 5rem;"></label>
         <label>From a book <select id="msCourseBook" class="p-2 border rounded"><option value="">(none)</option></select></label>
         <button type="button" class="ms-btn" id="msCreateCourse">Plan the class</button>
       </div>
+      <p class="mt-2 text-sm">Mavae sizes the class from what you give her: a bigger book or subject means more lessons. School grades follow Ohio's Learning Standards; grown-up classes are set up like a college or professional course.</p>
+      <div id="msFramework" class="ms-list mt-2" hidden></div>
+    </div>
+    <div class="ms-card" id="msPlan" hidden>
+      <div class="ms-row" style="justify-content: space-between;"><h3 class="text-xl font-bold" id="msPlanTitle"></h3><button type="button" class="ms-btn secondary" id="msPlanClose">Close</button></div>
+      <div id="msPlanBody"></div>
     </div>
     <div class="ms-card">
       <h3 class="font-bold mb-2">Classes</h3>
@@ -131,11 +140,13 @@
     <div class="ms-card" id="msCourse" hidden>
       <div class="ms-row" style="justify-content: space-between;"><h3 class="text-xl font-bold" id="msCourseTitle"></h3><button type="button" class="ms-btn secondary" id="msCourseClose">Close</button></div>
       <p id="msCourseDesc" class="mt-1"></p>
+      <p id="msBuild" class="mt-2 ms-build" role="status" hidden></p>
       <div class="ms-list" id="msLessons" style="margin-top: 10px;"></div>
     </div>
     <div class="ms-card ms-lesson" id="msLesson" hidden>
       <div class="ms-row" style="justify-content: space-between;"><h3 class="text-xl font-bold" id="msLessonTitle"></h3>
         <div class="ms-row"><button type="button" class="ms-btn secondary" id="msLessonRead">Read it to me</button><button type="button" class="ms-btn secondary" id="msLessonClose">Close</button></div></div>
+      <p id="msLessonStandards" class="mt-1" hidden></p>
       <div id="msLessonBody"></div>
       <div class="ms-row" style="margin-top: 12px;">
         <input class="ms-input" id="msLessonQ" maxlength="4000" placeholder="Ask Mavae about this lesson" style="flex: 1;">

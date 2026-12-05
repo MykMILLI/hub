@@ -11,7 +11,8 @@
   async function call(action, args = {}) {
     const r = await fetch('/api/mavae/study', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, args, listener })
+      // v 2: this page understands "choose a framework" and "lesson plan being written" replies.
+      body: JSON.stringify({ action, args: { ...args, v: 2 }, listener })
     });
     let body = {};
     try { body = await r.json(); } catch (_) { /* not JSON */ }
@@ -391,40 +392,118 @@
   });
 
   // ------------------------------------------------------------------ learning
-  $('msCreateCourse').addEventListener('click', async () => {
+  async function createCourse(framework) {
     const subject = $('msSubject').value.trim();
     const materialId = $('msCourseBook').value;
     if (!subject && !materialId) { $('msSubject').focus(); return; }
     const button = $('msCreateCourse');
-    busy(button, true, 'Mavae is planning…');
+    busy(button, true, 'Mavae is planning (about a minute)…');
     try {
-      const made = await call('course.create', { subject, materialId: materialId || undefined, level: $('msLevel').value.trim(), weeks: Number($('msWeeks').value) || 4 });
+      const made = await call('course.create', { subject, materialId: materialId || undefined, level: $('msLevel').value.trim(), framework });
+      if (made.ask === 'framework') {
+        // Grown-ups choose: a college-style course or a professional one.
+        const box = $('msFramework');
+        box.replaceChildren(el('p', 'font-semibold', made.question),
+          ...made.options.map(o => card(o.label, o.detail, [['Choose', () => createCourse(o.value)]])));
+        box.hidden = false;
+        return;
+      }
+      $('msFramework').hidden = true;
       $('msSubject').value = '';
       await loadLibrary();
       showCourse(made);
     } catch (error) { toast(error.message); } finally { busy(button, false); }
-  });
+  }
+  $('msCreateCourse').addEventListener('click', () => createCourse());
 
   async function openCourse(courseId) { showCourse(await call('course.get', { courseId })); }
 
+  // While Mavae is still writing a class, it refreshes itself every 20 seconds.
+  let buildTimer = null;
   function showCourse(data) {
+    clearTimeout(buildTimer);
     $('msCourse').hidden = false;
     $('msLesson').hidden = true;
     $('msCourseTitle').textContent = data.course.title;
     $('msCourseDesc').textContent = data.course.description || '';
+    const b = data.build || { state: 'done' };
+    const note = $('msBuild');
+    note.hidden = b.state === 'done';
+    note.replaceChildren(document.createTextNode(
+      b.state === 'failed' ? `Mavae stopped while writing this class (${b.error || 'an error'}). ` :
+      b.state === 'lessons' ? `Mavae is writing the lessons: ${b.lessons_written} of ${b.lessons_planned} so far.` :
+      `Mavae is writing lesson plans: ${b.plans_ready} of ${b.lessons_written} ready. Open any lesson and she writes that one next.`));
+    if (b.state === 'failed') {
+      const retry = el('button', 'ms-btn secondary', 'Try again');
+      retry.type = 'button';
+      retry.addEventListener('click', async () => { try { showCourse(await call('course.rebuild', { courseId: data.course.id })); } catch (error) { toast(error.message); } });
+      note.append(retry);
+    }
+    if (b.state === 'lessons' || b.state === 'plans') {
+      buildTimer = setTimeout(async () => {
+        if ($('msCourse').hidden) return;
+        try { showCourse(await call('course.get', { courseId: data.course.id })); } catch { /* try again on the next visit */ }
+      }, 20000);
+    }
     const label = { 'not started': 'Not started', started: 'Started', reteach: 'Let\'s try again', done: 'Done ✓' };
-    $('msLessons').replaceChildren(...data.lessons.map(l => card(`${l.position}. ${l.title}`, `${l.unit || ''} · ${label[l.status] || l.status}`,
-      [[l.status === 'done' ? 'Review' : 'Start', () => openLesson(l.id)]])));
-    $('msCourse').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('msLessons').replaceChildren(...data.lessons.map(l => card(`${l.position + 1}. ${l.title}`,
+      [l.unit, label[l.status] || l.status, (l.standards || []).join(', ')].filter(Boolean).join(' · '),
+      [[l.status === 'done' ? 'Review' : 'Start', () => openLesson(l.id)], [l.has_plan ? 'Lesson plan' : 'Lesson plan (not yet)', () => openPlan(l.id)]])));
   }
-  $('msCourseClose').addEventListener('click', () => { $('msCourse').hidden = true; $('msLesson').hidden = true; });
+  $('msCourseClose').addEventListener('click', () => { clearTimeout(buildTimer); $('msCourse').hidden = true; $('msLesson').hidden = true; $('msPlan').hidden = true; });
+
+  // A lesson opened before Mavae wrote its plan: she writes it first; keep asking until it's ready.
+  async function whenReady(action, args) {
+    for (let i = 0; i < 40; i++) {
+      const reply = await call(action, args);
+      if (!reply.preparing) return reply;
+      toast(reply.message);
+      await new Promise(r => setTimeout(r, Math.max(5, reply.retry_after || 15) * 1000));
+    }
+    throw new Error('Mavae is taking longer than usual. Try again in a few minutes.');
+  }
+
+  async function openPlan(lessonId) {
+    try {
+      const got = await whenReady('lesson.plan', { lessonId });
+      const p = got.plan;
+      const list = items => { const ul = el('ul', 'list-disc ml-6'); ul.append(...items.map(t => el('li', null, t))); return ul; };
+      const table = (head, rows) => {
+        const t = el('table', 'ms-table');
+        const tr = el('tr'); tr.append(...head.map(h => el('th', null, h))); t.append(tr);
+        for (const r of rows) { const row = el('tr'); row.append(...r.map(c => el('td', null, String(c)))); t.append(row); }
+        return t;
+      };
+      $('msPlanTitle').textContent = `Lesson plan ${got.lesson.position + 1}: ${got.lesson.title}`;
+      $('msPlanBody').replaceChildren(
+        el('p', null, `${p.minutes} minutes`),
+        el('h4', null, '1. Standards addressed'), list(p.standards.length ? p.standards.map(s => `${s.code}: ${s.text}`) : ['None catalogued for this lesson.']),
+        el('h4', null, '2. Objectives'), list(p.objectives),
+        el('h4', null, '3. Materials and instruction sequence'), list(p.materials), table(['Phase', 'Minutes', 'Activity'], p.sequence.map(s => [s.phase, s.minutes, s.activity])),
+        el('h4', null, '4. Differentiation and accommodations'),
+        el('p', 'font-semibold', 'IEP'), list(p.differentiation.iep), el('p', 'font-semibold', 'English learners'), list(p.differentiation.ell),
+        el('p', 'font-semibold', 'Extension'), list(p.differentiation.extension),
+        el('h4', null, '5. Assessment'), el('p', 'font-semibold', 'Formative'), list(p.formative.map(f => `${f.check} (${f.when})`)),
+        el('p', null, `Summative: ${p.summative.task}`),
+        table(['Criterion', 'Exemplary', 'Proficient', 'Developing', 'Beginning'], p.summative.rubric.map(r => [r.criterion, r.exemplary, r.proficient, r.developing, r.beginning])),
+        el('h4', null, '6. Evidence of mastery'), list(p.evidence.map(e => `${e.objective}: ${e.evidence}`)),
+        el('h4', null, '7. Teaching notes'), el('p', 'ms-notes', p.teaching_notes),
+        el('p', 'font-semibold', 'Sources'), list(p.sources.length ? p.sources.map(s => `[${s.id}] ${s.cite || s.title}${s.url ? ` ${s.url}` : ''}`) : ['None: general knowledge only. Check before teaching.']));
+      $('msPlan').hidden = false;
+      $('msPlan').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) { toast(error.message); }
+  }
+  $('msPlanClose').addEventListener('click', () => { $('msPlan').hidden = true; });
 
   let lesson = null;
   async function openLesson(lessonId) {
-    lesson = await call('lesson.start', { lessonId });
+    lesson = await whenReady('lesson.start', { lessonId });
     const c = lesson.content;
     $('msLesson').hidden = false;
     $('msLessonTitle').textContent = lesson.lesson.title;
+    const standards = lesson.lesson.standards || [];
+    $('msLessonStandards').hidden = !standards.length;
+    $('msLessonStandards').textContent = standards.length ? `Standards: ${standards.map(s => s.code).join(', ')}` : '';
     const body = $('msLessonBody');
     body.replaceChildren(el('p', 'font-semibold', c.hook || ''));
     for (const s of c.sections || []) {
@@ -433,6 +512,7 @@
     }
     if (c.activity) body.append(el('h4', null, 'Try this'), el('p', null, c.activity));
     if (c.summary) body.append(el('h4', null, 'Remember'), el('p', null, c.summary));
+    if ((c.sources || []).length) body.append(el('h4', null, 'Sources'), ...c.sources.map(s => el('p', 'text-sm', `[${s.id}] ${s.cite || s.title}${s.url ? ` ${s.url}` : ''}`)));
     const form = $('msCheck');
     form.replaceChildren(...(c.check || []).map((q, i) => {
       const box = el('div', 'ms-q');
@@ -497,7 +577,7 @@
     try {
       const marked = await call('lesson.check', { lessonId: lesson.lesson.id, answers });
       const box = $('msCheckResult');
-      box.replaceChildren(el('p', 'font-bold', `Score: ${Math.round((marked.score || 0) * 100)}%`));
+      box.replaceChildren(el('p', 'font-bold', `Score: ${Math.round(marked.score || 0)}%`));
       for (const r of marked.results || []) {
         box.append(el('p', `ms-result ${r.credit >= 0.75 ? 'ok' : 'no'}`, `${r.credit >= 0.75 ? '✓' : '✗'} ${r.feedback}${r.credit < 0.75 && r.answer ? ` (Answer: ${r.answer})` : ''}`));
       }
