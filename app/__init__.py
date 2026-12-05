@@ -523,6 +523,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import settings  # noqa: F401
     from .blueprints import timeline  # noqa: F401
     from .blueprints import family_calendar  # noqa: F401
+    from .blueprints import drive_bridge  # noqa: F401
     from .blueprints import daily_agenda  # noqa: F401
     from .blueprints import meal_planner  # noqa: F401
     from .blueprints import notifications  # noqa: F401
