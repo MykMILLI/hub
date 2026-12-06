@@ -1,0 +1,822 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  /* ---------- Fitness: a dark, energetic space inside the Hub ---------- */
+  .fx { --bg: #0c0f1a; --card: #141a2b; --card2: #1b2338; --line: rgba(148,163,184,.16); --text: #eef2ff; --muted: #94a3b8;
+        --lime: #a3e635; --orange: #fb923c; --pink: #f472b6; --cyan: #22d3ee; --violet: #a78bfa; --red: #f87171;
+        color: var(--text); background: var(--bg); border-radius: 1.5rem; padding: 1.25rem; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+  .fx * { box-sizing: border-box; }
+  .fx [hidden] { display: none !important; }
+  .fx button, .fx input, .fx select, .fx textarea { font: inherit; color: inherit; }
+  .fx h2 { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: .01em; display: flex; align-items: center; gap: .5rem; }
+  .fx h2 small { margin-left: auto; font-weight: 600; color: var(--muted); font-size: .78rem; }
+  .fx .grid { display: grid; gap: 1rem; }
+  .fx .g-hero { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+  .fx .g-2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .fx .g-2e { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fx .g-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  @media (max-width: 1100px) { .fx .g-hero, .fx .g-2, .fx .g-2e { grid-template-columns: 1fr; } .fx .g-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .fx { padding: .7rem; border-radius: 1rem; } .fx .g-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fx .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; padding: 1rem 1.1rem; min-width: 0; }
+  .fx .btn { border: 0; border-radius: 999px; padding: .6rem 1.05rem; font-weight: 800; cursor: pointer; background: var(--card2); border: 1px solid var(--line); }
+  .fx .btn.go { background: linear-gradient(135deg, var(--lime), #4ade80); color: #0b1a05; border: 0; }
+  .fx .btn.hot { background: linear-gradient(135deg, var(--orange), var(--pink)); color: #fff; border: 0; }
+  .fx .btn.sm { padding: .35rem .75rem; font-size: .82rem; }
+  .fx .chip { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .2rem .6rem; font-size: .75rem; font-weight: 800; background: var(--card2); border: 1px solid var(--line); }
+  .fx .muted { color: var(--muted); }
+  .fx .bar { height: .5rem; background: rgba(148,163,184,.15); border-radius: 999px; overflow: hidden; }
+  .fx .bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--lime), var(--cyan)); }
+
+  /* hero */
+  .fx .hero { position: relative; overflow: hidden; border-radius: 1.3rem; padding: 1.5rem; min-height: 15.5rem; display: flex; flex-direction: column; justify-content: space-between;
+              background: radial-gradient(circle at 85% 20%, rgba(251,146,60,.35), transparent 45%), radial-gradient(circle at 10% 100%, rgba(163,230,53,.25), transparent 50%), linear-gradient(135deg, #111827, #1e1b4b); }
+  .fx .hero .photo { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .38; transition: opacity 1s; }
+  .fx .hero .photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,15,26,.95) 0%, rgba(12,15,26,.55) 55%, rgba(12,15,26,.2)); }
+  .fx .hero .stripes { position: absolute; right: -4rem; top: -4rem; width: 22rem; height: 22rem; opacity: .14;
+                       background: repeating-linear-gradient(135deg, #fff 0 6px, transparent 6px 22px); transform: rotate(8deg); border-radius: 3rem; }
+  .fx .hero > * { position: relative; }
+  .fx .hero .hi { font-size: .85rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--lime); }
+  .fx .hero h1 { margin: .35rem 0 .2rem; font-size: clamp(1.6rem, 3.2vw, 2.5rem); line-height: 1.05; font-weight: 900; }
+  .fx .hero .quote { max-width: 34rem; font-size: 1.05rem; color: #e2e8f0; font-style: italic; min-height: 2.6em; }
+  .fx .hero .acts { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+  .fx .hero .badges { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+
+  /* burn ring */
+  .fx .burn { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem; align-items: center; }
+  .fx .ring { width: 11rem; height: 11rem; position: relative; }
+  .fx .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .fx .ring .mid { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .fx .ring .mid b { font-size: 1.9rem; font-weight: 900; line-height: 1; display: block; }
+  .fx .ring .mid span { font-size: .72rem; color: var(--muted); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .fx .legend { display: grid; gap: .55rem; }
+  .fx .legend div { display: grid; grid-template-columns: .8rem 1fr auto; gap: .55rem; align-items: center; font-size: .9rem; }
+  .fx .legend i { width: .8rem; height: .8rem; border-radius: .25rem; }
+  .fx .legend b { font-weight: 800; }
+  .fx .legend .note { display: block; font-size: .75rem; color: var(--muted); line-height: 1.4; }
+
+  /* stat tiles */
+  .fx .stat { background: var(--card); border: 1px solid var(--line); border-radius: 1.1rem; padding: .85rem .95rem; }
+  .fx .stat .k { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  .fx .stat .v { font-size: 1.55rem; font-weight: 900; margin: .25rem 0 .4rem; }
+  .fx .stat .v small { font-size: .8rem; color: var(--muted); font-weight: 700; }
+
+  /* charts */
+  .fx .chart { width: 100%; height: 13rem; display: block; margin-top: .6rem; }
+  .fx .chart text { fill: var(--muted); font-size: 11px; font-weight: 600; }
+  .fx .delta { font-size: 1.6rem; font-weight: 900; }
+  .fx .delta.good { color: var(--lime); }
+
+  /* plan / workouts */
+  .fx .ex { display: grid; grid-template-columns: 2.2rem 1fr auto; gap: .7rem; align-items: center; padding: .6rem 0; border-bottom: 1px dashed var(--line); }
+  .fx .ex:last-child { border-bottom: 0; }
+  .fx .ex .n { width: 2.2rem; height: 2.2rem; border-radius: .7rem; background: var(--card2); display: grid; place-items: center; font-weight: 900; color: var(--lime); }
+  .fx .ex b { display: block; }
+  .fx .ex small { color: var(--muted); }
+  .fx .ex .sets { font-weight: 800; white-space: nowrap; }
+  .fx .wk { display: grid; grid-template-columns: 2.6rem 1fr auto; gap: .75rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+  .fx .wk:last-child { border-bottom: 0; }
+  .fx .wk .ic { width: 2.6rem; height: 2.6rem; border-radius: .8rem; display: grid; place-items: center; font-size: 1.25rem; background: var(--card2); }
+  .fx .wk .meta { font-size: .78rem; color: var(--muted); }
+  .fx .wk .kc { text-align: right; font-weight: 900; }
+  .fx .wk .kc small { display: block; color: var(--muted); font-weight: 600; font-size: .72rem; }
+
+  /* coach */
+  .fx .coach { background: linear-gradient(160deg, #1e1b4b, #141a2b 60%); }
+  .fx .coach .who { display: flex; gap: .7rem; align-items: center; }
+  .fx .coach .face { width: 3rem; height: 3rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, #8b5cf6 55%, #ec4899 100%); box-shadow: 0 0 22px rgba(139,92,246,.6); flex: 0 0 auto; }
+  .fx .coach .say { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 1rem 1rem 1rem .3rem; padding: .8rem .95rem; margin: .8rem 0; line-height: 1.5; white-space: pre-wrap; }
+  .fx .coach .ask { display: flex; gap: .5rem; }
+  .fx .coach .ask input { flex: 1; background: var(--card2); border: 1px solid var(--line); border-radius: 999px; padding: .6rem 1rem; min-width: 0; }
+  .fx .prompts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+  .fx .prompts button { border: 1px solid var(--line); background: rgba(255,255,255,.04); border-radius: 999px; padding: .35rem .75rem; font-size: .8rem; font-weight: 700; cursor: pointer; }
+
+  /* goals & meals */
+  .fx .goal { padding: .6rem 0; border-bottom: 1px solid var(--line); }
+  .fx .goal:last-child { border-bottom: 0; }
+  .fx .goal .top { display: flex; justify-content: space-between; gap: .6rem; font-weight: 800; margin-bottom: .4rem; }
+  .fx .goal .top small { color: var(--muted); font-weight: 700; }
+  .fx .meals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin-top: .7rem; }
+  @media (max-width: 800px) { .fx .meals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fx .meal { background: var(--card2); border-radius: 1rem; padding: .75rem; border: 1px solid var(--line); }
+  .fx .meal .slot { font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--orange); }
+  .fx .meal b { display: block; margin: .25rem 0; line-height: 1.25; }
+  .fx .meal .hands { font-size: .85rem; letter-spacing: .05em; }
+  .fx .meal small { color: var(--muted); }
+
+  /* motivation wall */
+  .fx .wall { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-auto-rows: 9.5rem; gap: .7rem; margin-top: .7rem; }
+  @media (max-width: 800px) { .fx .wall { grid-template-columns: 1fr 1fr; } }
+  .fx .wall .tile { border-radius: 1rem; overflow: hidden; position: relative; background: var(--card2); border: 1px solid var(--line); }
+  .fx .wall .tile:first-child { grid-row: span 2; }
+  .fx .wall img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .fx .wall .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: .6rem .7rem; background: linear-gradient(transparent, rgba(0,0,0,.8)); font-weight: 800; font-size: .85rem; }
+  .fx .wall .add { display: grid; place-items: center; text-align: center; color: var(--muted); font-weight: 700; cursor: pointer; border-style: dashed; padding: .7rem; }
+  .fx .wall .qt { display: grid; place-items: center; padding: 1rem; text-align: center; font-weight: 900; font-size: 1.05rem; line-height: 1.3;
+                  background: linear-gradient(135deg, rgba(163,230,53,.18), rgba(34,211,238,.12)); }
+
+  /* sheets (health profile, workout builder, logger) */
+  .fx-scrim { position: fixed; inset: 0; background: rgba(2,6,23,.7); z-index: 80; display: grid; place-items: center; padding: 1rem; }
+  .fx-scrim[hidden] { display: none; }
+  .fx-sheet { width: min(46rem, 100%); max-height: 92vh; overflow-y: auto; background: #0f1424; color: #eef2ff; border: 1px solid rgba(148,163,184,.2); border-radius: 1.4rem; padding: 1.3rem; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+  .fx-sheet h3 { margin: 0 0 .2rem; font-size: 1.3rem; font-weight: 900; }
+  .fx-sheet .sub { color: #94a3b8; margin: 0 0 1rem; }
+  .fx-sheet .steps { display: flex; gap: .35rem; margin-bottom: 1rem; }
+  .fx-sheet .steps i { flex: 1; height: .3rem; border-radius: 999px; background: rgba(148,163,184,.2); }
+  .fx-sheet .steps i.on { background: linear-gradient(90deg, #a3e635, #22d3ee); }
+  .fx-sheet .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .7rem; margin-bottom: .8rem; }
+  .fx-sheet label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 800; color: #cbd5e1; }
+  .fx-sheet input, .fx-sheet select, .fx-sheet textarea { background: #1b2338; border: 1px solid rgba(148,163,184,.25); border-radius: .8rem; padding: .6rem .75rem; color: #eef2ff; font: inherit; width: 100%; }
+  .fx-sheet .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .55rem; margin-bottom: .8rem; }
+  .fx-sheet .opt { text-align: left; border: 1px solid rgba(148,163,184,.25); background: #1b2338; border-radius: 1rem; padding: .7rem .8rem; cursor: pointer; color: #eef2ff; font: inherit; }
+  .fx-sheet .opt b { display: block; }
+  .fx-sheet .opt small { color: #94a3b8; }
+  .fx-sheet .opt.on { border-color: #a3e635; background: rgba(163,230,53,.12); }
+  .fx-sheet .yn { display: grid; grid-template-columns: 1fr auto; gap: .6rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid rgba(148,163,184,.15); font-size: .92rem; }
+  .fx-sheet .yn div { display: flex; gap: .3rem; }
+  .fx-sheet .yn button { border: 1px solid rgba(148,163,184,.3); background: #1b2338; border-radius: 999px; padding: .3rem .8rem; cursor: pointer; color: #eef2ff; font: inherit; font-weight: 800; }
+  .fx-sheet .yn button.on { background: #a3e635; color: #0b1a05; border-color: #a3e635; }
+  .fx-sheet .yn button.on.no { background: #22d3ee; border-color: #22d3ee; }
+  .fx-sheet .calc { background: linear-gradient(135deg, rgba(163,230,53,.14), rgba(34,211,238,.1)); border: 1px solid rgba(163,230,53,.3); border-radius: 1rem; padding: .9rem 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .6rem; margin: .4rem 0 1rem; }
+  .fx-sheet .calc b { display: block; font-size: 1.35rem; font-weight: 900; }
+  .fx-sheet .calc small { color: #cbd5e1; font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+  .fx-sheet .foot { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
+  .fx-sheet .btn { border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; border-radius: 999px; padding: .6rem 1.1rem; font-weight: 800; cursor: pointer; font: inherit; font-weight: 800; }
+  .fx-sheet .btn.go { background: linear-gradient(135deg, #a3e635, #4ade80); color: #0b1a05; border: 0; }
+  .fx-sheet .warn { background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.35); border-radius: .9rem; padding: .7rem .9rem; font-size: .9rem; margin-bottom: .8rem; }
+  .fx-sheet .info { background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.3); border-radius: .9rem; padding: .7rem .9rem; font-size: .88rem; margin-bottom: .8rem; color: #cffafe; }
+  .fx-sheet .exrow { display: grid; grid-template-columns: 1fr 4.2rem 4.2rem 5rem 4.5rem 2rem; gap: .4rem; align-items: center; margin-bottom: .45rem; }
+  .fx-sheet .exrow.head { font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
+  .fx-sheet .exrow input { padding: .45rem .55rem; }
+  .fx-sheet .x { border: 0; background: transparent; color: #f87171; font-size: 1.1rem; cursor: pointer; }
+  .fx-sheet .found { display: grid; gap: .3rem; max-height: 11rem; overflow-y: auto; margin: .4rem 0 .8rem; }
+  .fx-sheet .found button { text-align: left; border: 1px solid rgba(148,163,184,.2); background: #141a2b; color: #eef2ff; border-radius: .7rem; padding: .45rem .7rem; cursor: pointer; font: inherit; }
+  .fx-sheet .found small { color: #94a3b8; }
+  .fx-sheet .setgrid { display: grid; grid-template-columns: 2.5rem 1fr 1fr 3rem; gap: .4rem; align-items: center; margin: .35rem 0; }
+  .fx-sheet .setgrid .done { border-radius: .6rem; border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; height: 2.3rem; cursor: pointer; font-weight: 900; }
+  .fx-sheet .setgrid .done.on { background: #a3e635; color: #0b1a05; border-color: #a3e635; }
+  .fx-sheet .timer { font-size: 2.4rem; font-weight: 900; text-align: center; color: #a3e635; letter-spacing: .04em; }
+  .fx-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1e293b; color: #fff; padding: .65rem 1.1rem; border-radius: 999px; font-weight: 700; z-index: 90; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .fx-toast.show { opacity: 1; }
+</style>
+
+<div class="fx" id="fx">
+  <!-- ======================= hero + today's burn ======================= -->
+  <div class="grid g-hero">
+    <section class="hero">
+      <div class="photo" id="heroPhoto"></div>
+      <div class="stripes" aria-hidden="true"></div>
+      <div>
+        <div class="hi" id="heroHi">Fitness</div>
+        <h1 id="heroTitle">Let's get after it.</h1>
+        <div class="quote" id="heroQuote"></div>
+        <div class="badges" id="heroBadges"></div>
+      </div>
+      <div class="acts">
+        <button class="btn go" type="button" data-fx="start">▶ Start today's workout</button>
+        <button class="btn hot" type="button" data-fx="coach">💬 Ask Coach Mavae</button>
+        <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
+        <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
+        <button class="btn" type="button" data-fx="connect">⚙️ Connect</button>
+        <button class="btn" type="button" data-fx="profile">🩺 Profile</button>
+        <select class="btn" id="fxWho" aria-label="Whose fitness" hidden></select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>🔥 Today's burn <small id="syncNote"></small></h2>
+      <div class="burn" style="margin-top:.8rem">
+        <div class="ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(148,163,184,.15)" stroke-width="12"/>
+            <circle id="ringRest" cx="60" cy="60" r="52" fill="none" stroke="#22d3ee" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 999"/>
+            <circle id="ringActive" cx="60" cy="60" r="52" fill="none" stroke="#fb923c" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 999"/>
+            <circle cx="60" cy="60" r="36" fill="none" stroke="rgba(148,163,184,.12)" stroke-width="8"/>
+            <circle id="ringEat" cx="60" cy="60" r="36" fill="none" stroke="#a3e635" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 999"/>
+          </svg>
+          <div class="mid"><div><b id="burnTotal">–</b><span>kcal burned</span></div></div>
+        </div>
+        <div class="legend">
+          <div><i style="background:#22d3ee"></i><span>At rest <small class="muted">(your body, just living)</small></span><b id="burnRest">–</b></div>
+          <div><i style="background:#fb923c"></i><span>Active <small class="muted">(watch + workouts)</small></span><b id="burnActive">–</b></div>
+          <div id="eatRow"><i style="background:#a3e635"></i><span>Eaten <small class="muted">of your target</small></span><b id="burnEat">–</b></div>
+          <div class="note" id="burnNote"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================= stat tiles ======================= -->
+  <div class="grid g-stats" style="margin-top:1rem" id="stats"></div>
+
+  <!-- ======================= progress charts ======================= -->
+  <div class="grid g-2e" style="margin-top:1rem">
+    <section class="card">
+      <h2><span id="weightTitle">⚖️ Weight trend</span> <small id="weightRange"></small></h2>
+      <div style="display:flex;gap:1.2rem;align-items:baseline;margin-top:.5rem;flex-wrap:wrap">
+        <span class="delta good" id="weightDelta">–</span><span class="muted" id="weightSub"></span>
+      </div>
+      <svg class="chart" id="weightChart" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
+    </section>
+    <section class="card">
+      <h2 id="calTitle">📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small></h2>
+      <svg class="chart" id="calChart" viewBox="0 0 600 230" preserveAspectRatio="none" style="height:14.5rem"></svg>
+    </section>
+  </div>
+
+  <!-- ======================= plan + coach ======================= -->
+  <div class="grid g-2" style="margin-top:1rem">
+    <section class="card">
+      <h2>🏋️ Today's plan <small id="planPhase"></small></h2>
+      <div class="muted" id="planSub" style="margin:.35rem 0 .4rem"></div>
+      <div id="planList"></div>
+      <div style="display:flex;gap:.5rem;margin-top:.8rem;flex-wrap:wrap">
+        <button class="btn go sm" type="button" data-fx="start">▶ Start</button>
+        <button class="btn sm" type="button" data-fx="swap">🔁 Make it easier / harder</button>
+        <button class="btn sm" type="button" data-fx="routines">📋 My workouts</button>
+      </div>
+    </section>
+    <section class="card coach">
+      <div class="who"><div class="face" aria-hidden="true"></div><div><b>Coach Mavae</b><div class="muted" style="font-size:.8rem">Personal trainer &amp; nutrition coach · NASM &amp; ACE methods · Precision Nutrition habits</div></div></div>
+      <div class="say" id="coachSay"></div>
+      <form class="ask" id="coachForm"><input id="coachInput" maxlength="600" placeholder="Ask your coach anything…" autocomplete="off"><button class="btn hot sm" type="submit">Ask</button></form>
+      <div class="prompts" id="coachPrompts"></div>
+    </section>
+  </div>
+
+  <!-- ======================= workouts + goals ======================= -->
+  <div class="grid g-2e" style="margin-top:1rem">
+    <section class="card">
+      <h2>⌚ Recent workouts <small id="wkSources"></small></h2>
+      <div id="wkList" style="margin-top:.4rem"></div>
+    </section>
+    <section class="card">
+      <h2>🎯 Goals &amp; programs <small><button class="btn sm" type="button" data-fx="goal">＋ Goal</button></small></h2>
+      <div id="goalList" style="margin-top:.4rem"></div>
+    </section>
+  </div>
+
+  <!-- ======================= meals ======================= -->
+  <section class="card" style="margin-top:1rem">
+    <h2>🥗 Today's meals <small id="mealSub"></small></h2>
+    <div class="meals" id="mealList"></div>
+  </section>
+
+  <!-- ======================= motivation wall ======================= -->
+  <section class="card" style="margin-top:1rem">
+    <h2>⚡ Motivation wall <small>photos that fire you up · only your family sees them</small></h2>
+    <div class="wall" id="wall"></div>
+    <input type="file" id="wallFile" accept="image/*" hidden>
+  </section>
+</div>
+
+<!-- ======================= health profile ======================= -->
+<div class="fx-scrim" id="profileSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="Health profile">
+    <h3 id="pfTitle">Your health profile</h3>
+    <p class="sub">So your calories, plans and meals are built for <em>your</em> body. Only you and Coach Mavae see this.</p>
+    <div class="steps" id="pfSteps"><i></i><i></i><i></i><i></i></div>
+
+    <div data-step="0">
+      <div class="row">
+        <label>Birthday <input type="date" id="pfBirth"></label>
+        <label>Sex (for calorie math) <select id="pfSex"><option value="">Choose…</option><option value="female">Female</option><option value="male">Male</option></select></label>
+        <label>Units <select id="pfUnits"><option value="imperial">lb · ft/in · mi</option><option value="metric">kg · cm · km</option></select></label>
+      </div>
+      <div class="row">
+        <label>Height <span style="display:flex;gap:.4rem"><input type="number" id="pfFt" min="3" max="8" placeholder="ft"><input type="number" id="pfIn" min="0" max="11" placeholder="in"><input type="number" id="pfCm" min="90" max="250" placeholder="cm" hidden></span></label>
+        <label>Weight now <input type="number" id="pfWeight" step="0.1" placeholder="lb"></label>
+        <label>Body fat % <small class="muted">(optional)</small> <input type="number" id="pfBf" step="0.1" min="3" max="60"></label>
+      </div>
+      <label style="margin-bottom:.4rem">How active are you outside workouts?</label>
+      <div class="opts" id="pfActivity"></div>
+    </div>
+
+    <div data-step="1" hidden>
+      <label style="margin-bottom:.4rem">What's your main goal?</label>
+      <div class="opts" id="pfGoal"></div>
+      <div class="row" id="pfGoalMore">
+        <label>Goal weight <input type="number" id="pfGoalWeight" step="0.1" placeholder="lb"></label>
+        <label>By <input type="date" id="pfGoalDate"></label>
+        <label>Sport (if training for one) <input id="pfSport" placeholder="e.g. soccer, basketball, 5K"></label>
+      </div>
+      <div class="row">
+        <label>Experience <select id="pfExp"><option value="new">New to training</option><option value="some">Some experience (under 1 yr)</option><option value="regular">Train regularly (1–3 yrs)</option><option value="advanced">Advanced (3+ yrs)</option></select></label>
+        <label>Days a week you can train <select id="pfDays"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <label>Minutes per session <select id="pfMins"><option>20</option><option>30</option><option selected>45</option><option>60</option><option>75</option><option>90</option></select></label>
+      </div>
+      <div class="row"><label>Equipment you have <input id="pfEquip" placeholder="e.g. dumbbells, bands, pull-up bar, full gym"></label></div>
+    </div>
+
+    <div data-step="2" hidden>
+      <div class="info">A quick safety check, like a trainer does before a first session. If anything is a "yes", Coach Mavae keeps things gentle and suggests checking with your doctor first.</div>
+      <div id="pfParq"></div>
+      <div class="row" style="margin-top:.8rem">
+        <label>Injuries, pain or limits <textarea id="pfInjuries" rows="2" placeholder="e.g. left knee clicks on stairs, lower back tight"></textarea></label>
+        <label>Health conditions or medicines that matter <textarea id="pfConditions" rows="2" placeholder="optional"></textarea></label>
+      </div>
+    </div>
+
+    <div data-step="3" hidden>
+      <label style="margin-bottom:.4rem">How do you like to eat?</label>
+      <div class="opts" id="pfDiet"></div>
+      <div class="row">
+        <label>Allergies / foods to avoid <input id="pfAllergies" placeholder="e.g. peanuts, shellfish"></label>
+        <label>Meals a day <select id="pfMeals"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+      </div>
+      <div class="calc" id="pfCalc"></div>
+      <div class="info" id="pfCalcNote"></div>
+    </div>
+
+    <div class="foot">
+      <button class="btn" type="button" id="pfBack">Back</button>
+      <span><button class="btn" type="button" id="pfLater">Later</button> <button class="btn go" type="button" id="pfNext">Next</button></span>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= custom workout builder ======================= -->
+<div class="fx-scrim" id="buildSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="Build a workout">
+    <h3>Build a custom workout</h3>
+    <p class="sub">Pick exercises from the wger library (over 800, with pictures), or type your own.</p>
+    <div class="row">
+      <label>Name <input id="bdName" placeholder="e.g. Upper body power"></label>
+      <label>Type <select id="bdKind"><option value="strength">Strength</option><option value="hiit">HIIT / circuit</option><option value="cardio">Cardio</option><option value="mobility">Mobility</option><option value="sport">Sport skills</option></select></label>
+      <label>Days <input id="bdDays" placeholder="e.g. Mon, Thu"></label>
+    </div>
+    <label>Add an exercise <input id="bdSearch" placeholder="Search: squat, push-up, rows, plank…" autocomplete="off"></label>
+    <div class="found" id="bdFound"></div>
+    <div class="exrow head"><span>Exercise</span><span>Sets</span><span>Reps</span><span>Weight</span><span>Rest</span><span></span></div>
+    <div id="bdRows"></div>
+    <div class="foot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <span><button class="btn" type="button" id="bdCoach">✨ Let Coach Mavae fill it</button> <button class="btn go" type="button" id="bdSave">Save workout</button></span>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= live workout logger ======================= -->
+<div class="fx-scrim" id="logSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="Workout">
+    <h3 id="lgTitle">Workout</h3>
+    <p class="sub" id="lgSub"></p>
+    <div class="timer" id="lgTimer">00:00</div>
+    <div id="lgBody"></div>
+    <div class="row" style="margin-top:.8rem">
+      <label>How hard was it? (1 easy – 10 max) <input type="range" id="lgRpe" min="1" max="10" value="7"></label>
+      <label>Notes <input id="lgNotes" placeholder="felt strong, knee okay…"></label>
+    </div>
+    <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="lgSave">✓ Finish &amp; save</button></div>
+  </div>
+</div>
+
+<!-- ======================= my workouts ======================= -->
+<div class="fx-scrim" id="routineSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="My workouts">
+    <h3>My workouts</h3>
+    <p class="sub">Your custom workouts and the ones Coach Mavae made for you.</p>
+    <div id="rtList"></div>
+    <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" data-fx="build">＋ New workout</button></div>
+  </div>
+</div>
+
+<!-- ======================= connections ======================= -->
+<div class="fx-scrim" id="connectSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="Connect">
+    <h3>Connect your watch &amp; wger</h3>
+    <p class="sub">Workouts flow in from your Galaxy Watch, and what you log here is copied to your wger account.</p>
+    <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (Mavae Health app)</h3>
+    <div class="info" id="cnWatch"></div>
+    <div id="cnToken"></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
+    <h3 style="font-size:1.05rem">🏋️ wger</h3>
+    <div class="info" id="cnWger"></div>
+    <div class="row">
+      <label>wger address <input id="cnUrl" placeholder="http://192.168.1.36:8000"></label>
+      <label>Your API key <input id="cnKey" type="password" autocomplete="off" placeholder="wger → Settings → API key"></label>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn go" type="button" id="cnLink">Link wger</button><button class="btn" type="button" id="cnUnlink">Unlink</button></div>
+    <h3 style="font-size:1.05rem;margin-top:1rem">👣 Daily step goal</h3>
+    <div class="row"><label>Steps <input id="cnSteps" type="number" min="1000" max="50000" step="500"></label></div>
+    <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="cnSaveSteps">Save step goal</button></div>
+  </div>
+</div>
+
+<div class="fx-toast" id="fxToast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+  const fmt = (n) => (n == null || isNaN(n)) ? '–' : Math.round(n).toLocaleString();
+  const toast = (m) => { const t = $('fxToast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); };
+  async function api(url, opts) {
+    const o = Object.assign({ credentials: 'same-origin' }, opts || {});
+    if (o.body && !(o.body instanceof FormData)) o.headers = { 'Content-Type': 'application/json' };
+    const r = await fetch(url, o); const b = await r.json().catch(() => ({}));
+    if (!r.ok || b.ok === false) throw new Error(b.error || 'Something went wrong');
+    return b;
+  }
+  const S = { data: null, who: new URLSearchParams(location.search).get('member') || '' };
+  const imperial = () => (S.data?.profile?.units || 'imperial') === 'imperial';
+  const kgTo = (kg) => kg == null ? null : imperial() ? kg * 2.20462 : kg;
+  const toKg = (v) => v == null || v === '' ? null : imperial() ? Number(v) / 2.20462 : Number(v);
+  const wUnit = () => imperial() ? 'lb' : 'kg';
+  const ICON = { strength: '🏋️', running: '🏃', walking: '🚶', cycling: '🚴', swimming: '🏊', hiit: '⚡', yoga: '🧘', mobility: '🧘', sport: '⚽', soccer: '⚽', basketball: '🏀', cardio: '❤️', hiking: '🥾', other: '💪' };
+  const SRC = { watch: '⌚ Galaxy Watch', wger: '🏋️ wger', manual: '✍️ Logged', coach: '✨ Coach plan' };
+
+  async function load() {
+    const q = S.who ? `?member=${encodeURIComponent(S.who)}` : '';
+    try { S.data = await api(`/api/fitness/summary${q}`); } catch (err) { toast(err.message); return; }
+    paint();
+    if (!S.data.profile.complete && !sessionStorage.getItem('fxProfileLater')) openProfile();
+  }
+
+  // ------------------------------------------------------------------ painting
+  function paint() {
+    const d = S.data, p = d.profile, t = d.today;
+    const first = (d.member || '').split(' ')[0];
+    const h = new Date().getHours();
+    $('heroHi').textContent = d.streak ? `🔥 ${d.streak}-day streak` : 'Fitness';
+    $('heroTitle').textContent = `${h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'}, ${first}. ${d.is_child ? "Let's play hard!" : "Let's get after it."}`;
+    $('heroQuote').textContent = `“${d.quote?.text || 'Show up. That is the whole secret.'}”`;
+    $('heroBadges').innerHTML = [
+      p.goal_label && `<span class="chip">🎯 ${esc(p.goal_label)}</span>`,
+      d.plan?.phase && `<span class="chip">📈 ${esc(d.plan.phase)}</span>`,
+      `<span class="chip">🗓️ ${d.workouts_week}/${d.workouts_goal} workouts this week</span>`,
+    ].filter(Boolean).join('');
+    $('weighBtn').hidden = !!d.is_child;
+    $('eatRow').hidden = !!d.is_child;
+    $('calTitle').innerHTML = d.is_child ? '⚡ Energy your body used · last 7 days <small>resting + playing</small>' : '📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small>';
+    if (d.photos?.length) $('heroPhoto').style.backgroundImage = `url("${d.photos[0].url}")`;
+    if (d.members?.length > 1) {
+      $('fxWho').hidden = false;
+      $('fxWho').innerHTML = d.members.map((m) => `<option ${m === d.member ? 'selected' : ''}>${esc(m)}</option>`).join('');
+    }
+
+    // burn ring: resting (cyan) + active (orange) on the outer ring, eaten (lime) inside
+    const C1 = 2 * Math.PI * 52, C2 = 2 * Math.PI * 36;
+    const full = Math.max(t.total_kcal, p.tdee || 1);
+    const restLen = C1 * (t.resting_kcal / full), actLen = C1 * (t.active_kcal / full);
+    $('ringRest').setAttribute('stroke-dasharray', `${restLen} ${C1}`);
+    $('ringActive').setAttribute('stroke-dasharray', `${actLen} ${C1}`);
+    $('ringActive').setAttribute('stroke-dashoffset', `${-restLen}`);
+    const eatPct = t.eaten_kcal != null && p.target_kcal ? Math.min(1, t.eaten_kcal / p.target_kcal) : 0;
+    $('ringEat').setAttribute('stroke-dasharray', `${C2 * eatPct} ${C2}`);
+    $('burnTotal').textContent = fmt(t.total_kcal);
+    $('burnRest').textContent = fmt(t.resting_kcal);
+    $('burnActive').textContent = fmt(t.active_kcal);
+    $('burnEat').textContent = t.eaten_kcal != null ? `${fmt(t.eaten_kcal)} / ${fmt(p.target_kcal)}` : `– / ${fmt(p.target_kcal)}`;
+    $('burnNote').textContent = p.complete
+      ? `Resting burn is ${fmt(p.bmr)} kcal a day (your BMR${p.bmr_method ? `, ${p.bmr_method}` : ''}); so far today: ${fmt(t.resting_kcal)}.`
+      : 'Finish your health profile for exact numbers.';
+    $('syncNote').textContent = t.synced_at ? `⌚ synced ${new Date(t.synced_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : (d.watch?.linked ? '' : 'connect your watch');
+
+    const tile = (k, v, unit, pct, sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}${unit ? ` <small>${unit}</small>` : ''}</div>${pct != null ? `<div class="bar"><i style="width:${Math.min(100, pct * 100)}%"></i></div>` : ''}${sub ? `<div class="muted" style="font-size:.75rem;margin-top:.35rem">${sub}</div>` : ''}</div>`;
+    $('stats').innerHTML = [
+      tile('👣 Steps', fmt(t.steps), '', t.step_goal ? t.steps / t.step_goal : null, `goal ${fmt(t.step_goal)}`),
+      tile('⏱️ Active', fmt(t.active_min), 'min', t.active_min / 30, 'aim for 30+ a day'),
+      tile('❤️ Resting HR', fmt(t.resting_hr), 'bpm', null, d.hr_trend || ''),
+      tile('😴 Sleep', t.sleep_min ? `${Math.floor(t.sleep_min / 60)}h ${t.sleep_min % 60}m` : '–', '', t.sleep_min ? t.sleep_min / 480 : null, 'aim for 7–9 h'),
+      d.is_child ? tile('⭐ Streak', fmt(d.streak), 'days', Math.min(1, d.streak / 7), 'keep moving every day!')
+        : tile('🥩 Protein', t.protein_g != null ? fmt(t.protein_g) : '–', `/ ${fmt(p.protein_g)} g`, t.protein_g != null && p.protein_g ? t.protein_g / p.protein_g : null, 'about 1 palm each meal'),
+      tile('🏆 This week', `${d.workouts_week}`, `/ ${d.workouts_goal}`, d.workouts_week / Math.max(1, d.workouts_goal), d.minutes_week ? `${fmt(d.minutes_week)} min moving` : ''),
+    ].join('');
+
+    paintWeight(); paintCalories(); paintPlan(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach();
+  }
+
+  function paintMinutes() {
+    const days = S.data.week || [], svg = $('weightChart');
+    $('weightTitle').textContent = '⏱️ Minutes moving';
+    const total = days.reduce((a, d) => a + (d.minutes || 0), 0);
+    $('weightDelta').textContent = `${total} min`; $('weightDelta').classList.add('good');
+    $('weightSub').textContent = 'this week · aim for 60 minutes of play every day!'; $('weightRange').textContent = '';
+    const W = 600, H = 210, L = 30, R = 10, T = 12, B = 26, max = Math.max(60, ...days.map((d) => d.minutes || 0));
+    const bw = (W - L - R) / days.length, y = (v) => T + (H - T - B) * (1 - v / max);
+    let g = `<line x1="${L}" x2="${W - R}" y1="${y(60)}" y2="${y(60)}" stroke="#a3e635" stroke-dasharray="6 6"/><text x="${W - R}" y="${y(60) - 6}" text-anchor="end" style="fill:#a3e635">60 min</text>`;
+    days.forEach((d, i) => { const x0 = L + i * bw + bw * .2, w = bw * .6;
+      g += `<rect x="${x0}" y="${y(d.minutes || 0)}" width="${w}" height="${y(0) - y(d.minutes || 0)}" rx="6" fill="${(d.minutes || 0) >= 60 ? '#a3e635' : '#22d3ee'}"/>`
+        + `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle">${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' })}</text>`; });
+    svg.innerHTML = g;
+  }
+
+  function paintWeight() {
+    if (S.data.is_child) { paintMinutes(); return; }
+    $('weightTitle').textContent = '⚖️ Weight trend';
+    const d = S.data, pts = d.weights || [], svg = $('weightChart');
+    if (pts.length < 2) { svg.innerHTML = '<text x="300" y="110" text-anchor="middle">Log your weight a few times to see your trend.</text>'; $('weightDelta').textContent = ''; $('weightSub').textContent = ''; return; }
+    const vals = pts.map((x) => kgTo(x.kg)), goal = kgTo(d.profile.goal_weight_kg);
+    const lo = Math.min(...vals, goal ?? Infinity) - 2, hi = Math.max(...vals) + 2;
+    const W = 600, H = 210, L = 38, R = 10, T = 12, B = 26;
+    const x = (i) => L + (W - L - R) * i / (pts.length - 1), y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    // a smooth 7-entry average shows the real trend under day-to-day water swings
+    const avg = vals.map((_, i) => { const s = vals.slice(Math.max(0, i - 6), i + 1); return s.reduce((a, b) => a + b, 0) / s.length; });
+    const line = (arr) => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    let g = '';
+    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(148,163,184,.12)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`; }
+    if (goal) g += `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#a3e635" stroke-dasharray="6 6"/><text x="${W - R}" y="${y(goal) - 6}" text-anchor="end" style="fill:#a3e635">goal ${Math.round(goal)}</text>`;
+    g += `<defs><linearGradient id="wfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>`;
+    g += `<path d="${line(avg)} L${x(pts.length - 1)},${H - B} L${L},${H - B} Z" fill="url(#wfill)"/>`;
+    g += vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="rgba(148,163,184,.55)"/>`).join('');
+    g += `<path d="${line(avg)}" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const step = Math.ceil(pts.length / 6);
+    pts.forEach((p, i) => { if (i % step === 0 || i === pts.length - 1) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${new Date(p.day + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' })}</text>`; });
+    svg.innerHTML = g;
+    const change = avg[avg.length - 1] - avg[0];
+    $('weightDelta').textContent = `${change <= 0 ? '▼' : '▲'} ${Math.abs(change).toFixed(1)} ${wUnit()}`;
+    $('weightDelta').classList.toggle('good', (d.profile.goal === 'gain_muscle') ? change >= 0 : change <= 0);
+    const left = goal ? Math.abs(avg[avg.length - 1] - goal) : null;
+    $('weightSub').textContent = `since ${new Date(pts[0].day + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' })}${left != null ? ` · ${left.toFixed(1)} ${wUnit()} to go` : ''}${d.weekly_rate_kg ? ` · ${Math.abs(kgTo(d.weekly_rate_kg)).toFixed(1)} ${wUnit()}/week` : ''}`;
+    $('weightRange').textContent = `${pts.length} weigh-ins`;
+  }
+
+  function paintCalories() {
+    const days = S.data.week || [], svg = $('calChart');
+    const W = 600, H = 230, L = 40, R = 10, T = 14, B = 40;
+    const max = Math.max(...days.map((d) => d.resting + d.active), ...days.map((d) => d.eaten || 0), 1) * 1.08;
+    const bw = (W - L - R) / days.length, y = (v) => T + (H - T - B) * (1 - v / max);
+    let g = '';
+    for (let k = 0; k <= 4; k++) { const v = max * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(148,163,184,.12)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v / 100) / 10}k</text>`; }
+    days.forEach((d, i) => {
+      const x0 = L + i * bw + bw * .2, w = bw * .6;
+      g += `<rect x="${x0}" y="${y(d.resting)}" width="${w}" height="${y(0) - y(d.resting)}" rx="4" fill="#22d3ee" opacity=".85"/>`;
+      g += `<rect x="${x0}" y="${y(d.resting + d.active)}" width="${w}" height="${y(d.resting) - y(d.resting + d.active)}" rx="4" fill="#fb923c"/>`;
+      g += `<text x="${x0 + w / 2}" y="${H - 22}" text-anchor="middle">${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' })}</text>`;
+      const net = d.eaten != null ? d.eaten - (d.resting + d.active) : null;
+      if (net != null) g += `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" style="fill:${net <= 0 ? '#a3e635' : '#fda4af'}">${net > 0 ? '+' : ''}${Math.round(net)}</text>`;
+    });
+    const eaten = days.map((d, i) => d.eaten != null ? [L + i * bw + bw / 2, y(d.eaten)] : null).filter(Boolean);
+    if (eaten.length > 1) g += `<path d="${eaten.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ')}" fill="none" stroke="#a3e635" stroke-width="3"/>` + eaten.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#a3e635" stroke="#0c0f1a" stroke-width="2"/>`).join('');
+    svg.innerHTML = g;
+  }
+
+  function paintPlan() {
+    const pl = S.data.plan;
+    if (!pl || !pl.today) {
+      $('planPhase').textContent = '';
+      $('planSub').textContent = pl && pl.rest_day ? '🛌 Rest & recover today: an easy walk or 10 minutes of stretching keeps you fresh.' : 'No plan yet. Ask Coach Mavae to build one around your goal, or make your own.';
+      $('planList').innerHTML = ''; return;
+    }
+    $('planPhase').textContent = `${pl.title} · week ${pl.week} of ${pl.of_weeks}`;
+    $('planSub').innerHTML = `<b>${esc(pl.today.title)}</b> · ${esc(pl.today.focus || '')} · about ${pl.today.minutes || 45} min`;
+    $('planList').innerHTML = (pl.today.exercises || []).map((e, i) => `<div class="ex"><div class="n">${i + 1}</div>
+      <div><b>${esc(e.name)}</b><small>${[e.tempo && `tempo ${esc(e.tempo)}`, e.rest_s != null && `rest ${e.rest_s}s`, e.note && esc(e.note)].filter(Boolean).join(' · ')}</small></div>
+      <div class="sets">${e.sets} × ${esc(e.reps)}${e.load ? ` <small class="muted">${esc(e.load)}</small>` : ''}</div></div>`).join('');
+  }
+
+  function paintWorkouts() {
+    const list = S.data.workouts || [];
+    const srcs = [...new Set(list.map((w) => w.source))].map((s) => SRC[s] || s);
+    $('wkSources').textContent = srcs.join(' · ');
+    $('wkList').innerHTML = list.length ? list.slice(0, 6).map((w) => {
+      const when = new Date(w.started_at);
+      const bits = [`${when.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, `${w.duration_min} min`];
+      if (w.distance_m) bits.push(imperial() ? `${(w.distance_m / 1609.34).toFixed(2)} mi` : `${(w.distance_m / 1000).toFixed(2)} km`);
+      if (w.avg_hr) bits.push(`❤️ ${w.avg_hr} avg`);
+      return `<div class="wk"><div class="ic">${ICON[w.kind] || '💪'}</div><div><b>${esc(w.title)}</b><div class="meta">${bits.join(' · ')} · ${SRC[w.source] || ''}</div></div>
+        <div class="kc">${fmt(w.calories)}<small>kcal</small></div></div>`;
+    }).join('') : '<p class="muted">No workouts yet. Start one above, or connect your Galaxy Watch in Settings → Fitness.</p>';
+  }
+
+  function paintGoals() {
+    const list = S.data.goals || [];
+    $('goalList').innerHTML = list.length ? list.map((g) => `<div class="goal"><div class="top"><span>${esc(g.title)}</span><small>${esc(g.status || '')}</small></div>
+      <div class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, g.progress)) * 100)}%"></i></div></div>`).join('')
+      : '<p class="muted">Set a goal (lose weight, run a 5K, get ready for soccer season…) and Coach Mavae will build the plan.</p>';
+  }
+
+  function paintMeals() {
+    const m = S.data.meals;
+    if (!m || !m.today?.length) { $('mealSub').textContent = ''; $('mealList').innerHTML = '<p class="muted" style="grid-column:1/-1">No meal plan yet. Ask Coach Mavae for one; she plans with hand-size portions, so there\'s no weighing food.</p>'; return; }
+    $('mealSub').textContent = `${m.title} · 🤚 palm protein · ✊ fist veggies · 🫳 cupped-hand carbs · 👍 thumb fats`;
+    $('mealList').innerHTML = m.today.map((x) => `<div class="meal"><div class="slot">${esc(x.slot)}</div><b>${esc(x.name)}</b>
+      <div class="hands">${esc(x.hands || '')}</div><small>${fmt(x.kcal)} kcal · ${fmt(x.protein)} g protein</small></div>`).join('');
+  }
+
+  function paintWall() {
+    const ph = S.data.photos || [], q = S.data.wall_quotes || [];
+    const tiles = [];
+    ph.slice(0, 5).forEach((p) => tiles.push(`<div class="tile"><img src="${esc(p.url)}" alt="" loading="lazy">${p.caption ? `<div class="cap">${esc(p.caption)}</div>` : ''}</div>`));
+    q.slice(0, Math.max(1, 5 - tiles.length - 1)).forEach((t) => tiles.splice(Math.min(tiles.length, 2), 0, `<div class="tile qt">${esc(t)}</div>`));
+    tiles.push('<div class="tile add" data-fx="addphoto">📸<br>Add a photo that motivates you<br><small>progress pics, heroes, the race you\'re training for</small></div>');
+    $('wall').innerHTML = tiles.join('');
+  }
+
+  function paintCoach() {
+    const c = S.data.coach || {};
+    $('coachSay').textContent = c.greeting || "I'm here when you're ready.";
+    $('coachPrompts').innerHTML = (c.suggestions || []).map((s) => `<button type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join('');
+  }
+
+  // ------------------------------------------------------------------ health profile
+  const ACT = [['sedentary', 'Mostly sitting', 'desk job, little walking'], ['light', 'Lightly active', 'on your feet some, short walks'], ['moderate', 'Moderately active', 'on your feet a lot most days'], ['very', 'Very active', 'physical job or lots of moving']];
+  const GOALS = [['lose_fat', '🔥 Lose weight', 'lose fat, keep muscle'], ['gain_muscle', '💪 Build muscle', 'get stronger & bigger'], ['recomp', '⚖️ Tone up', 'lose fat, add muscle slowly'], ['sport', '⚽ Train for a sport', 'speed, agility, power, endurance'], ['endurance', '🏃 Endurance', '5K, 10K, half marathon…'], ['health', '❤️ Feel better', 'energy, mobility, healthy habits']];
+  const DIET = [['balanced', '🍽️ Anything goes', 'no restrictions'], ['vegetarian', '🥚 Vegetarian', ''], ['vegan', '🌱 Vegan', ''], ['pescatarian', '🐟 Pescatarian', ''], ['low_carb', '🥩 Lower carb', ''], ['halal', '🌙 Halal', '']];
+  const PARQ = ['Has a doctor ever said you have a heart condition or high blood pressure?', 'Do you get chest pain at rest, in daily life, or when you exercise?', 'Do you lose balance from dizziness, or have you passed out in the last 12 months?', 'Have you been diagnosed with another long-term condition (other than heart disease or high blood pressure)?', 'Do you take medicine prescribed for a long-term condition?', 'Do you have a bone, joint or soft-tissue problem that could get worse with more activity?', 'Has a doctor said you should only do medically supervised activity?', 'Are you pregnant or have you had a baby in the last 6 months?'];
+  const pf = { step: 0, activity: 'light', goal: 'lose_fat', diet: 'balanced', parq: {} };
+  function opts(el, list, key) {
+    el.innerHTML = list.map(([v, b, s]) => `<button type="button" class="opt ${pf[key] === v ? 'on' : ''}" data-v="${v}"><b>${b}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('');
+    el.onclick = (e) => { const o = e.target.closest('.opt'); if (!o) return; pf[key] = o.dataset.v; opts(el, list, key); if (key === 'goal') $('pfGoalMore').querySelector('label').hidden = !['lose_fat', 'recomp', 'gain_muscle'].includes(pf.goal); };
+  }
+  function openProfile() {
+    const p = S.data.profile || {};
+    pf.step = 0; pf.activity = p.activity_level || 'light'; pf.goal = p.goal || 'lose_fat'; pf.diet = p.diet || 'balanced'; pf.parq = Object.assign({}, p.parq || {});
+    $('pfTitle').textContent = S.data.member === S.data.viewer ? 'Your health profile' : `${S.data.member}'s health profile`;
+    $('pfBirth').value = p.birth_date || ''; $('pfSex').value = p.sex || ''; $('pfUnits').value = p.units || 'imperial';
+    if (p.height_cm) { const inch = p.height_cm / 2.54; $('pfFt').value = Math.floor(inch / 12); $('pfIn').value = Math.round(inch % 12); $('pfCm').value = Math.round(p.height_cm); }
+    $('pfWeight').value = p.weight_kg ? kgTo(p.weight_kg).toFixed(1) : ''; $('pfBf').value = p.body_fat || '';
+    $('pfGoalWeight').value = p.goal_weight_kg ? kgTo(p.goal_weight_kg).toFixed(1) : ''; $('pfGoalDate').value = p.goal_date || ''; $('pfSport').value = p.sport || '';
+    $('pfExp').value = p.experience || 'some'; $('pfDays').value = p.days_per_week || 3; $('pfMins').value = p.session_minutes || 45; $('pfEquip').value = p.equipment || '';
+    $('pfInjuries').value = p.injuries || ''; $('pfConditions').value = p.conditions || ''; $('pfAllergies').value = p.allergies || ''; $('pfMeals').value = p.meals_per_day || 3;
+    opts($('pfActivity'), ACT, 'activity'); opts($('pfGoal'), S.data.is_child ? GOALS.filter((g) => ['sport', 'endurance', 'health'].includes(g[0])) : GOALS, 'goal'); opts($('pfDiet'), DIET, 'diet');
+    paintParq(); units(); showStep(); $('profileSheet').hidden = false;
+  }
+  function paintParq() {
+    $('pfParq').innerHTML = PARQ.map((q, i) => `<div class="yn"><span>${q}</span><div><button type="button" data-q="${i}" data-a="1" class="${pf.parq[i] === true ? 'on' : ''}">Yes</button><button type="button" data-q="${i}" data-a="0" class="no ${pf.parq[i] === false ? 'on' : ''}">No</button></div></div>`).join('')
+      + (Object.values(pf.parq).some(Boolean) ? '<div class="warn" style="margin-top:.7rem">Thanks for telling me. Please check with your doctor before starting anything hard. Until then, Coach Mavae will keep your plans gentle and low-impact.</div>' : '');
+  }
+  $('pfParq').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; pf.parq[b.dataset.q] = b.dataset.a === '1'; paintParq(); });
+  function units() {
+    const imp = $('pfUnits').value === 'imperial';
+    $('pfFt').hidden = $('pfIn').hidden = !imp; $('pfCm').hidden = imp;
+    $('pfWeight').placeholder = $('pfGoalWeight').placeholder = imp ? 'lb' : 'kg';
+  }
+  $('pfUnits').addEventListener('change', units);
+  function profileBody() {
+    const imp = $('pfUnits').value === 'imperial', conv = (v) => v === '' ? null : imp ? Number(v) / 2.20462 : Number(v);
+    const height = imp ? (Number($('pfFt').value || 0) * 12 + Number($('pfIn').value || 0)) * 2.54 : Number($('pfCm').value || 0);
+    return { birth_date: $('pfBirth').value || null, sex: $('pfSex').value || null, units: $('pfUnits').value, height_cm: height || null,
+      weight_kg: conv($('pfWeight').value), body_fat: $('pfBf').value ? Number($('pfBf').value) : null, activity_level: pf.activity, goal: pf.goal,
+      goal_weight_kg: conv($('pfGoalWeight').value), goal_date: $('pfGoalDate').value || null, sport: $('pfSport').value.trim(), experience: $('pfExp').value,
+      days_per_week: Number($('pfDays').value), session_minutes: Number($('pfMins').value), equipment: $('pfEquip').value.trim(),
+      parq: pf.parq, injuries: $('pfInjuries').value.trim(), conditions: $('pfConditions').value.trim(), diet: pf.diet, allergies: $('pfAllergies').value.trim(), meals_per_day: Number($('pfMeals').value) };
+  }
+  async function preview() {
+    try {
+      const r = await api('/api/fitness/profile/preview', { method: 'POST', body: JSON.stringify(Object.assign({ member: S.data.member }, profileBody())) });
+      const c = r.numbers;
+      $('pfCalc').innerHTML = [['Resting burn (BMR)', c.bmr], ['Daily burn (TDEE)', c.tdee], ['Your daily target', c.target_kcal], ['Protein', `${c.protein_g} g`]].map(([k, v]) => `<div><b>${typeof v === 'number' ? fmt(v) : v}</b><small>${k}</small></div>`).join('');
+      $('pfCalcNote').textContent = c.explain;
+    } catch (err) { $('pfCalc').innerHTML = ''; $('pfCalcNote').textContent = err.message; }
+  }
+  function showStep() {
+    document.querySelectorAll('#profileSheet [data-step]').forEach((s) => { s.hidden = Number(s.dataset.step) !== pf.step; });
+    document.querySelectorAll('#pfSteps i').forEach((i, n) => i.classList.toggle('on', n <= pf.step));
+    $('pfBack').style.visibility = pf.step ? 'visible' : 'hidden';
+    $('pfNext').textContent = pf.step === 3 ? 'Save profile' : 'Next';
+    if (pf.step === 3) preview();
+  }
+  $('pfBack').addEventListener('click', () => { pf.step = Math.max(0, pf.step - 1); showStep(); });
+  $('pfLater').addEventListener('click', () => { sessionStorage.setItem('fxProfileLater', '1'); $('profileSheet').hidden = true; });
+  $('pfNext').addEventListener('click', async () => {
+    if (pf.step < 3) { pf.step += 1; showStep(); return; }
+    try { await api('/api/fitness/profile', { method: 'POST', body: JSON.stringify(Object.assign({ member: S.data.member }, profileBody())) }); $('profileSheet').hidden = true; toast('Profile saved 💪'); load(); }
+    catch (err) { toast(err.message); }
+  });
+
+  // ------------------------------------------------------------------ custom workout builder
+  const bd = { rows: [], id: null };
+  function openBuilder(routine) {
+    bd.id = routine?.id || null; bd.rows = (routine?.exercises || []).map((x) => Object.assign({}, x));
+    $('bdName').value = routine?.name || ''; $('bdKind').value = routine?.kind || 'strength'; $('bdDays').value = routine?.days || '';
+    $('bdSearch').value = ''; $('bdFound').innerHTML = ''; paintRows(); $('buildSheet').hidden = false;
+  }
+  function paintRows() {
+    $('bdRows').innerHTML = bd.rows.map((r, i) => `<div class="exrow" data-i="${i}"><span><b>${esc(r.name)}</b>${r.muscles ? `<br><small class="muted">${esc(r.muscles)}</small>` : ''}</span>
+      <input data-k="sets" type="number" min="1" value="${r.sets ?? 3}"><input data-k="reps" value="${esc(r.reps ?? '10')}"><input data-k="load" value="${esc(r.load ?? '')}" placeholder="${wUnit()}"><input data-k="rest_s" type="number" value="${r.rest_s ?? 60}"><button class="x" type="button" data-del="${i}">✕</button></div>`).join('')
+      || '<p class="muted">No exercises yet. Search above to add some.</p>';
+  }
+  $('bdRows').addEventListener('input', (e) => { const row = e.target.closest('[data-i]'); if (!row || !e.target.dataset.k) return; bd.rows[row.dataset.i][e.target.dataset.k] = e.target.value; });
+  $('bdRows').addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (b) { bd.rows.splice(Number(b.dataset.del), 1); paintRows(); } });
+  let searchT = null;
+  $('bdSearch').addEventListener('input', () => {
+    clearTimeout(searchT); const q = $('bdSearch').value.trim();
+    if (q.length < 2) { $('bdFound').innerHTML = ''; return; }
+    searchT = setTimeout(async () => {
+      try {
+        const r = await api(`/api/fitness/exercises?q=${encodeURIComponent(q)}`);
+        $('bdFound').innerHTML = (r.exercises || []).map((x) => `<button type="button" data-add='${esc(JSON.stringify(x))}'><b>${esc(x.name)}</b> <small>${esc([x.category, x.muscles].filter(Boolean).join(' · '))}</small></button>`).join('')
+          + `<button type="button" data-add='${esc(JSON.stringify({ name: q }))}'>＋ Add “${esc(q)}” as my own exercise</button>`;
+      } catch (err) { $('bdFound').innerHTML = `<small>${esc(err.message)}</small>`; }
+    }, 250);
+  });
+  $('bdFound').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (!b) return; const x = JSON.parse(b.dataset.add); bd.rows.push({ name: x.name, wger_id: x.id || null, muscles: x.muscles || '', sets: 3, reps: '10', rest_s: 60 }); paintRows(); $('bdSearch').value = ''; $('bdFound').innerHTML = ''; });
+  $('bdSave').addEventListener('click', async () => {
+    const body = { id: bd.id, member: S.data.member, name: $('bdName').value.trim(), kind: $('bdKind').value, days: $('bdDays').value.trim(), exercises: bd.rows };
+    try { await api('/api/fitness/routines', { method: 'POST', body: JSON.stringify(body) }); $('buildSheet').hidden = true; toast('Workout saved'); load(); } catch (err) { toast(err.message); }
+  });
+  $('bdCoach').addEventListener('click', () => { $('buildSheet').hidden = true; askCoach(`Build me a ${$('bdKind').value} workout${$('bdName').value ? ` called "${$('bdName').value}"` : ''} for my goal and equipment.`); });
+
+  // ------------------------------------------------------------------ live logger
+  const lg = { started: 0, timer: null, workout: null };
+  function openLogger(w) {
+    lg.workout = w; lg.started = Date.now();
+    $('lgTitle').textContent = w.title; $('lgSub').textContent = w.focus || '';
+    $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small>
+      ${Array.from({ length: Number(e.sets) || 3 }, (_, s) => `<div class="setgrid" data-ex="${i}" data-set="${s}"><span class="muted">Set ${s + 1}</span><input type="number" placeholder="reps" value="${String(e.reps).split('-')[0] || ''}"><input type="number" step="0.5" placeholder="${wUnit()}"><button type="button" class="done">✓</button></div>`).join('')}</div>`).join('');
+    clearInterval(lg.timer);
+    lg.timer = setInterval(() => { const s = Math.floor((Date.now() - lg.started) / 1000); $('lgTimer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
+    $('logSheet').hidden = false;
+  }
+  $('lgBody').addEventListener('click', (e) => { const b = e.target.closest('.done'); if (b) b.classList.toggle('on'); });
+  $('lgSave').addEventListener('click', async () => {
+    const w = lg.workout, sets = [];
+    document.querySelectorAll('#lgBody .setgrid').forEach((row) => {
+      const [reps, load] = row.querySelectorAll('input');
+      if (row.querySelector('.done.on')) sets.push({ exercise: w.exercises[row.dataset.ex].name, wger_id: w.exercises[row.dataset.ex].wger_id || null, reps: Number(reps.value) || null, weight_kg: toKg(load.value) });
+    });
+    const body = { member: S.data.member, title: w.title, kind: w.kind || 'strength', started_at: new Date(lg.started).toISOString(), duration_min: Math.max(1, Math.round((Date.now() - lg.started) / 60000)), sets, rpe: Number($('lgRpe').value), notes: $('lgNotes').value.trim() };
+    try { const r = await api('/api/fitness/workouts', { method: 'POST', body: JSON.stringify(body) }); clearInterval(lg.timer); $('logSheet').hidden = true; toast(r.message || 'Workout saved. Nice work! 🔥'); load(); } catch (err) { toast(err.message); }
+  });
+
+  // ------------------------------------------------------------------ coach
+  async function askCoach(text) {
+    text = String(text || '').trim(); if (!text) return;
+    $('coachSay').textContent = '…'; $('coachInput').value = '';
+    $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try {
+      const r = await api('/api/fitness/coach', { method: 'POST', body: JSON.stringify({ member: S.data.member, message: text }) });
+      $('coachSay').textContent = r.text;
+      $('coachPrompts').innerHTML = (r.choices || []).map((s) => `<button type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join('');
+      if (r.saved) { toast(r.saved); load(); }
+    } catch (err) { $('coachSay').textContent = err.message; }
+  }
+  $('coachForm').addEventListener('submit', (e) => { e.preventDefault(); askCoach($('coachInput').value); });
+  $('coachPrompts').addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) askCoach(b.dataset.ask); });
+
+  // ------------------------------------------------------------------ buttons
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close]')) { e.target.closest('.fx-scrim').hidden = true; clearInterval(lg.timer); return; }
+    if (e.target.classList?.contains('fx-scrim') && e.target.id !== 'logSheet') { e.target.hidden = true; return; }
+    const b = e.target.closest('[data-fx]'); if (!b) return;
+    const what = b.dataset.fx;
+    if (what === 'start') {
+      const t = S.data.plan?.today;
+      if (t) openLogger(Object.assign({ kind: 'strength' }, t)); else toast('No workout planned today: build one or ask Coach Mavae.');
+    } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (what === 'build') openBuilder(null);
+    else if (what === 'routines') openRoutines();
+    else if (what === 'connect') openConnect();
+    else if (what === 'profile') openProfile();
+    else if (what === 'swap') askCoach('Can you make today’s workout a bit easier? I’m feeling tired.');
+    else if (what === 'goal') askCoach('Help me set a new goal');
+    else if (what === 'weigh') {
+      const v = prompt(`Today's weight (${wUnit()})`); if (!v) return;
+      try { await api('/api/fitness/weight', { method: 'POST', body: JSON.stringify({ member: S.data.member, kg: toKg(v) }) }); toast('Logged ⚖️'); load(); } catch (err) { toast(err.message); }
+    } else if (what === 'addphoto') $('wallFile').click();
+    else if (what === 'rt-start') { const r = (S.data.routines || []).find((x) => x.id === Number(b.dataset.id)); if (r) { $('routineSheet').hidden = true; openLogger({ title: r.name, kind: r.kind, focus: r.days ? `Usually ${r.days}` : '', exercises: r.exercises }); } }
+    else if (what === 'rt-edit') { const r = (S.data.routines || []).find((x) => x.id === Number(b.dataset.id)); if (r) { $('routineSheet').hidden = true; openBuilder(r); } }
+    else if (what === 'rt-del') { if (!confirm('Delete this workout?')) return; try { await api(`/api/fitness/routines/${b.dataset.id}/delete`, { method: 'POST', body: '{}' }); toast('Deleted'); await load(); openRoutines(); } catch (err) { toast(err.message); } }
+  });
+  $('wallFile').addEventListener('change', async () => {
+    const f = $('wallFile').files[0]; if (!f) return;
+    const fd = new FormData(); fd.append('photo', f); fd.append('member', S.data.member); fd.append('caption', prompt('Caption (optional)') || '');
+    try { await api('/api/fitness/photos', { method: 'POST', body: fd }); toast('Added to your wall'); load(); } catch (err) { toast(err.message); }
+    $('wallFile').value = '';
+  });
+  // ------------------------------------------------------------------ my workouts
+  function openRoutines() {
+    const list = S.data.routines || [];
+    $('rtList').innerHTML = list.length ? list.map((r) => `<div class="wk"><div class="ic">${ICON[r.kind] || '💪'}</div>
+      <div><b>${esc(r.name)}</b><div class="meta">${r.exercises.length} exercises${r.days ? ` · ${esc(r.days)}` : ''}${r.made_by === 'coach' ? ' · ✨ by Coach Mavae' : ''}</div></div>
+      <div style="display:flex;gap:.3rem"><button class="btn go" type="button" data-fx="rt-start" data-id="${r.id}">▶</button><button class="btn" type="button" data-fx="rt-edit" data-id="${r.id}">✎</button><button class="btn" type="button" data-fx="rt-del" data-id="${r.id}">✕</button></div></div>`).join('')
+      : '<p class="muted">No saved workouts yet. Build one, or ask Coach Mavae to make one for you.</p>';
+    $('routineSheet').hidden = false;
+  }
+
+  // ------------------------------------------------------------------ connections
+  function paintConnect(c) {
+    $('cnWatch').innerHTML = c.watch.linked
+      ? `Connected${c.watch.last_sync ? `, last sync ${esc(new Date(c.watch.last_sync + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : ' (waiting for the first sync)'}. Code ends in …${esc(c.watch.hint)}.`
+      : 'Install the Mavae Health app on your phone, tap <b>Make a sync code</b>, and paste the code into the app. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
+    $('cnWger').textContent = c.wger.linked ? `Linked to ${c.wger.url}. Workouts and weigh-ins you log here are copied to wger.` : 'Paste your wger address and your API key (in wger: your name → Settings → API key).';
+    $('cnUrl').value = c.wger.url || $('cnUrl').value; $('cnSteps').value = c.step_goal || 8000;
+  }
+  async function openConnect() {
+    $('cnToken').innerHTML = ''; $('cnKey').value = '';
+    try { paintConnect(await api('/api/fitness/settings')); } catch (err) { toast(err.message); }
+    $('connectSheet').hidden = false;
+  }
+  async function connectAction(body) {
+    try { const r = await api('/api/fitness/settings', { method: 'POST', body: JSON.stringify(body) }); paintConnect(r); if (r.message) toast(r.message); return r; }
+    catch (err) { toast(err.message); return null; }
+  }
+  $('cnMake').addEventListener('click', async () => {
+    const r = await connectAction({ action: 'watch_token' }); if (!r) return;
+    $('cnToken').innerHTML = `<div class="calc" style="grid-template-columns:1fr"><div><small>Server</small><b style="font-size:1rem;word-break:break-all">${esc(r.sync_url)}</b></div>
+      <div><small>Sync code (shown once)</small><b style="font-size:1rem;word-break:break-all" id="cnCode">${esc(r.token)}</b></div>
+      <div><button class="btn" type="button" id="cnCopy">📋 Copy code</button></div></div>`;
+    $('cnCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.token); toast('Copied'); } catch (_) { toast('Select the code and copy it'); } };
+  });
+  $('cnRevoke').addEventListener('click', () => { if (confirm('Stop syncing from the watch? The app will need a new code.')) connectAction({ action: 'watch_revoke' }); });
+  $('cnLink').addEventListener('click', async () => { const r = await connectAction({ action: 'wger_link', wger_url: $('cnUrl').value.trim(), wger_key: $('cnKey').value.trim() }); if (r) { $('cnKey').value = ''; load(); } });
+  $('cnUnlink').addEventListener('click', () => connectAction({ action: 'wger_unlink' }));
+  $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
+
+  $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });
+  window.FitnessPage = { openProfile, openBuilder, openLogger, reload: load };
+  load();
+})();
+</script>
+{% endblock %}

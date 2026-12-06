@@ -508,6 +508,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import invites  # noqa: F401
     from .blueprints import mavae_home  # noqa: F401
     from .blueprints import mavae_conversations  # noqa: F401
+    from .blueprints import fitness  # noqa: F401
     from .blueprints import mavae_study  # noqa: F401
     from .blueprints import notes  # noqa: F401
     from .blueprints import uploads  # noqa: F401
@@ -665,6 +666,7 @@ def create_app(test_config: dict | None = None):
             '/polls': 'notifications',
             '/home-assistant': 'home_assistant',
             '/cameras': 'cameras',
+            '/fitness': 'fitness',
             '/settings': 'settings',
         }
 
@@ -706,6 +708,7 @@ def create_app(test_config: dict | None = None):
             '/api/settings': 'settings',
             '/api/member': 'settings',
             '/api/cameras': 'cameras',
+            '/api/fitness': 'fitness',
         }
 
         module_key = None
