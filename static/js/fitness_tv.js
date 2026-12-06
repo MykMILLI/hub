@@ -341,6 +341,8 @@
   window.FitnessTV = {
     pane,
     leave() { if (playing()) dockIt(); },             // the pop-up closed or switched to music
+    playing,
+    mount(el) { if (!playing() || !el) return false; el.appendChild(box); undock(); return true; },   // e.g. inside the treadmill screen
     pause() { if (playing()) video.pause(); },          // music started
     watchGame(g) { tv.mode = 'live'; tv.game = g; tv.q = ''; tv.show = null; },
     reset() { tv.game = null; },

@@ -355,7 +355,8 @@ def api_fitness_weight():
 def _workout_json(w: FitnessWorkout) -> dict:
     return {'id': w.id, 'source': w.source, 'kind': w.kind, 'title': w.title, 'started_at': w.started_at.isoformat() if w.started_at else None,
             'duration_min': w.duration_min, 'calories': round(w.calories) if w.calories else None, 'avg_hr': w.avg_hr,
-            'distance_m': w.distance_m, 'rpe': w.rpe, 'notes': w.notes or '', 'sets': json.loads(w.sets_json or '[]')}
+            'distance_m': w.distance_m, 'rpe': w.rpe, 'notes': w.notes or '', 'sets': json.loads(w.sets_json or '[]'),
+            'zone_min': w.zone_min, 'debrief': json.loads(w.debrief_json or 'null')}
 
 
 @main_bp.route('/api/fitness/workouts', methods=['GET', 'POST'])
@@ -378,13 +379,25 @@ def api_fitness_workouts():
     for s in (data.get('sets') or [])[:200]:
         if not isinstance(s, dict):
             continue
-        sets.append({'exercise': sanitize_text(str(s.get('exercise') or ''))[:100], 'ex_id': _ex_id(s),
-                     'reps': int(_num(s.get('reps'), 0, 500) or 0) or None, 'weight_kg': _num(s.get('weight_kg'), 0, 500)})
+        one = {'exercise': sanitize_text(str(s.get('exercise') or ''))[:100], 'ex_id': _ex_id(s),
+               'reps': int(_num(s.get('reps'), 0, 500) or 0) or None, 'weight_kg': _num(s.get('weight_kg'), 0, 500)}
+        if _num(s.get('rpe'), 1, 10):
+            one['rpe'] = int(_num(s.get('rpe'), 1, 10))
+        if _num(s.get('seconds'), 1, 36000):                       # a timed block: warm-up, cardio, a plank
+            one['seconds'] = int(_num(s.get('seconds'), 1, 36000))
+        if _num(s.get('distance_mi'), 0, 200):
+            one['distance_mi'] = round(_num(s.get('distance_mi'), 0, 200), 2)
+        sets.append(one)
     prof = _profile(member)
     kcal = _num(data.get('calories'), 0, 5000) or fm.workout_kcal(kind, minutes, prof.weight_kg if prof else None)
     w = FitnessWorkout(member_name=member, source='manual', kind=kind, title=title, started_at=started, duration_min=minutes,
                        calories=kcal, sets_json=json.dumps(sets), rpe=int(_num(data.get('rpe'), 1, 10) or 0) or None,
                        notes=sanitize_text(str(data.get('notes') or ''))[:500])
+    w.zone_min = _num(data.get('zone_min'), 0, 600)
+    w.avg_hr = int(_num(data.get('avg_hr'), 30, 240) or 0) or None
+    w.max_hr = int(_num(data.get('max_hr'), 30, 240) or 0) or None
+    if _num(data.get('distance_mi'), 0, 200):
+        w.distance_m = round(_num(data.get('distance_mi'), 0, 200) * 1609.344)
     db.session.add(w)
     db.session.commit()
     from .fitness_social import post_workout
@@ -427,7 +440,8 @@ def _clean_exercises(items) -> list[dict]:
                     'muscles': sanitize_text(str(x.get('muscles') or ''))[:80],
                     'sets': int(_num(x.get('sets'), 1, 20) or 3), 'reps': sanitize_text(str(x.get('reps') or '10'))[:20],
                     'load': sanitize_text(str(x.get('load') or ''))[:20], 'rest_s': int(_num(x.get('rest_s'), 0, 600) or 60),
-                    'tempo': sanitize_text(str(x.get('tempo') or ''))[:12], 'note': sanitize_text(str(x.get('note') or ''))[:120]})
+                    'tempo': sanitize_text(str(x.get('tempo') or ''))[:12], 'note': sanitize_text(str(x.get('note') or ''))[:120],
+                    'cues': [sanitize_text(str(c))[:120] for c in (x.get('cues') or [])[:4] if str(c).strip()] if isinstance(x.get('cues'), list) else []})
     return out
 
 
@@ -1163,7 +1177,33 @@ def _coach_context(member: str) -> dict:
         'meal_plan_title': meals.title if meals else None,
         'routines': [r.name for r in FitnessRoutine.query.filter_by(member_name=member).all()][:20],
         'goals': [g.title for g in FitnessGoal.query.filter_by(member_name=member, done=False).all()][:10],
+        **_trainer_context(member, recent),
     }
+
+
+def _trainer_context(member: str, recent: list) -> dict:
+    """Where the program is (phase, week, what changes and why), today's readiness, and
+    the latest debrief, so Coach Mavae answers like a trainer who knows the plan."""
+    try:
+        from .fitness_trainer import roadmap
+        rm = roadmap(member)
+    except Exception:                                  # the coach must still answer
+        current_app.logger.exception('Coach context: roadmap failed')
+        return {}
+    out = {'readiness': rm.get('readiness'), 'weekly_checkin': rm.get('checkin')}
+    pl = rm.get('plan')
+    if pl:
+        out['program'] = {'week': pl['week'], 'of_weeks': pl['weeks'], 'phase': pl['current']['name'], 'phase_focus': pl['current']['focus'],
+                          'next_phase': pl['next']['name'] if pl.get('next') else None, 'target_zone_minutes_this_week': pl['zone_min_week'],
+                          'changes_this_week': [f"{d['day']}: {c['why']}" for d in pl['days'] for c in d['changes']][:8]}
+    g = rm.get('goal')
+    if g:
+        out['goal_line'] = {k: g.get(k) for k in ('title', 'unit', 'start', 'current', 'target', 'rate_week', 'needed_week', 'eta', 'status')}
+    for w in recent:
+        if w.debrief_json:
+            out['last_debrief'] = {'date': w.started_at.date().isoformat() if w.started_at else None, 'workout': w.title, **json.loads(w.debrief_json)}
+            break
+    return out
 
 
 def _save_coach_output(member: str, reply: dict) -> list[str]:

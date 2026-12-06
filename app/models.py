@@ -1719,6 +1719,17 @@ class TvChannelPick(db.Model):
     __table_args__ = (db.UniqueConstraint('member_name', 'kind', 'channel_key', name='uq_tv_pick'),)
 
 
+class FitnessTreadmill(db.Model):
+    """A member's treadmill settings: paces Mavae scales workouts to (learned from their own
+    speed changes) and the scenic route videos they added."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, unique=True, index=True)
+    paces_json = db.Column(db.Text)
+    scenic_json = db.Column(db.Text)
+    mile_tests_json = db.Column(db.Text)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class SportsFollow(db.Model):
     """A team someone follows for the scores row on Fitness."""
     id = db.Column(db.Integer, primary_key=True)
@@ -1784,6 +1795,8 @@ class FitnessWorkout(db.Model):
     distance_m = db.Column(db.Float)
     steps = db.Column(db.Integer)
     sets_json = db.Column(db.Text)
+    zone_min = db.Column(db.Float)                      # Target Zone (80%+ max HR) minutes
+    debrief_json = db.Column(db.Text)                   # effort / energy / pain after the session
     rpe = db.Column(db.Integer)
     notes = db.Column(db.String(500))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

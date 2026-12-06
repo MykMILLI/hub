@@ -856,6 +856,9 @@
     return run ? run(plan).then(function (undo) { changed(plan.kind); return undo; }) : Promise.reject(new Error('I can’t do that one here yet.'));
   };
   window.Mavae.undo = function (steps) { return runUndo(steps || []); };
+  // Workout cues (Fitness page): her voice, whether or not the chat panel's voice is on.
+  window.Mavae.say = function (text) { if (forSpeech(text)) speakParts(sentences(text), function () {}, function () {}); };
+  window.Mavae.hush = function () { stopSpeaking(); };
   window.Mavae.offer = function (opts) {
     if (!opts || !opts.text) return;
     toggle(true);

@@ -1,0 +1,154 @@
+"""Coach Mavae as a personal trainer: program roadmap, progression, guided sessions, debrief,
+goals overview, treadmill workouts, and the training rules themselves."""
+import json
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from app import create_app, db
+from app.blueprints import mavae as assistant
+from app.models import FamilyMember, FitnessPlan, FitnessProfile, FitnessWeight, FitnessWorkout
+from app.services import training as tr
+
+
+@pytest.fixture()
+def app(tmp_path, monkeypatch):
+    app = create_app({
+        'TESTING': True, 'SQLALCHEMY_DATABASE_URI': 'sqlite://', 'SECRET_KEY': 'test', 'UPLOAD_FOLDER': str(tmp_path),
+        'HOMEHUB_CONFIG': {'admin_name': 'Rachel', 'family_members': ['Rachel', 'Mykal', 'Avery']},
+    })
+    with app.app_context():
+        db.create_all()
+        db.session.add_all([FamilyMember(name='Rachel', role='admin', access_tier='immediate'),
+                            FamilyMember(name='Mykal', role='admin', access_tier='immediate'),
+                            FamilyMember(name='Avery', role='child', access_tier='immediate', birthday=date(2016, 4, 2))])
+        db.session.commit()
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('', ''))
+    return app
+
+
+def signed_in(app, name):
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s['current_member'] = name
+    return c
+
+
+def _seed(app, weeks_in=5):
+    """Mykal: 12-week plan started `weeks_in` weeks ago, weigh-ins trending down, a logged session."""
+    start = date.today() - timedelta(weeks=weeks_in)
+    today = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][date.today().weekday()]
+    body = {'phase': 'Phase 1: Stabilization Endurance', 'days': [
+        {'day': today, 'title': 'Upper A', 'kind': 'strength', 'exercises': [
+            {'name': 'Warm-Up: Light Walking', 'sets': 5, 'reps': '5 minutes'},
+            {'name': 'Goblet squat', 'sets': 3, 'reps': '10-12', 'cues': ['Chest up', 'Knees out']},
+            {'name': 'Wall Push-Ups', 'sets': 3, 'reps': '10-15'}]}]}
+    with app.app_context():
+        db.session.add(FitnessProfile(member_name='Mykal', birth_date=date(1985, 1, 1), sex='male', units='imperial', height_cm=180,
+                                      weight_kg=96, goal='lose_fat', goal_weight_kg=87, goal_date=date.today() + timedelta(weeks=14),
+                                      experience='some', days_per_week=4))
+        db.session.add(FitnessPlan(member_name='Mykal', kind='training', title='Lean & Strong', phase='Phase 1: Stabilization Endurance',
+                                   starts_on=start, weeks=12, body_json=json.dumps(body), active=True))
+        for i in range(6):
+            db.session.add(FitnessWeight(member_name='Mykal', day=start + timedelta(weeks=i), kg=96 - 0.55 * i))
+        db.session.add(FitnessWorkout(member_name='Mykal', kind='strength', title='Upper A', started_at=datetime.now() - timedelta(days=7), duration_min=45,
+                                      sets_json=json.dumps([{'exercise': 'Goblet squat', 'reps': 12, 'weight_kg': 25 / 2.20462, 'rpe': 7}] * 3
+                                                           + [{'exercise': 'Wall Push-Ups', 'reps': 15, 'weight_kg': None, 'rpe': 6}] * 3)))
+        db.session.commit()
+
+
+def test_rules_progression_and_phases():
+    b = tr.classify({'name': 'Goblet squat', 'sets': 3, 'reps': '10-12'})
+    hist = [{'day': date(2026, 12, 1), 'sets': [{'exercise': 'Goblet Squat', 'reps': 12, 'weight_kg': 25 / tr.LB, 'rpe': 7}] * 3}]
+    p = tr.progression(b, hist)
+    assert p['change'] == 'up' and '30 lb' in p['why']
+    grind = [{'day': date(2026, 12, 1), 'sets': [{'exercise': 'Goblet squat', 'reps': 8, 'weight_kg': 30 / tr.LB, 'rpe': 9}] * 3}]
+    assert tr.progression(b, grind)['change'] == 'down'
+    push = tr.classify({'name': 'Wall Push-Ups', 'sets': 3, 'reps': '10-15'})
+    lvl = tr.progression(push, [{'day': date(2026, 12, 1), 'sets': [{'exercise': 'wall push-ups', 'reps': 15, 'rpe': 6}] * 3}])
+    assert lvl['change'] == 'level' and lvl['next_name'].startswith('Incline')
+    warm = tr.classify({'name': 'Warm-Up: Light Walking', 'sets': 5, 'reps': '5 minutes'})
+    assert warm['type'] == 'timed' and warm['seconds'] == 300 and warm['sets'] == 1      # not 5 × 5 minutes of reps × lb
+    assert [(b['short'], b['start'], b['end']) for b in tr.program_blocks(12, 1)] == [
+        ('Stabilization', 1, 4), ('Strength endurance', 5, 8), ('Deload', 9, 9), ('Muscle', 10, 12)]
+    assert tr.zones_for(41)['target_from'] == round((208 - 0.7 * 41) * .8)
+
+
+def test_roadmap_shows_phases_changes_and_the_goal_line(app):
+    _seed(app)
+    r = signed_in(app, 'Mykal').get('/api/fitness/roadmap').get_json()
+    plan, goal = r['plan'], r['goal']
+    assert plan['week'] == 6 and plan['current']['short'] == 'Strength endurance'
+    assert [b['status'] for b in plan['blocks']][:2] == ['done', 'now']
+    today = next(d for d in plan['days'] if d['status'] == 'today')
+    assert {c['label'] for c in today['changes']} == {'heavier', 'level up'}
+    assert goal['unit'] == 'lb' and goal['rate_week'] < 0 and goal['eta'] and goal['status'] in ('on_track', 'behind')
+    assert goal['milestones'][0]['done']
+    assert 'Strength endurance' in r['checkin'] or 'lift' in r['checkin']
+
+
+def test_guided_session_has_cues_targets_and_minutes(app):
+    _seed(app)
+    c = signed_in(app, 'Mykal')
+    plan = c.get('/api/fitness/roadmap').get_json()['plan']
+    with app.app_context():
+        day = json.loads(FitnessPlan.query.first().body_json)['days'][0]
+    s = c.post('/api/fitness/session', json={'title': 'Upper A', 'kind': 'strength', 'exercises': day['exercises']}).get_json()
+    kinds = [b['type'] for b in s['blocks']]
+    assert kinds[0] == 'timed' and s['blocks'][0]['seconds'] == 300 and kinds[-1] == 'timed'   # warm-up and cool-down in minutes
+    squat = next(b for b in s['blocks'] if b['name'] == 'Goblet squat')
+    assert squat['cues'] == ['Chest up', 'Knees out'] and squat['progress']['change'] == 'up'
+    assert round(squat['progress']['target_kg'] * 2.20462) == 30
+    push = next(b for b in s['blocks'] if b.get('was') == 'Wall Push-Ups')
+    assert push['name'].startswith('Incline') and push['easier'] and push['harder']
+    assert s['zones']['goal_min'] == 12 and s['phase'] and plan
+
+
+def test_workout_with_rpe_and_debrief(app):
+    _seed(app)
+    c = signed_in(app, 'Mykal')
+    w = c.post('/api/fitness/workouts', json={'title': 'Upper A', 'kind': 'strength', 'duration_min': 40, 'zone_min': 6.5, 'avg_hr': 128,
+                                              'sets': [{'exercise': 'Warm-Up: Light Walking', 'seconds': 300, 'distance_mi': 0.27},
+                                                       {'exercise': 'Goblet squat', 'reps': 12, 'weight_kg': 13.6, 'rpe': 6}]}).get_json()
+    assert w['workout']['sets'][0]['seconds'] == 300 and w['workout']['sets'][1]['rpe'] == 6 and w['workout']['zone_min'] == 6.5
+    d = c.post('/api/fitness/debrief', json={'workout_id': w['workout']['id'], 'effort': 7, 'energy': 2, 'pain': True, 'pain_where': 'left knee'}).get_json()
+    assert 'left knee' in d['recap'] and 'Low energy' in d['recap']
+    assert signed_in(app, 'Rachel').post('/api/fitness/debrief', json={'workout_id': w['workout']['id'], 'effort': 3}).status_code == 404
+    with app.app_context():
+        from app.blueprints.fitness import _coach_context
+        ctx = _coach_context('Mykal')
+    assert ctx['last_debrief']['pain_where'] == 'left knee' and ctx['program']['phase']
+
+
+def test_goals_overview_main_goal_and_habits(app):
+    _seed(app)
+    g = signed_in(app, 'Mykal').get('/api/fitness/goals/overview').get_json()
+    assert g['main']['target'] == round(87 * 2.20462, 1) and g['main']['milestones']
+    assert g['habits'][0]['name'] == '4 workouts a week'
+
+
+def test_treadmill_library_paces_scenic_and_done(app):
+    _seed(app)
+    c = signed_in(app, 'Mykal')
+    t = c.get('/api/fitness/treadmill').get_json()
+    titles = [w['title'] for w in t['workouts']]
+    assert 'Steady / Push / Sprint 30' in titles and '1-mile walk test' in titles
+    assert all(s['mph'] <= 12 and s['incline'] <= 12 for w in t['workouts'] for s in w['segments'])
+    assert c.post('/api/fitness/treadmill/scenic', json={'url': 'https://example.com/x'}).status_code == 400
+    sc = c.post('/api/fitness/treadmill/scenic', json={'url': 'https://www.youtube.com/watch?v=abcdefghijk', 'title': 'Lake'}).get_json()
+    assert sc['scenic'] == [{'id': 'abcdefghijk', 'title': 'Lake'}]
+    done = c.post('/api/fitness/treadmill/done', json={'title': 'Steady / Push / Sprint 30', 'kind': 'running', 'seconds': 1800, 'distance_mi': 2.1,
+                                                       'zone_min': 13, 'overrides': [{'zone': 'push', 'mph_delta': 0.6}, {'zone': 'push', 'mph_delta': 0.4}],
+                                                       'mile_time_s': 900}).get_json()
+    assert done['paces']['push'] == round(t['paces']['push'] + 0.25, 1) and 'push' in done['message'] and '15:00' in done['message']
+    again = c.get('/api/fitness/treadmill').get_json()
+    assert again['paces']['push'] == done['paces']['push'] and again['mile_tests'][0]['seconds'] == 900
+    with app.app_context():
+        w = FitnessWorkout.query.get(done['workout_id'])
+        assert w.zone_min == 13 and round(w.distance_m) == round(2.1 * 1609.344)
+
+
+def test_trainer_routes_need_sign_in_and_respect_kids(app):
+    c = app.test_client()
+    assert c.get('/api/fitness/roadmap').status_code == 401
+    assert signed_in(app, 'Avery').get('/api/fitness/roadmap?member=Mykal').status_code == 403

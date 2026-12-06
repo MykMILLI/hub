@@ -268,6 +268,7 @@
         <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
         <button class="btn" type="button" data-fx="food" id="foodBtn">🍽️ Log food</button>
         <button class="btn" type="button" data-fx="music">🎵 Workout music</button>
+        <button class="btn" type="button" data-fx="treadmill">🏃 Treadmill</button>
         <button class="btn" type="button" data-fx="tv">📺 Live TV</button>
         <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
         <button class="btn" type="button" data-fx="report" id="reportBtn">📄 Report</button>
@@ -327,6 +328,12 @@
     </section>
   </div>
 
+  <!-- ======================= program roadmap (static/js/fitness_trainer.js) ======================= -->
+  <section class="card" style="margin-top:1rem" id="roadmapCard" hidden></section>
+
+  <!-- ======================= treadmill (static/js/fitness_treadmill.js) ======================= -->
+  <section class="card" style="margin-top:1rem" id="treadCard" hidden></section>
+
   <!-- ======================= plan + coach ======================= -->
   <div class="grid g-2" style="margin-top:1rem">
     <section class="card">
@@ -355,6 +362,7 @@
     </section>
     <section class="card">
       <h2>🎯 Goals &amp; programs <small><button class="btn sm" type="button" data-fx="goal">＋ Goal</button></small></h2>
+      <div id="goalOverview"></div>
       <div id="goalList" style="margin-top:.4rem"></div>
     </section>
   </div>
@@ -1042,6 +1050,7 @@
   // ------------------------------------------------------------------ live logger
   const lg = { started: 0, timer: null, workout: null };
   function openLogger(w) {
+    if (window.FitnessSession && !w.classic) { window.FitnessSession.open(w); return; }   // the guided session (static/js/fitness_trainer.js)
     lg.workout = w; lg.started = Date.now();
     $('lgTitle').textContent = w.title; $('lgSub').textContent = w.focus || '';
     $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small><span class="howtos">${howtoButtons(e.name)}</span>
@@ -1113,7 +1122,7 @@
       else toast('No workout planned today: tap “＋ Custom workout” or ask Coach Mavae to build one.');
     } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
-    else if (['food', 'music', 'tv', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
+    else if (['food', 'music', 'tv', 'treadmill', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
     else if (what === 'routines') openRoutines();
     else if (what === 'connect') openConnect();
     else if (what === 'profile') openProfile();
@@ -1211,7 +1220,7 @@
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });
-  window.FitnessPage = { openProfile, openBuilder, openLogger, reload: load, api, toast, esc, fmt, imperial, data: () => S.data, member: () => S.data?.member };
+  window.FitnessPage = { openProfile, openBuilder, openLogger, ask: askCoach, reload: load, api, toast, esc, fmt, imperial, data: () => S.data, member: () => S.data?.member };
   load();
 })();
 </script>
@@ -1222,4 +1231,7 @@
 <script src="{{ url_for('static', filename='js/fitness_reports.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fitness_music.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fitness_tv.js') }}"></script>
+<script src="{{ url_for('static', filename='js/ifit_ble.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_trainer.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_treadmill.js') }}"></script>
 {% endblock %}
