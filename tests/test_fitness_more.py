@@ -328,3 +328,42 @@ def test_ticker_carries_family_wins_and_personal_messages(app):
     assert not any(x['type'] == 'message' for x in others)                 # only Mykal sees his message
     assert any(x['type'] == 'win' for x in others)                         # the whole family sees the win
     assert not any(x['type'] == 'win' for x in r.get('/api/fitness/summary').get_json()['ticker'])   # not your own
+
+
+# ---------------------------------------------------------------- live TV
+def test_tv_channels_search_favorites_and_a_signed_relay(app, monkeypatch):
+    from app.blueprints import tv
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    sent = {}
+
+    class R:
+        status_code = 200
+        content = b'x'
+
+        def json(self):
+            return {'sources': [{'id': 's1', 'name': 'Living room', 'count': 3}], 'channels': [
+                {'id': 'tvg:espn', 'title': 'ESPN', 'group': 'Sports', 'logo': 'https://logo/espn.png', 'url': 'http://iptv.example/live/u/p/101.ts', 'source': 'Living room'},
+                {'id': 'tvg:cnn', 'title': 'CNN', 'group': 'News', 'logo': 'http://insecure/logo.png', 'url': 'https://iptv.example/cnn/index.m3u8', 'source': 'Living room'},
+                {'id': 'bad', 'title': 'Bad', 'group': '', 'logo': '', 'url': 'file:///etc/passwd', 'source': 'x'}]}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        sent.update(url=url, key=headers.get('x-hub-key'))
+        return R()
+    monkeypatch.setattr(tv.requests, 'post', fake_post)
+    tv._CACHE.update(at=0.0, channels=[], by_key={}, sources=[], hosts=set(), error='')
+    c = signed_in(app, 'Mykal')
+    first = c.get('/api/tv/channels').get_json()
+    assert sent['url'] == 'https://tv.example/api/hub/tv/channels' and first['count'] == 2           # the file:// one is dropped
+    assert 'url' not in json.dumps(first) or 'iptv.example' not in json.dumps(first)                # stream addresses stay on the server
+    found = c.get('/api/tv/channels?q=espn').get_json()['results']
+    assert [x['title'] for x in found] == ['ESPN'] and found[0]['logo'] == 'https://logo/espn.png'
+    cnn = c.get('/api/tv/channels?group=News').get_json()['results'][0]
+    assert cnn['logo'] == ''                                                                         # only https logos
+    assert c.post('/api/tv/favorite', json={'key': found[0]['key']}).get_json()['favorite'] is True
+    watch = c.get(f"/api/tv/watch/{found[0]['key']}").get_json()
+    assert watch['hls'].startswith('/api/tv/s?u=') and '101.m3u8' in watch['hls'] and '101.ts' in watch['ts']
+    assert watch['open_url'] == '/go/millitop?channel=tvg%3Aespn'
+    listing = c.get('/api/tv/channels').get_json()
+    assert listing['favorites'][0]['title'] == 'ESPN' and listing['recent'][0]['title'] == 'ESPN'
+    assert c.get('/api/tv/s?u=http%3A%2F%2F127.0.0.1%2Fadmin&s=nope').status_code == 403            # unsigned addresses are refused
+    assert app.test_client().get('/api/tv/channels').status_code in (302, 401)

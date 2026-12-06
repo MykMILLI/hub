@@ -1704,6 +1704,19 @@ class FitnessQuote(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class TvChannelPick(db.Model):
+    """A Live TV channel someone starred or watched (for the TV pop-up's Favorites and Recent)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    kind = db.Column(db.String(8), default='fav')          # fav | recent
+    channel_key = db.Column(db.String(40), nullable=False)
+    title = db.Column(db.String(160))
+    logo = db.Column(db.String(600))
+    group = db.Column(db.String(120))
+    at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    __table_args__ = (db.UniqueConstraint('member_name', 'kind', 'channel_key', name='uq_tv_pick'),)
+
+
 class FitnessSyncLog(db.Model):
     """Every time the Mavae app tries to sync (or reports a problem), so "it won't connect" can be traced."""
     id = db.Column(db.Integer, primary_key=True)

@@ -381,3 +381,16 @@ This workflow is what made it possible to build a lot quickly without breaking t
   - UI: a pop-up (Mavae's mix, My playlists, Search) and a player bar with Media Session controls; also a 🎵 button in the workout logger.
 - Tests: `tests/test_fitness_more.py` (not run here; the deploy runs it). Screenshots were checked with the harness (`/tmp/harness/fitmock2.py`, port 5059).
 - App version 1.2.0 (`pubspec` 1.2.0+3).
+
+---
+
+## 13. Ticker, card details, music queue, Live TV (Dec 6, 2026)
+
+- **Ticker** (`fitness.html` `paintTicker`, `fitness_detail.ticker()`): moved by `requestAnimationFrame` (a CSS animation stops when the device has reduce-motion / Windows "Animation effects" off). Items: built-in lines (`QUOTES` 50, `KID_QUOTES` 15, reshuffled daily), the family's lines (`FitnessQuote`), personal messages (`FitnessQuote.to_member`, 14 days, only on that person's ticker), family wins (others' `FitnessPost`s from 72 h), today's "scores" and wall photos. `GET/POST /api/fitness/quotes {text, author, to: everyone|me|<name>}` / `{delete}`.
+- **Card details** (`GET /api/fitness/detail?metric=&days=`, `static/js/fitness_detail.js`): `steps, active, resting_hr, sleep (stages stack), protein, eaten, carbs, fat, burn (stack), week, streak, weight, m:<measure>, workout:<id>, goal:<id>`. Values come back in the person's units; kids get 404 for weight and calorie details. Every `[data-metric]` in `.fx` opens it.
+- **Music queue**: the pop-up (now "Music & TV") has an **Up next** tab: now playing, reorder, remove, shuffle, clear, save as a playlist; songs everywhere have ⤴ play next and ＋ add to queue.
+- **Live TV** (`app/blueprints/tv.py`, `TvChannelPick`; MILLITOP `hub-tv-routes.mjs`):
+  - MILLITOP `POST /api/hub/tv/channels` (x-hub-key) reads every `live_tv_config:*:household` preference for the household, loads each source with `loadChannelsForSource` (now also keeps logos; exported from `live-tv-routes.mjs`) and returns channels with stream URLs, cached 15 min. Only the Hub server sees those URLs.
+  - Hub: `GET /api/tv/channels?q=&group=` (search, categories, favorites, recent), `POST /api/tv/favorite`, `GET /api/tv/watch/<key>` → `{hls, ts, open_url}` (Xtream `.ts` also tried as `.m3u8`), `GET /api/tv/s?u=&s=`: an HMAC-signed relay (SECRET_KEY) that streams bytes and rewrites HLS playlists so every segment also goes through it. Private/loopback addresses are refused unless the household's channel list uses that host (a LAN tuner).
+  - Browser: native HLS, else hls.js, else mpegts.js (both from cdn.jsdelivr.net, loaded on demand); "Open in MILLITOP TV" uses `/go/millitop?channel=`.
+  - Not tested against a real provider from here: if a channel won't play, the relay logs and the button to open MILLITOP TV is the fallback.

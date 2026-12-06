@@ -256,6 +256,7 @@
         <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
         <button class="btn" type="button" data-fx="food" id="foodBtn">🍽️ Log food</button>
         <button class="btn" type="button" data-fx="music">🎵 Workout music</button>
+        <button class="btn" type="button" data-fx="tv">📺 Live TV</button>
         <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
         <button class="btn" type="button" data-fx="report" id="reportBtn">📄 Report</button>
         <button class="btn" type="button" data-fx="connect">⚙️ Connect</button>
@@ -1043,7 +1044,7 @@
       if (t) openLogger(Object.assign({ kind: 'strength' }, t)); else toast('No workout planned today: build one or ask Coach Mavae.');
     } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
-    else if (['food', 'music', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
+    else if (['food', 'music', 'tv', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
     else if (what === 'routines') openRoutines();
     else if (what === 'connect') openConnect();
     else if (what === 'profile') openProfile();

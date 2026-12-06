@@ -24,7 +24,35 @@
   .trk .t b, .trk .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .trk .t small { color: #94a3b8; }
   .trk .d { color: #94a3b8; font-size: .8rem; }
-  .trk button { background: none; border: 0; color: #a5b4fc; cursor: pointer; font-size: 1rem; }
+  .trk button { background: none; border: 0; color: #a5b4fc; cursor: pointer; font-size: 1rem; padding: .2rem .35rem; }
+  .trk-acts { display: flex; gap: .1rem; }
+  .trk { grid-template-columns: 2.4rem 1fr auto auto; }
+  .q-now { display: grid; grid-template-columns: 4rem 1fr auto; gap: .8rem; align-items: center; background: linear-gradient(135deg, rgba(124,58,237,.35), rgba(8,145,178,.25)); border-radius: 1rem; padding: .7rem; }
+  .q-now img, .q-now .ph { width: 4rem; height: 4rem; border-radius: .6rem; object-fit: cover; background: #1e293b; }
+  .q-now small { color: #c4b5fd; display: block; }
+  .q-row { display: grid; grid-template-columns: 1.6rem 2.2rem 1fr auto; gap: .5rem; align-items: center; padding: .3rem .2rem; border-bottom: 1px solid rgba(148,163,184,.08); font-size: .86rem; }
+  .q-row img, .q-row .ph { width: 2.2rem; height: 2.2rem; border-radius: .35rem; object-fit: cover; background: #1e293b; }
+  .q-row .n { color: #64748b; text-align: right; }
+  .q-row .t { min-width: 0; } .q-row .t b, .q-row .t small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .q-row .t small { color: #94a3b8; }
+  .q-row .acts button { background: none; border: 0; color: #a5b4fc; cursor: pointer; font-size: .95rem; padding: .15rem .3rem; }
+  #muQCount:not(:empty) { background: #a3e635; color: #0b1020; border-radius: 999px; padding: 0 .4rem; font-size: .72rem; font-weight: 800; margin-left: .2rem; }
+  .tv-player { background: #000; border-radius: .9rem; overflow: hidden; margin-bottom: .6rem; }
+  .tv-player video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
+  .tv-bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .45rem .6rem; background: #0f1424; flex-wrap: wrap; }
+  .tv-bar b { font-size: .95rem; }
+  .tv-bar .acts { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .tv-groups { display: flex; gap: .3rem; flex-wrap: wrap; margin: .5rem 0; max-height: 4.6rem; overflow: hidden; }
+  .tv-groups button { background: #141a2b; border: 1px solid rgba(148,163,184,.2); color: #cbd5e1; border-radius: 999px; padding: .2rem .6rem; cursor: pointer; font: inherit; font-size: .78rem; }
+  .tv-groups button.on { background: #22d3ee; color: #0b1020; border-color: #22d3ee; font-weight: 700; }
+  .chs { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .5rem; margin-top: .5rem; max-height: 22rem; overflow-y: auto; }
+  .ch { position: relative; background: #141a2b; border: 1px solid transparent; border-radius: .8rem; padding: .55rem; cursor: pointer; text-align: center; }
+  .ch:hover, .ch.on { border-color: rgba(34,211,238,.6); }
+  .ch img, .ch .ph { width: 100%; height: 3.2rem; object-fit: contain; display: grid; place-items: center; font-size: 1.6rem; }
+  .ch b { display: block; font-size: .82rem; margin-top: .35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ch small { color: #94a3b8; font-size: .7rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ch .fav { position: absolute; top: .25rem; right: .3rem; background: none; border: 0; cursor: pointer; font-size: .95rem; opacity: .55; }
+  .ch .fav.on { opacity: 1; }
+  .tv-sec { margin-top: .7rem; font-size: .85rem; color: #94a3b8; font-weight: 700; }
   .pls { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .6rem; margin-top: .6rem; }
   .pl { background: #141a2b; border-radius: .9rem; padding: .5rem; cursor: pointer; border: 1px solid transparent; }
   .pl:hover { border-color: rgba(163,230,53,.5); }
@@ -48,16 +76,18 @@
   // ---------------------------------------------------------------- the modal
   const sheet = document.createElement('div');
   sheet.className = 'fx-scrim'; sheet.id = 'musicSheet'; sheet.hidden = true;
-  sheet.innerHTML = `<div class="fx-sheet" role="dialog" aria-label="Workout music"><h3>🎵 Workout music</h3><p class="sub" id="muSub">Your own music, picked by Mavae for the workout.</p>
-    <div class="food-tabs" id="muTabs"><button type="button" data-tab="mix">✨ Mavae's mix</button><button type="button" data-tab="mine">📚 My playlists</button><button type="button" data-tab="search">🔎 Search</button></div>
+  sheet.innerHTML = `<div class="fx-sheet" role="dialog" aria-label="Workout music"><h3>🎵 Music &amp; 📺 TV</h3><p class="sub" id="muSub">Your own music, picked by Mavae for the workout.</p>
+    <div class="food-tabs" id="muTabs"><button type="button" data-tab="mix">✨ Mavae's mix</button><button type="button" data-tab="mine">📚 My playlists</button><button type="button" data-tab="search">🔎 Search</button><button type="button" data-tab="queue">🎶 Up next <span id="muQCount"></span></button><button type="button" data-tab="tv">📺 Live TV</button></div>
     <div id="muPane"></div>
     <div class="foot"><button class="btn" type="button" data-close>Close</button><span id="muFoot"></span></div></div>`;
   document.body.appendChild(sheet);
-  sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.hidden = true; });
+  sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) { sheet.hidden = true; stopTv(); } });
   $('muTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
 
-  async function open() {
+  async function open(tabName) {
+    if (typeof tabName === 'string') st.tab = tabName;
     sheet.hidden = false;
+    if (st.tab === 'tv') { $('muTabs').hidden = false; $('muSub').textContent = 'Every channel from MILLITOP TV, right here.'; return tab('tv'); }
     try { st.status = await api('/api/music/status'); } catch (err) { $('muPane').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
     if (!st.status.linked) return linkForm();
     $('muTabs').hidden = false; $('muSub').textContent = `Signed in as ${st.status.username}. Playlists Mavae saves show up in MILLITOP TV too.`;
@@ -82,8 +112,11 @@
     st.tab = name;
     $('muTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
     $('muFoot').innerHTML = '';
+    if (name !== 'tv') stopTv();
     if (name === 'mix') return mixPane();
     if (name === 'mine') return minePane();
+    if (name === 'queue') return queuePane();
+    if (name === 'tv') return tvPane();
     return searchPane();
   }
 
@@ -125,13 +158,14 @@
   function tracksHtml(songs, removable) {
     return `<div class="tracks">${songs.map((s, i) => `<div class="trk" data-i="${i}">${s.cover ? `<img src="${cover(s.cover)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
       <div class="t"><b>${esc(s.title)}</b><small>${esc([s.artist, s.genre, s.bpm ? `${s.bpm} bpm` : ''].filter(Boolean).join(' · '))}</small></div><span class="d">${mmss(s.seconds)}</span>
-      ${removable ? `<button type="button" data-rm="${i}" aria-label="Remove">✕</button>` : `<button type="button" data-add="${i}" aria-label="Add to the queue" title="Play next">＋</button>`}</div>`).join('')}</div>`;
+      ${removable ? `<button type="button" data-rm="${i}" aria-label="Remove">✕</button>` : `<span class="trk-acts"><button type="button" data-next="${i}" aria-label="Play next" title="Play next">⤴</button><button type="button" data-add="${i}" aria-label="Add to the end of the queue" title="Add to queue">＋</button></span>`}</div>`).join('')}</div>`;
   }
   function bindTracks(root, songs, removable) {
     root.querySelector('.tracks').onclick = (e) => {
-      const rm = e.target.closest('[data-rm]'), add = e.target.closest('[data-add]'), row = e.target.closest('[data-i]');
+      const rm = e.target.closest('[data-rm]'), add = e.target.closest('[data-add]'), nxt = e.target.closest('[data-next]'), row = e.target.closest('[data-i]');
       if (rm) { songs.splice(Number(rm.dataset.rm), 1); if (st.mix && st.mix.songs === songs) { st.mix.id = ''; st.mix.seconds = songs.reduce((a, s) => a + s.seconds, 0); paintMix(); } return; }
-      if (add) { const s = songs[Number(add.dataset.add)]; if (st.i < 0) play([s], 0); else { st.queue.splice(st.i + 1, 0, s); toast('Plays next'); } return; }
+      if (nxt) { enqueue(songs[Number(nxt.dataset.next)], true); return; }
+      if (add) { enqueue(songs[Number(add.dataset.add)], false); return; }
       if (row) play(songs, Number(row.dataset.i));
     };
   }
@@ -174,6 +208,113 @@
     setTimeout(() => $('muQ').focus(), 50);
   }
 
+  // ---------------------------------------------------------------- the queue ("Up next")
+  function enqueue(song, next) {
+    if (st.i < 0 || !st.queue.length) { play([song], 0); toast(`Playing ${song.title}`); return; }
+    if (next) st.queue.splice(st.i + 1, 0, song); else st.queue.push(song);
+    toast(next ? `Plays next: ${song.title}` : `Added to the queue: ${song.title}`);
+    paintCount(); if (st.tab === 'queue' && !sheet.hidden) queuePane();
+  }
+  function paintCount() { const n = st.i >= 0 ? Math.max(0, st.queue.length - st.i - 1) : 0; const el = $('muQCount'); if (el) el.textContent = n ? String(n) : ''; }
+  function queuePane() {
+    $('muFoot').innerHTML = '';
+    if (st.i < 0 || !st.queue.length) { $('muPane').innerHTML = '<p class="muted">Nothing playing yet. Start a mix or a playlist, or tap ⤴ / ＋ next to any song in Search to line it up.</p>'; return; }
+    const now = st.queue[st.i], next = st.queue.slice(st.i + 1);
+    $('muPane').innerHTML = `<div class="q-now">${now.cover ? `<img src="${cover(now.cover, 200)}" alt="">` : '<div class="ph"></div>'}<div><small>NOW PLAYING</small><b>${esc(now.title)}</b><small>${esc(now.artist)}</small></div>
+        <button class="btn go sm" type="button" id="qPlay">${st.audio.paused ? '▶' : '⏸'}</button></div>
+      <div class="mu-row" style="justify-content:space-between;margin:.7rem 0 .2rem"><b>Up next · ${next.length} song${next.length === 1 ? '' : 's'}${next.length ? ` · ${Math.round(next.reduce((a, x) => a + x.seconds, 0) / 60)} min` : ''}</b>
+        <span class="mu-row">${next.length > 1 ? '<button class="btn sm" type="button" id="qShuf">🔀 Shuffle</button>' : ''}${next.length ? '<button class="btn sm" type="button" id="qClear">Clear</button>' : ''}${next.length ? '<button class="btn sm" type="button" id="qSave">💾 Save</button>' : ''}</span></div>
+      <div class="tracks" id="qList">${next.map((x, k) => { const at = st.i + 1 + k; return `<div class="q-row" data-at="${at}"><span class="n">${k + 1}</span>${x.cover ? `<img src="${cover(x.cover)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
+        <div class="t"><b>${esc(x.title)}</b><small>${esc(x.artist)} · ${mmss(x.seconds)}</small></div>
+        <span class="acts"><button type="button" data-q="play" title="Play now" aria-label="Play now">▶</button><button type="button" data-q="up" title="Move up" aria-label="Move up" ${k === 0 ? 'disabled' : ''}>▲</button><button type="button" data-q="down" title="Move down" aria-label="Move down" ${k === next.length - 1 ? 'disabled' : ''}>▼</button><button type="button" data-q="rm" title="Remove" aria-label="Remove">✕</button></span></div>`; }).join('')
+        || '<p class="muted">That\'s the last song. Add more from Search.</p>'}</div>`;
+    $('qPlay').onclick = () => { st.audio.paused ? st.audio.play() : st.audio.pause(); setTimeout(queuePane, 100); };
+    if ($('qShuf')) $('qShuf').onclick = () => { const rest = st.queue.splice(st.i + 1); rest.sort(() => Math.random() - 0.5); st.queue.push(...rest); queuePane(); };
+    if ($('qClear')) $('qClear').onclick = () => { st.queue.splice(st.i + 1); paintCount(); queuePane(); };
+    if ($('qSave')) $('qSave').onclick = async () => { const name = prompt('Save the queue as a playlist named…', 'My queue'); if (!name) return;
+      try { await api('/api/music/playlists', { method: 'POST', body: JSON.stringify({ name, song_ids: st.queue.slice(st.i).map((x) => x.id) }) }); toast('Saved to your Music ✓'); } catch (err) { toast(err.message); } };
+    $('qList').onclick = (e) => {
+      const b = e.target.closest('[data-q]'); if (!b) return;
+      const at = Number(b.closest('[data-at]').dataset.at), act = b.dataset.q;
+      if (act === 'play') { go(at); }
+      else if (act === 'rm') st.queue.splice(at, 1);
+      else { const to = act === 'up' ? at - 1 : at + 1; if (to > st.i && to < st.queue.length) [st.queue[at], st.queue[to]] = [st.queue[to], st.queue[at]]; }
+      paintCount(); queuePane();
+    };
+  }
+
+  // ---------------------------------------------------------------- Live TV
+  const tv = { data: null, group: '', q: '', hls: null, ts: null, key: null };
+  const loadScript = (src) => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s2 = document.createElement('script'); s2.src = src; s2.onload = ok; s2.onerror = no; document.head.appendChild(s2); });
+  function stopTv() {
+    try { tv.hls?.destroy(); } catch (_) {} try { tv.ts?.destroy(); } catch (_) {}
+    tv.hls = tv.ts = null; const v = $('tvVideo'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+  }
+  async function tvPane(refresh) {
+    $('muFoot').innerHTML = '';
+    $('muPane').innerHTML = `<div id="tvPlayer"></div><input class="pf-other" id="tvQ" placeholder="Search channels: ESPN, news, cartoons…" style="width:100%" autocomplete="off" value="${esc(tv.q)}">
+      <div class="tv-groups" id="tvGroups"></div><div id="tvList"><p class="muted">Loading channels from MILLITOP TV…</p></div>`;
+    let t = null;
+    $('tvQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { tv.q = $('tvQ').value.trim(); tv.group = ''; loadTv(); }, 300); };
+    $('tvGroups').onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; tv.group = tv.group === b.dataset.g ? '' : b.dataset.g; loadTv(); };
+    $('tvList').onclick = async (e) => {
+      const fav = e.target.closest('[data-fav]'), ch = e.target.closest('[data-ch]');
+      if (fav) { e.stopPropagation(); try { const r = await api('/api/tv/favorite', { method: 'POST', body: JSON.stringify({ key: fav.dataset.fav }) }); toast(r.favorite ? 'Added to favorites ⭐' : 'Removed from favorites'); loadTv(); } catch (err) { toast(err.message); } return; }
+      if (ch) watch(ch.dataset.ch);
+    };
+    if (tv.key) watch(tv.key, true);
+    loadTv(refresh);
+  }
+  async function loadTv(refresh) {
+    const q = new URLSearchParams(); if (tv.q) q.set('q', tv.q); if (tv.group) q.set('group', tv.group); if (refresh) q.set('refresh', '1');
+    try { tv.data = await api(`/api/tv/channels?${q}`); } catch (err) { $('tvList').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    const d = tv.data, favKeys = new Set(d.favorites.map((f) => f.key));
+    $('tvGroups').innerHTML = d.groups.slice(0, 24).map((g) => `<button type="button" data-g="${esc(g.name)}" class="${tv.group === g.name ? 'on' : ''}">${esc(g.name)} <small>${g.count}</small></button>`).join('');
+    const card = (c) => `<div class="ch ${tv.key === c.key ? 'on' : ''}" data-ch="${esc(c.key)}" title="${esc(c.title)}"><button type="button" class="fav ${favKeys.has(c.key) ? 'on' : ''}" data-fav="${esc(c.key)}" aria-label="Favorite">⭐</button>
+      ${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=ph>📺</div>'">` : '<div class="ph">📺</div>'}<b>${esc(c.title)}</b><small>${esc(c.group || c.source || '')}</small></div>`;
+    if (!d.count) { $('tvList').innerHTML = `<p class="muted">${esc(d.error || 'No channels yet. Add a Live TV source in MILLITOP TV (Settings → Live TV), then come back.')}</p>`; return; }
+    if (tv.q || tv.group) {
+      $('tvList').innerHTML = d.results.length ? `<div class="tv-sec">${d.results.length}${d.results.length === 60 ? '+' : ''} channels</div><div class="chs">${d.results.map(card).join('')}</div>` : '<p class="muted">No channels match that. Try another word.</p>';
+    } else {
+      $('tvList').innerHTML = (d.favorites.length ? `<div class="tv-sec">⭐ Favorites</div><div class="chs">${d.favorites.map(card).join('')}</div>` : '')
+        + (d.recent.length ? `<div class="tv-sec">🕘 Recently watched</div><div class="chs">${d.recent.map(card).join('')}</div>` : '')
+        + `<p class="muted" style="margin-top:.7rem">${d.count.toLocaleString()} channels. Search above or pick a category.${d.sources?.some((x) => x.error) ? ` (Couldn't load: ${esc(d.sources.filter((x) => x.error).map((x) => x.name).join(', '))}.)` : ''} <button class="linkish" type="button" id="tvRefresh">↻ Refresh list</button></p>`;
+      const rf = $('tvRefresh'); if (rf) rf.onclick = () => loadTv(true);
+    }
+  }
+  async function watch(key, quiet) {
+    let w;
+    try { w = await api(`/api/tv/watch/${encodeURIComponent(key)}`); } catch (err) { if (!quiet) toast(err.message); return; }
+    tv.key = key; st.audio.pause();
+    $('tvPlayer').innerHTML = `<div class="tv-player"><video id="tvVideo" controls playsinline autoplay></video><div class="tv-bar"><b>📺 ${esc(w.channel.title)}</b>
+      <span class="acts"><button class="btn sm" type="button" id="tvFs">⛶ Full screen</button><a class="btn sm" href="${esc(w.open_url)}" target="_blank" rel="noopener" style="text-decoration:none">Open in MILLITOP TV ↗</a><button class="btn sm" type="button" id="tvStop">■ Stop</button></span></div></div>`;
+    $('tvStop').onclick = () => { stopTv(); tv.key = null; $('tvPlayer').innerHTML = ''; };
+    $('tvFs').onclick = () => { const v = $('tvVideo'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); };
+    document.querySelectorAll('.ch.on').forEach((x) => x.classList.remove('on'));
+    document.querySelector(`.ch[data-ch="${CSS.escape(key)}"]`)?.classList.add('on');
+    stopTv(); const v = $('tvVideo');
+    const fallback = async () => {
+      if (!w.ts) { toast("That channel won't play here. Try Open in MILLITOP TV."); return; }
+      try { await loadScript('https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js');
+        if (!window.mpegts?.isSupported()) throw new Error('unsupported');
+        tv.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(w.ts, location.href).href }, { enableWorker: true, liveBufferLatencyChasing: true });
+        tv.ts.attachMediaElement(v); tv.ts.load(); tv.ts.play();
+      } catch (_) { toast("That channel won't play in this browser. Try Open in MILLITOP TV."); }
+    };
+    if (w.hls) {
+      if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = w.hls; v.onerror = () => { v.onerror = null; fallback(); }; v.play().catch(() => {}); return; }
+      try {
+        await loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js');
+        if (window.Hls?.isSupported()) {
+          tv.hls = new window.Hls({ lowLatencyMode: true, backBufferLength: 30 });
+          tv.hls.on(window.Hls.Events.ERROR, (_e, data) => { if (data.fatal) { try { tv.hls.destroy(); } catch (_) {} tv.hls = null; fallback(); } });
+          tv.hls.loadSource(w.hls); tv.hls.attachMedia(v); v.play().catch(() => {}); return;
+        }
+      } catch (_) { /* fall through */ }
+    }
+    fallback();
+  }
+
   // ---------------------------------------------------------------- the player
   const bar = document.createElement('div');
   bar.className = 'mu-player'; bar.hidden = true;
@@ -181,7 +322,7 @@
     <div class="ctl"><button type="button" id="mpPrev" aria-label="Previous">⏮</button><button type="button" id="mpPlay" aria-label="Play or pause">⏸</button><button type="button" id="mpNext" aria-label="Next">⏭</button><button type="button" id="mpOpen" aria-label="Open music">🎵</button><button type="button" id="mpClose" aria-label="Stop">✕</button></div>`;
   document.body.appendChild(bar);
   const a = st.audio; a.preload = 'auto';
-  function play(list, i) { st.queue = list.slice(); go(i); }
+  function play(list, i) { stopTv(); st.queue = list.slice(); go(i); }
   function go(i) {
     if (i < 0 || i >= st.queue.length) { a.pause(); $('mpPlay').textContent = '▶'; return; }
     st.i = i; const s = st.queue[i];
@@ -193,6 +334,8 @@
       navigator.mediaSession.setActionHandler('nexttrack', () => go(st.i + 1));
     }
     document.querySelectorAll('.trk.on').forEach((x) => x.classList.remove('on'));
+    paintCount();
+    if (st.tab === 'queue' && !sheet.hidden) queuePane();
   }
   a.onplay = () => { $('mpPlay').textContent = '⏸'; };
   a.onpause = () => { $('mpPlay').textContent = '▶'; };
@@ -210,6 +353,6 @@
   const lg = $('lgTitle');
   if (lg) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = '🎵 Music'; b.style.marginLeft = '.6rem'; b.onclick = open; lg.after(b); }
 
-  document.addEventListener('fitness:action', (e) => { if (e.detail.what === 'music') open(); });
+  document.addEventListener('fitness:action', (e) => { if (e.detail.what === 'music') open(st.tab === 'tv' ? 'mix' : undefined); if (e.detail.what === 'tv') open('tv'); });
   if (new URLSearchParams(location.search).get('music')) setTimeout(open, 400);
 })();

@@ -523,6 +523,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import fitness_reports  # noqa: F401
     from .blueprints import fitness_social  # noqa: F401
     from .blueprints import music  # noqa: F401
+    from .blueprints import tv  # noqa: F401
     from .blueprints import mavae_android  # noqa: F401
     from .blueprints import mavae_study  # noqa: F401
     from .blueprints import notes  # noqa: F401
@@ -733,6 +734,7 @@ def create_app(test_config: dict | None = None):
             '/api/cameras': 'cameras',
             '/api/fitness': 'fitness',
             '/api/music': 'fitness',
+            '/api/tv': 'fitness',
         }
 
         module_key = None
