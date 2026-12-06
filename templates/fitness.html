@@ -198,7 +198,7 @@
         <div class="legend">
           <div><i style="background:#22d3ee"></i><span>At rest <small class="muted">(your body, just living)</small></span><b id="burnRest">–</b></div>
           <div><i style="background:#fb923c"></i><span>Active <small class="muted">(watch + workouts)</small></span><b id="burnActive">–</b></div>
-          <div><i style="background:#a3e635"></i><span>Eaten <small class="muted">of your target</small></span><b id="burnEat">–</b></div>
+          <div id="eatRow"><i style="background:#a3e635"></i><span>Eaten <small class="muted">of your target</small></span><b id="burnEat">–</b></div>
           <div class="note" id="burnNote"></div>
         </div>
       </div>
@@ -218,7 +218,7 @@
       <svg class="chart" id="weightChart" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
     </section>
     <section class="card">
-      <h2>📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small></h2>
+      <h2 id="calTitle">📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small></h2>
       <svg class="chart" id="calChart" viewBox="0 0 600 230" preserveAspectRatio="none" style="height:14.5rem"></svg>
     </section>
   </div>
@@ -446,6 +446,8 @@
       `<span class="chip">🗓️ ${d.workouts_week}/${d.workouts_goal} workouts this week</span>`,
     ].filter(Boolean).join('');
     $('weighBtn').hidden = !!d.is_child;
+    $('eatRow').hidden = !!d.is_child;
+    $('calTitle').innerHTML = d.is_child ? '⚡ Energy your body used · last 7 days <small>resting + playing</small>' : '📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small>';
     if (d.photos?.length) $('heroPhoto').style.backgroundImage = `url("${d.photos[0].url}")`;
     if (d.members?.length > 1) {
       $('fxWho').hidden = false;
@@ -476,7 +478,8 @@
       tile('⏱️ Active', fmt(t.active_min), 'min', t.active_min / 30, 'aim for 30+ a day'),
       tile('❤️ Resting HR', fmt(t.resting_hr), 'bpm', null, d.hr_trend || ''),
       tile('😴 Sleep', t.sleep_min ? `${Math.floor(t.sleep_min / 60)}h ${t.sleep_min % 60}m` : '–', '', t.sleep_min ? t.sleep_min / 480 : null, 'aim for 7–9 h'),
-      tile('🥩 Protein', t.protein_g != null ? fmt(t.protein_g) : '–', `/ ${fmt(p.protein_g)} g`, t.protein_g != null && p.protein_g ? t.protein_g / p.protein_g : null, 'about 1 palm each meal'),
+      d.is_child ? tile('⭐ Streak', fmt(d.streak), 'days', Math.min(1, d.streak / 7), 'keep moving every day!')
+        : tile('🥩 Protein', t.protein_g != null ? fmt(t.protein_g) : '–', `/ ${fmt(p.protein_g)} g`, t.protein_g != null && p.protein_g ? t.protein_g / p.protein_g : null, 'about 1 palm each meal'),
       tile('🏆 This week', `${d.workouts_week}`, `/ ${d.workouts_goal}`, d.workouts_week / Math.max(1, d.workouts_goal), d.minutes_week ? `${fmt(d.minutes_week)} min moving` : ''),
     ].join('');
 

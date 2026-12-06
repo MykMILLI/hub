@@ -219,11 +219,32 @@ This workflow is what made it possible to build a lot quickly without breaking t
 **Permissions:** a person sees their own data. Admins and grown-ups can also open a child's page. A child can never see an adult's page. Module key: `fitness`.
 
 ### Status (update this as you go)
-- [x] Mockup approved for building (screens in the chat; template `templates/fitness.html`)
-- [ ] Hub backend: models (`FitnessProfile`, `FitnessWorkout`, `FitnessDay`, `FitnessWeight`, `FitnessRoutine`, `FitnessPlan`, `FitnessGoal`, `FitnessPhoto`), `app/services/fitness_math.py`, `app/blueprints/fitness.py`, tests `tests/test_fitness.py`
-- [ ] wger client `app/services/wger_client.py` (token auth `Authorization: Token <key>`, `/api/v2/exerciseinfo/`, `/api/v2/workoutsession/`, `/api/v2/workoutlog/`, `/api/v2/weightentry/`)
-- [ ] Fix the unhealthy wger container. The owner runs `tools\diagnose-wger.ps1` (in the MILLITOP repo; read-only, SSHes to `millitop-host`) and pastes the output.
-- [ ] Watch app `health_sync_app/` in the MILLITOP repo (Flutter, `health` package, Health Connect permissions, WorkManager hourly)
-- [ ] Coach Mavae: `tmp_remote_dashboard/server/mavae-coach.mjs` plus route; Hub `/api/fitness/coach`
-- [ ] Settings → Fitness card (wger key, watch token); sidebar link; module permission `fitness`
-- [ ] Deploy steps given to the owner
+- [x] Mockup approved; page `templates/fitness.html`. The kids' view swaps weight for "minutes moving", hides eaten and protein, and shows a streak.
+- [x] Hub backend: models (`FitnessProfile`, `FitnessWorkout`, `FitnessDay`, `FitnessWeight`, `FitnessRoutine`, `FitnessPlan`, `FitnessGoal`, `FitnessPhoto`), `app/services/fitness_math.py`, `app/blueprints/fitness.py`.
+  - Tests: `tests/test_fitness.py`, `tests/test_fitness_math.py`, `tests/test_wger_client.py`.
+  - The maths and wger tests passed in the sandbox. **`test_fitness.py` has not been run yet**: the sandbox has no Flask-SQLAlchemy. It runs in the owner's deploy one-liner.
+- [x] wger client `app/services/wger_client.py`.
+  - Token auth.
+  - Search: `/api/v2/exercise/search/?term=`, with a built-in fallback list.
+  - Pushes `workoutsession` and `workoutlog` (falls back to `exercise_base` for older wger) and `weightentry`.
+  - Linking lives in the page's **⚙️ Connect** sheet (not Settings): `POST /api/fitness/settings {action: wger_link|wger_unlink|watch_token|watch_revoke|step_goal}`.
+- [ ] **Fix the unhealthy wger container.** The owner runs `tools\diagnose-wger.ps1` (MILLITOP repo; read-only, SSHes to `millitop-host`) and pastes the output. The wger port isn't known yet; the Connect sheet suggests `http://192.168.1.36:8000`.
+- [x] Watch app `mavae_health/` in the MILLITOP repo (Flutter):
+  - Packages: `health` (13–14), `workmanager` 0.10, `http`, `shared_preferences`.
+  - Build: `tools\build-mavae-health.ps1`. It runs `flutter create` the first time, then writes the Health Connect manifest, `FlutterFragmentActivity`, minSdk 28 and compileSdk 36, and copies the APK to the Desktop.
+  - **Not compiled yet.** No Flutter in the sandbox. If the build fails, fix it from the owner's pasted output.
+- [x] Coach Mavae: `tmp_remote_dashboard/server/mavae-coach.mjs` (+ `.test.mjs`, 8 tests passing).
+  - Registered in `index.mjs` as `registerMavaeCoachRoutes` and added to the deploy lists.
+  - Uses `createStudyModel()` (Ollama JSON schemas).
+  - Intents: training plan, meal plan, single workout, goal, chat.
+  - Guard rails in code: `safeTraining` (a "yes" on screening forces Phase 1; caps on sets) and `safeMeals` (never under the calorie target).
+- [x] Fitness module key `fitness`. The sidebar has a Fitness link. The whole household (except extended family) can open it, kids included.
+
+### Next ideas (not started)
+- Route fitness questions asked in the normal Mavae chat (and by voice on Mavae Home screens) to the coach.
+- Show today's workout on the Mavae Home screen "Now" page; Coach Mavae voice cues during a workout (rest timer).
+- Pull wger routines into the Hub; sync the wger nutrition diary into `FitnessDay.eaten_kcal`.
+- Learn each person's patterns (best workout times, skipped days) once there are a few weeks of data.
+
+### MILLITOP files changed for fitness (owner commits them)
+`tmp_remote_dashboard/server/mavae-coach.mjs`, `mavae-coach.test.mjs`, `index.mjs`, `tools/web-deploy/deploy-web-app.ps1`, `tools/web-deploy/install-web-app.sh`, `tools/diagnose-wger.ps1`, `tools/build-mavae-health.ps1`, `mavae_health/` (pubspec, lib/main.dart, lib/sync.dart, README.md).
