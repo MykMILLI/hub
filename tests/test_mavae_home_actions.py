@@ -433,7 +433,7 @@ def test_settings_links_to_voice_training(client):
 def test_meeting_follow_ups_become_todos_on_my_own_list(app):
     from app.services import mavae_actions
 
-    with app.app_context():
+    with app.test_request_context():   # the planner checks who is signed in, so it needs a request
         plan = mavae_actions.handle_intent({'tool': 'todo.add', 'items': ['order cables', 'Confirm cutover date', '  ']}, 'Mykal')
         assert plan['do']['kind'] == 'todo.add'
         assert plan['do']['items'] == ['Order cables', 'Confirm cutover date']
@@ -446,7 +446,7 @@ def test_meeting_follow_ups_become_todos_on_my_own_list(app):
 def test_a_place_with_a_day_and_time_goes_on_the_agenda_and_nothing_is_guessed(app):
     from app.services import mavae_actions
 
-    with app.app_context():
+    with app.test_request_context():
         plan = mavae_actions.handle_intent({'tool': 'agenda.add', 'entries': [
             {'title': 'Walk the annex', 'place': 'Annex, 12 Main St', 'date': '2026-12-10', 'time': '09:30'},
             {'title': 'Pick up cables', 'place': 'Micro Center', 'date': '', 'time': ''},
@@ -479,7 +479,8 @@ def test_the_agenda_creates_the_family_calendar_event_the_plan_relies_on(client)
         'member_name': 'Mykal', 'date': '2026-12-10', 'start_time': '09:30', 'end_time': '',
         'location_name': 'Walk the annex', 'location_address': 'Annex, 12 Main St', 'details': ''})
     assert resp.status_code == 201
-    event = FamilyCalendarEvent.query.filter_by(start_date=__import__('datetime').date(2026, 12, 10)).first()
-    assert event is not None
-    assert event.visibility == 'family'
-    assert 'Walk the annex' in event.title
+    with client.application.app_context():
+        event = FamilyCalendarEvent.query.filter_by(start_date=__import__('datetime').date(2026, 12, 10)).first()
+        assert event is not None
+        assert event.visibility == 'family'
+        assert 'Walk the annex' in event.title
