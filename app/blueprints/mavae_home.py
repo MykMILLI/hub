@@ -27,7 +27,7 @@ from flask import current_app, jsonify, redirect, render_template, request, send
 
 from . import main_bp
 from .. import db
-from ..models import FamilyMember, MavaeDevice, MavaeMessage, MavaeRoutineCheck, MavaeRoutineItem, MavaeUserPrefs
+from ..models import FamilyMember, MavaeDevice, MavaeMessage, MavaeNoticeDismissal, MavaeRoutineCheck, MavaeRoutineItem, MavaeUserPrefs
 from ..permissions import is_admin_name, is_extended_member, is_system_account
 from ..security import sanitize_text
 
@@ -50,7 +50,14 @@ DEFAULT_PREFS = {
     'auto_routines': True,      # jump to the routine page at morning / bedtime
     'chime': True,              # play a chime when a message arrives
     'morning_channel': '',      # MILLITOP TV channel to offer in the morning
+    'layouts': {},              # their own card layout for each mode: {"bedtime": [{"id": "cameras", "w": 2, "h": 1}, ...]}
+    'hidden_pages': [],         # Mavae screen pages they don't want (e.g. "cameras")
+    'cam_autoplay': True,       # False: camera tiles wait for a tap before connecting
 }
+SCREEN_PAGES = ('now', 'homescreen', 'mavaeapp', 'house', 'routines', 'album', 'cameras', 'messages')
+MODES = ('morning', 'day', 'bedtime', 'night')
+CARD_IDS = ('clock', 'weather', 'agenda', 'tasks', 'kids', 'news', 'tv', 'memos', 'photo', 'stars', 'tonight', 'cameras', 'sounds')
+DEVICE_COOKIE = 'mavae_device'
 NEWS_FEEDS = ['https://feeds.npr.org/1001/rss.xml']  # override with config news_feeds / HOMEHUB_NEWS_FEEDS
 _CACHE: dict[str, tuple[float, object]] = {}
 
@@ -134,7 +141,29 @@ def _clean_prefs(raw) -> dict:
             prefs[key] = bool(raw[key])
     if 'morning_channel' in raw:
         prefs['morning_channel'] = sanitize_text(str(raw.get('morning_channel') or '')).strip()[:80]
+    layouts = {}
+    for mode, cards in (raw.get('layouts') or {}).items() if isinstance(raw.get('layouts'), dict) else []:
+        if mode not in MODES or not isinstance(cards, list):
+            continue
+        seen, out = set(), []
+        for card in cards[:20]:
+            if isinstance(card, dict) and card.get('id') in CARD_IDS and card['id'] not in seen:
+                seen.add(card['id'])
+                out.append({'id': card['id'], 'w': _span(card.get('w'), 3), 'h': _span(card.get('h'), 2)})
+        layouts[mode] = out
+    prefs['layouts'] = layouts
+    hidden = raw.get('hidden_pages') if isinstance(raw.get('hidden_pages'), list) else []
+    prefs['hidden_pages'] = [p for p in SCREEN_PAGES if p in hidden and p != 'now']
+    if 'cam_autoplay' in raw:
+        prefs['cam_autoplay'] = bool(raw['cam_autoplay'])
     return prefs
+
+
+def _span(value, top: int) -> int:
+    try:
+        return max(1, min(top, int(value)))
+    except (TypeError, ValueError):
+        return 1
 
 
 def _prefs_for(name: str) -> dict:
@@ -162,6 +191,10 @@ def _device_dict(device: MavaeDevice) -> dict:
         'online': online,
         'signed_in': (device.current_member or '') if online else '',
         'last_seen': _iso(device.last_seen_at),
+        'created': _iso(device.created_at),
+        'last_member': device.current_member or '',
+        'agent': device.agent or '',
+        'fingerprint': (device.fingerprint or '')[:12],
         'settings': _device_settings(device),
     }
 
@@ -173,6 +206,7 @@ def _message_dict(msg: MavaeMessage) -> dict:
         'text': msg.text or '',
         'audio_url': f'/api/mavae/audio/{msg.audio_filename}' if msg.audio_filename else '',
         'kind': msg.kind or 'message',
+        'to': msg.to_member or '',
         'memo_id': msg.memo_id,
         'created_at': _iso(msg.created_at),
         'read': bool(msg.read_at),
@@ -238,17 +272,28 @@ def api_mavae_register():
     if denied:
         return denied
     data = request.get_json(silent=True) or {}
-    device = _get_device(data.get('key'))
+    fingerprint = ''.join(ch for ch in str(data.get('fingerprint') or '') if ch in '0123456789abcdef')[:64]
+    # The same screen, however its saved key got lost: its key, then its cookie, then its fingerprint.
+    device = (_get_device(data.get('key')) or _get_device(request.cookies.get(DEVICE_COOKIE))
+              or (_offline_twin(fingerprint) if len(fingerprint) >= 32 else None))
     if not device:
         count = MavaeDevice.query.count()
         name = sanitize_text(str(data.get('name') or '')).strip()[:80] or f'Mavae Home {count + 1}'
         device = MavaeDevice(device_key=secrets.token_urlsafe(24), name=name, registered_by=_actor(),
                              settings_json=json.dumps({'schedule': DEFAULT_SCHEDULE}))
         db.session.add(device)
+    if len(fingerprint) >= 32:
+        device.fingerprint = fingerprint
+    agent = sanitize_text(str(data.get('agent') or '')).strip()[:120]
+    if agent:
+        device.agent = agent
     device.last_seen_at = datetime.utcnow()
     device.current_member = _actor()
     db.session.commit()
-    return jsonify({'ok': True, 'device': _device_dict(device), 'me': _me()})
+    resp = jsonify({'ok': True, 'device': _device_dict(device), 'me': _me()})
+    resp.set_cookie(DEVICE_COOKIE, device.device_key, max_age=2 * 365 * 86400, httponly=True, samesite='Lax',
+                    secure=request.is_secure)
+    return resp
 
 
 @main_bp.route('/api/mavae/devices/<key>', methods=['PUT'])
@@ -306,6 +351,109 @@ def api_mavae_retire_device(key: str):
     return jsonify({'ok': True})
 
 
+def _online(device: MavaeDevice) -> bool:
+    return bool(device.last_seen_at and device.last_seen_at > datetime.utcnow() - timedelta(seconds=ONLINE_SECONDS))
+
+
+def _offline_twin(fingerprint: str) -> MavaeDevice | None:
+    """An existing device with this fingerprint that isn't on right now. (Two identical
+    tablets share a fingerprint; if the other one is on, this must be a different screen.)"""
+    rows = MavaeDevice.query.filter_by(fingerprint=fingerprint, retired_at=None).order_by(MavaeDevice.last_seen_at.desc()).all()
+    return next((d for d in rows if not _online(d)), None)
+
+
+def _duplicate_groups(devices: list) -> list[list]:
+    """Devices that are really the same screen: same fingerprint, or the same name with
+    one of them gone quiet. Newest-seen first in each group."""
+    groups, used = [], set()
+    by = {}
+    for d in devices:
+        if d.fingerprint:
+            by.setdefault(('fp', d.fingerprint), []).append(d)
+        by.setdefault(('name', (d.name or '').strip().lower()), []).append(d)
+    for (kind, _), members in by.items():
+        members = [m for m in members if m.id not in used]
+        if len(members) < 2:
+            continue
+        if kind == 'name' and len({m.fingerprint for m in members if m.fingerprint}) > 1:
+            continue  # same name, but clearly different screens
+        members.sort(key=lambda m: m.last_seen_at or datetime.min, reverse=True)
+        # Screens that are on at the same time are different screens: only quiet ones fold in.
+        online = [m for m in members if _online(m)]
+        head = online[0] if online else members[0]
+        group = [head] + [m for m in members if m is not head and m not in online]
+        if len(group) < 2:
+            continue
+        used.update(m.id for m in group)
+        groups.append(group)
+    return groups
+
+
+@main_bp.route('/api/mavae/devices/manage', methods=['GET'])
+def api_mavae_devices_manage():
+    """Every Mavae device, with duplicates and long-quiet ones pointed out (admins clean up)."""
+    rows = MavaeDevice.query.filter_by(retired_at=None).order_by(MavaeDevice.last_seen_at.desc()).all()
+    dup_of = {}
+    for group in _duplicate_groups(rows):
+        for d in group[1:]:
+            dup_of[d.id] = group[0].device_key
+    stale_before = datetime.utcnow() - timedelta(days=30)
+    out = []
+    for d in rows:
+        item = _device_dict(d)
+        item['duplicate_of'] = dup_of.get(d.id, '')
+        item['stale'] = not d.last_seen_at or d.last_seen_at < stale_before
+        item['messages'] = MavaeMessage.query.filter_by(device_id=d.id).count()
+        out.append(item)
+    return jsonify({'ok': True, 'devices': out, 'can_manage': is_admin_name(_actor()),
+                    'duplicates': sum(1 for d in out if d['duplicate_of']), 'stale': sum(1 for d in out if d['stale'])})
+
+
+def _merge_device(source: MavaeDevice, target: MavaeDevice) -> None:
+    """Moves a duplicate's messages to the device being kept, then removes the duplicate."""
+    MavaeMessage.query.filter_by(device_id=source.id).update({'device_id': target.id})
+    if source.fingerprint and not target.fingerprint:
+        target.fingerprint = source.fingerprint
+    source.retired_at = datetime.utcnow()
+
+
+@main_bp.route('/api/mavae/devices/<key>/merge', methods=['POST'])
+def api_mavae_merge_device(key: str):
+    if not is_admin_name(_actor()):
+        return jsonify({'ok': False, 'error': 'Only admins can tidy up devices.'}), 403
+    source, target = _get_device(key), _get_device((request.get_json(silent=True) or {}).get('into'))
+    if not source or not target or source.id == target.id:
+        return jsonify({'ok': False, 'error': 'Pick two different devices.'}), 400
+    _merge_device(source, target)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+@main_bp.route('/api/mavae/devices/cleanup', methods=['POST'])
+def api_mavae_devices_cleanup():
+    """One tap: fold duplicates into the newest copy, and (optionally) remove screens quiet for 30+ days."""
+    if not is_admin_name(_actor()):
+        return jsonify({'ok': False, 'error': 'Only admins can tidy up devices.'}), 403
+    data = request.get_json(silent=True) or {}
+    keep = _get_device(data.get('keep'))   # never remove the screen doing the tidying
+    rows = MavaeDevice.query.filter_by(retired_at=None).all()
+    merged = removed = 0
+    for group in _duplicate_groups(rows):
+        survivor = keep if keep and keep in group else group[0]
+        for d in group:
+            if d.id != survivor.id:
+                _merge_device(d, survivor)
+                merged += 1
+    if data.get('stale'):
+        before = datetime.utcnow() - timedelta(days=30)
+        for d in MavaeDevice.query.filter_by(retired_at=None).all():
+            if (not d.last_seen_at or d.last_seen_at < before) and (not keep or d.id != keep.id):
+                d.retired_at = datetime.utcnow()
+                removed += 1
+    db.session.commit()
+    return jsonify({'ok': True, 'merged': merged, 'removed': removed})
+
+
 def _unread_notifications(member: str, limit: int = 10) -> dict:
     """The signed-in person's unread Home Hub notifications (on the shared home sign-in:
     the ones for the whole household), for the envelope on the Mavae Screen."""
@@ -313,7 +461,8 @@ def _unread_notifications(member: str, limit: int = 10) -> dict:
     from ..models import AppNotification
     if not member:
         return {'unread': 0, 'items': []}
-    q = AppNotification.query.filter(AppNotification.is_read.is_(False),
+    dismissed = db.session.query(MavaeNoticeDismissal.notification_id).filter(MavaeNoticeDismissal.member_name == member)
+    q = AppNotification.query.filter(AppNotification.is_read.is_(False), ~AppNotification.id.in_(dismissed),
                                      or_(AppNotification.target_member == member, AppNotification.target_member.is_(None)))
     total = q.count()
     rows = q.order_by(AppNotification.created_at.desc(), AppNotification.id.desc()).limit(limit).all()
@@ -336,9 +485,7 @@ def api_mavae_poll(key: str):
     device.last_seen_at = datetime.utcnow()
     device.current_member = _actor()
     db.session.commit()
-    since = datetime.utcnow() - timedelta(days=7)
-    rows = (MavaeMessage.query.filter(MavaeMessage.device_id == device.id, MavaeMessage.created_at >= since)
-            .order_by(MavaeMessage.id.desc()).limit(30).all())
+    rows, sent = _messages_for(device, _actor())
     notes = _unread_notifications(_actor())
     return jsonify({
         'ok': True,
@@ -346,8 +493,86 @@ def api_mavae_poll(key: str):
         'me': _me(),
         'notifications': notes,
         'messages': [_message_dict(m) for m in rows],
+        'sent': [_message_dict(m) for m in sent],
         'unread': sum(1 for m in rows if not m.read_at),
     })
+
+
+def _messages_for(device: MavaeDevice, member: str) -> tuple[list, list]:
+    """What this screen shows: messages to this device, plus everything sent to the
+    signed-in person (so their messages follow them to any Mavae device), and what they sent."""
+    from sqlalchemy import or_
+    since = datetime.utcnow() - timedelta(days=14)
+    personal = member and not is_system_account(member)
+    cond = MavaeMessage.device_id == device.id
+    if personal:
+        cond = or_(cond, db.func.lower(MavaeMessage.to_member) == member.lower())
+    rows = (MavaeMessage.query.filter(cond, MavaeMessage.created_at >= since)
+            .order_by(MavaeMessage.id.desc()).limit(60).all())
+    # A message to a person is stored once per device they were on; show it once.
+    seen, unique = set(), []
+    for m in rows:
+        tag = (m.batch, m.to_member) if m.to_member and m.batch else ('id', m.id)
+        if tag in seen:
+            continue
+        seen.add(tag)
+        unique.append(m)
+    sent = []
+    if personal:
+        out = (MavaeMessage.query.filter(db.func.lower(MavaeMessage.from_name) == member.lower(), MavaeMessage.created_at >= since)
+               .order_by(MavaeMessage.id.desc()).limit(60).all())
+        batches = set()
+        for m in out:
+            if m.batch in batches:
+                continue
+            batches.add(m.batch)
+            sent.append(m)
+    return unique[:30], sent[:20]
+
+
+@main_bp.route('/api/mavae/notifications/<int:note_id>/clear', methods=['POST'])
+def api_mavae_note_clear(note_id: int):
+    """Clear one notification from your bell. Yours: marked read. Household-wide: hidden for you only."""
+    from ..models import AppNotification
+    member = _actor()
+    row = db.session.get(AppNotification, note_id)
+    if not member or not row or (row.target_member and row.target_member != member):
+        return jsonify({'ok': False, 'error': 'Not found.'}), 404
+    _clear_note(row, member)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+def _clear_note(row, member: str) -> None:
+    if row.target_member:
+        row.is_read, row.read_at = True, datetime.utcnow()
+    elif not MavaeNoticeDismissal.query.filter_by(member_name=member, notification_id=row.id).first():
+        db.session.add(MavaeNoticeDismissal(member_name=member, notification_id=row.id))
+
+
+@main_bp.route('/api/mavae/notifications/clear-all', methods=['POST'])
+def api_mavae_notes_clear_all():
+    """Start fresh: clear every notification on your bell and mark this screen's messages read."""
+    from sqlalchemy import or_
+    from ..models import AppNotification
+    member = _actor()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
+    dismissed = db.session.query(MavaeNoticeDismissal.notification_id).filter(MavaeNoticeDismissal.member_name == member)
+    rows = AppNotification.query.filter(AppNotification.is_read.is_(False), ~AppNotification.id.in_(dismissed),
+                                        or_(AppNotification.target_member == member, AppNotification.target_member.is_(None))).all()
+    for row in rows:
+        _clear_note(row, member)
+    device = _get_device((request.get_json(silent=True) or {}).get('device'))
+    read = 0
+    if device:
+        msgs, _sent = _messages_for(device, member)
+        for m in msgs:
+            if not m.read_at:
+                m.read_at = datetime.utcnow()
+                read += 1
+    db.session.commit()
+    return jsonify({'ok': True, 'cleared': len(rows), 'messages_read': read})
 
 
 @main_bp.route('/api/mavae/me', methods=['GET'])
@@ -650,9 +875,16 @@ def api_mavae_send():
     if not from_name:
         from_name = from_device.name if from_device else actor
     kind = 'memo' if form.get('kind') == 'memo' else 'message'
-    targets = _resolve_targets(form.get('to'), exclude_device=from_device)
-    if not targets:
-        return jsonify({'ok': False, 'error': 'Choose which device(s) to send to.'}), 400
+    raw_to = [k.strip() for k in str(form.get('to') or '').split(',') if k.strip()]
+    people = []
+    for k in raw_to:
+        if k.startswith('person:'):
+            row = FamilyMember.query.filter(db.func.lower(FamilyMember.name) == k[7:].strip().lower()).first()
+            if row and not is_system_account(row.name) and row.name not in people:
+                people.append(row.name)
+    targets = _resolve_targets(','.join(k for k in raw_to if not k.startswith('person:')), exclude_device=from_device)
+    if not targets and not people:
+        return jsonify({'ok': False, 'error': 'Choose who or which device(s) to send to.'}), 400
 
     audio_name = None
     upload = request.files.get('audio')
@@ -680,22 +912,38 @@ def api_mavae_send():
         from .home_screen import create_memo
         memo_id = create_memo(actor, from_name if not from_device or from_name != from_device.name else actor, text).id
     batch = secrets.token_hex(8)
+    common = dict(batch=batch, from_name=from_name, from_device_id=from_device.id if from_device else None,
+                  text=text, audio_filename=audio_name, kind=kind, memo_id=memo_id)
     for device in targets:
-        db.session.add(MavaeMessage(device_id=device.id, batch=batch, from_name=from_name,
-                                    from_device_id=from_device.id if from_device else None,
-                                    text=text, audio_filename=audio_name, kind=kind, memo_id=memo_id))
+        db.session.add(MavaeMessage(device_id=device.id, **common))
+    # To a person: it pops up on the Mavae devices they're signed in on now, and waits in
+    # their messages on every device they sign in on later.
+    pushed = list(targets)
+    recent = datetime.utcnow() - timedelta(seconds=ONLINE_SECONDS)
+    for person in people:
+        on = [d for d in MavaeDevice.query.filter_by(retired_at=None).all()
+              if (d.current_member or '').lower() == person.lower() and d.last_seen_at and d.last_seen_at > recent
+              and not (from_device and d.id == from_device.id)]
+        for device in on or [None]:
+            db.session.add(MavaeMessage(device_id=device.id if device else 0, to_member=person, **common))
+        pushed += [d for d in on if d not in pushed]
     db.session.commit()
-    _push_to_devices(targets, kind, from_name, text, bool(audio_name))
-    return jsonify({'ok': True, 'sent_to': [d.name for d in targets]})
+    if pushed:
+        _push_to_devices(pushed, kind, from_name, text, bool(audio_name))
+    return jsonify({'ok': True, 'sent_to': people + [d.name for d in targets]})
 
 
 def _mark(msg_id: int, field: str):
     msg = db.session.get(MavaeMessage, msg_id)
     if not msg:
         return jsonify({'ok': False, 'error': 'Message not found.'}), 404
-    if getattr(msg, field) is None:
-        setattr(msg, field, datetime.utcnow())
-        db.session.commit()
+    copies = [msg]
+    if msg.to_member and msg.batch:   # a message to a person: read on one screen = read everywhere
+        copies = MavaeMessage.query.filter_by(batch=msg.batch, to_member=msg.to_member).all()
+    for copy in copies:
+        if getattr(copy, field) is None:
+            setattr(copy, field, datetime.utcnow())
+    db.session.commit()
     return jsonify({'ok': True})
 
 

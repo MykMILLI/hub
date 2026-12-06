@@ -64,15 +64,70 @@
     .panel .body { overflow-y: auto; min-height: 0; flex: 1; }
     .muted { color: var(--muted); }
     .empty { color: var(--muted); padding: .6rem 0; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--gap); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap); }
     .link { border: 0; background: rgba(124,58,237,.12); color: var(--text); border-radius: 999px; padding: .35em .8em; font-weight: 800; cursor: pointer; font-size: .8em; }
 
     /* scenes (the "Now" page) */
-    .scene { height: 100%; padding: var(--gap); display: grid; gap: var(--gap); min-height: 0; }
-    .scene.morning { grid-template-columns: 1fr 1.15fr 1fr; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "hello today news" "weather today tv"; }
-    .scene.day { grid-template-columns: 1.15fr 1fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "agenda tasks memos" "agenda photo side"; }
-    .scene.bedtime { grid-template-columns: 1fr 1.1fr 1.3fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "tonight cam sounds"; }
-    .scene.night { grid-template-columns: 1fr 1.25fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "left sounds"; background: #000; }
+    /* Cards flow into as many columns as the screen fits (set by sizeCards: 4 / 3 / 2 / 1),
+       rows share the height, and the scene scrolls instead of overflowing when it can't fit. */
+    .scene { --cols: 3; height: 100%; padding: var(--gap); display: grid; gap: var(--gap); min-height: 0;
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(11rem, 1fr); grid-auto-flow: row dense;
+      overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
+    .scene > .panel { min-width: 0; }
+    .scene.night { background: #000; }
+    .scene-empty { grid-column: 1 / -1; display: grid; place-items: center; text-align: center; color: var(--muted); font-weight: 700; }
+    @media (max-width: 640px) {
+      .scene { grid-auto-rows: minmax(13rem, auto); }
+      .scene .cam-grid { grid-template-columns: 1fr !important; grid-template-rows: none !important; grid-auto-rows: minmax(11rem, auto); }
+      .scene .cam-grid .scam.big { grid-row: auto; }
+    }
+    /* ✏️ arranging: every card jiggles like app icons */
+    @keyframes jiggle { 0% { rotate: -.7deg; } 50% { rotate: .7deg; } 100% { rotate: -.7deg; } }
+    .scene.editing > [data-card] { animation: jiggle .3s ease-in-out infinite; cursor: grab; touch-action: none; position: relative; outline: 2px dashed rgba(124,58,237,.45); outline-offset: -2px; }
+    .scene.editing > [data-card]:nth-child(2n) { animation-duration: .34s; animation-delay: -.12s; }
+    .scene.editing > [data-card]:nth-child(3n) { animation-duration: .28s; animation-delay: -.2s; }
+    .scene.editing > [data-card] > :not(.edit-tools) { pointer-events: none; }
+    .scene.editing > [data-card].dragging { animation: none; scale: 1.04; z-index: 5; box-shadow: 0 18px 50px rgba(0,0,0,.35); cursor: grabbing; opacity: .92; }
+    .edit-tools { position: absolute; top: .45rem; right: .45rem; display: flex; gap: .35rem; z-index: 4; }
+    .edit-tools button { width: 2.3rem; height: 2.3rem; border-radius: 50%; border: 0; background: rgba(15,23,42,.88); color: #fff; font-weight: 900; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+    .edit-tools button[data-lay="x"] { background: #ef4444; }
+    .editbar { padding: .6rem .9rem calc(.6rem + env(safe-area-inset-bottom)); background: var(--bar); border-top: 1px solid var(--border); display: grid; gap: .45rem; max-height: 40vh; overflow-y: auto; }
+    .editbar .eb-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .editbar .eb-modes, .editbar .eb-add { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+    .editbar .eb-hint { color: var(--muted); font-size: .85em; font-weight: 700; }
+    .editbar .chip { font-size: .85em; }
+    body.arranging #mavaeFab { display: none !important; }
+    .cam-wait { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; z-index: 3; border: 0; border-radius: 999px; padding: .7em 1.3em; font-weight: 900; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; }
+    .note-acts { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+    .msg-item.sent { opacity: .75; }
+    .dev-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .6rem 0; border-bottom: 1px dashed rgba(124,58,237,.2); }
+    .dev-item.dup { background: rgba(245,158,11,.08); border-radius: .7rem; padding: .6rem; }
+    .dev-item small { display: block; color: #6b7280; font-weight: 600; overflow-wrap: anywhere; }
+    .dev-acts { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+    .tag { display: inline-block; font-size: .72em; font-weight: 800; padding: .1em .55em; border-radius: 999px; background: #ede9fe; color: #5b21b6; }
+    .tag.warn { background: #fef3c7; color: #92400e; }
+    .danger { color: #b91c1c !important; }
+    /* the top bar fits any screen: on narrower screens the modes get their own scrolling row and labels shrink to icons */
+    .bar > div:first-child { min-width: 0; }
+    .center { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .center::-webkit-scrollbar { display: none; }
+    .actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+    .icon.who #whoName { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+    @media (max-width: 1640px) { .icon .t { display: none; } }
+    .center { justify-content: safe center; }
+    /* clocks size themselves to their card, so they never spill out of it */
+    .scene > [data-card="clock"] { container-type: size; }
+    .scene .hello .big { font-size: min(3.6em, 34cqh, 19cqw); }
+    .scene .night-clock { font-size: min(9rem, 40cqh, 24cqw); }
+    .scene.editing > [data-card] > h2 .snd-tools, .scene.editing > [data-card] > h2 .link, .scene.editing > [data-card] > h2 .pill { visibility: hidden; }
+    @media (max-width: 1100px) {
+      .bar { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "clock actions" "modes modes"; row-gap: .45rem; }
+      .bar > div:first-child { grid-area: clock; } .bar .center { grid-area: modes; justify-content: flex-start; } .bar .actions { grid-area: actions; }
+    }
+    @media (max-width: 620px) {
+      .clock { font-size: 1.6em; } .icon { padding: .45em .6em; } .icon.who #whoName { max-width: 5em; }
+      .bar { padding: .4rem .6rem; gap: .5rem; }
+    }
     .hello { justify-content: center; }
     .hello .big { font-size: 3.6em; font-weight: 900; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
     .hello .big small { font-size: .3em; color: var(--muted); }
@@ -152,8 +207,6 @@
     .cv-presets input { border: 1px solid rgba(255,255,255,.25); background: #1c1c2b; color: #fff; border-radius: 999px; padding: .45em .8em; font: inherit; width: 9rem; }
     .cv-note { color: #c4c4d4; font-weight: 700; }
     .slot { flex: 1; min-height: 12em; border-radius: 1rem; background: rgba(0,0,0,.15); display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
-    .scene.bedtime.no-sounds { grid-template-columns: 1fr 2fr; grid-template-areas: "tonight cam"; }
-    .scene.night.no-sounds { grid-template-columns: 1fr; grid-template-areas: "left"; }
     .cam-grid { display: grid; gap: .5rem; flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
     .cam-grid .scam { min-height: 0; cursor: pointer; }
     .cam-grid .scam.big { grid-column: 1; grid-row: 1 / -1; }
@@ -177,6 +230,7 @@
     .scene.night .snd { background: #2a0a0a; color: #c2410c; }
     .scene.night .snd.on { background: #7f1d1d; color: #fecaca; }
     .scene.night .slot { background: #0b0606; }
+    .scene .slot { min-height: 0; }
     .lights { border: 1px solid #3b0d0d; background: #0b0606; color: #9f3a3a; border-radius: 999px; padding: .6em 1.1em; font-weight: 800; cursor: pointer; }
 
     /* the one Moodist window: it floats over whichever scene slot is showing, so it keeps playing */
@@ -216,7 +270,7 @@
     .album .msg { position: absolute; inset: 0; display: grid; place-items: center; color: #e9d5ff; text-align: center; padding: 2rem; }
 
     /* cameras page */
-    .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--gap); }
+    .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--gap); }
     .cam { position: relative; border-radius: 1rem; overflow: hidden; background: #000; aspect-ratio: 16 / 9; cursor: pointer; }
     .cam img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .cam .label { position: absolute; left: .6rem; top: .5rem; color: #fff; font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
@@ -339,12 +393,14 @@
         <button class="pill" data-mode="night">🌑 Night</button>
       </div>
       <div class="actions">
-        <button class="icon" type="button" id="whoBtn" title="Who's using this screen">👤 <span id="whoName">Sign in</span></button>
-        <button class="icon" type="button" data-goto="messages" id="envelope" title="Messages and notifications">✉️<span class="badge" id="unread" hidden>0</span></button>
-        <a class="icon" href="/">☰ Home Hub</a>
-        <a class="icon" href="{{ millitoptv_url }}">📺 MILLITOP TV</a>
+        <button class="icon who" type="button" id="whoBtn" title="Who's using this screen">👤 <span id="whoName">Sign in</span></button>
+        <button class="icon" type="button" id="bell" title="Notifications">🔔<span class="badge" id="unread" hidden>0</span></button>
+        <button class="icon" type="button" id="editBtn" title="Arrange this screen">✏️<span class="t"> Arrange</span></button>
+        <a class="icon" href="/" title="Home Hub">☰<span class="t"> Home Hub</span></a>
+        <a class="icon" href="{{ millitoptv_url }}" title="MILLITOP TV">📺<span class="t"> MILLITOP TV</span></a>
         <button class="icon" type="button" id="settingsBtn" title="Settings">⚙️</button>
         <button class="icon" type="button" id="lockBtn" title="Locks">🔒</button>
+        <button class="icon" type="button" id="fsBtn" title="Full screen">⛶</button>
       </div>
     </header>
 
@@ -376,7 +432,7 @@
       <section class="page" data-page="messages"><div class="page-inner">
         <div class="grid2">
           <div>
-            <div class="panel plain" style="margin-bottom:var(--gap)"><h2>✉️ Messages for <span id="devName">this device</span></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
+            <div class="panel plain" style="margin-bottom:var(--gap)"><h2>💬 Messages <small>here on <span id="devName">this device</span> and for you on every device</small></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
             <div class="panel plain"><h2>🔔 Notifications <button class="link" type="button" id="notesAllRead" hidden>Mark all read</button></h2><div id="notes"><div class="muted">You're all caught up.</div></div></div>
           </div>
           <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
@@ -399,8 +455,14 @@
       <button class="dot" data-goto="routines">✅ Routines</button>
       <button class="dot" data-goto="album">📷 Album</button>
       <button class="dot" data-goto="cameras">🎥 Cameras</button>
-      <button class="dot" data-goto="messages">✉️ Messages</button>
+      <button class="dot" data-goto="messages">💬 Messages</button>
     </nav>
+    <div class="editbar" id="editBar" hidden>
+      <div class="eb-row"><b>✏️ Arrange your screen</b><span class="eb-modes" id="ebModes"></span></div>
+      <div class="eb-hint">Drag a card to move it · ↔ wider · ↕ taller · ✕ hide · saved for <b id="ebWho"></b></div>
+      <div class="eb-add" id="ebAdd"></div>
+      <div class="eb-row"><button class="secondary" type="button" id="ebReset">Reset</button><span style="flex:1"></span><button class="secondary" type="button" id="ebCancel">Cancel</button><button class="primary" type="button" id="ebSave">💾 Save layout</button></div>
+    </div>
   </div>
 
   <iframe id="moodist" class="away" title="Moodist sleep sounds" allow="autoplay"></iframe>
@@ -416,6 +478,12 @@
     <h3 id="inFrom">Message</h3>
     <p id="inText"></p>
     <div class="row" style="justify-content:center"><button class="secondary" id="inReplay" hidden>▶ Play again</button><button class="primary" id="inOk">OK</button></div>
+  </div></div>
+
+  <div class="sheet-wrap" id="bellWrap"><div class="sheet">
+    <h3 style="display:flex;justify-content:space-between;align-items:center;gap:.6rem">🔔 Notifications <button class="link" type="button" id="bellClear">🧹 Clear all</button></h3>
+    <div id="bellList"></div>
+    <div class="row" style="justify-content:space-between"><button class="secondary" type="button" data-goto="messages" onclick="document.getElementById('bellWrap').classList.remove('open')">💬 All messages</button><button class="primary" type="button" id="bellClose">Done</button></div>
   </div></div>
 
   <div class="sheet-wrap" id="whoWrap"><form class="sheet" id="whoSheet" autocomplete="off">
@@ -501,6 +569,13 @@
     <label class="row" style="margin-top:.6rem"><input type="checkbox" id="pClock"> 24-hour clock</label>
     <label class="row"><input type="checkbox" id="pAuto"> Show the new screen when the mode changes</label>
     <label class="row"><input type="checkbox" id="pChime"> Chime when a message arrives</label>
+    <label class="row"><input type="checkbox" id="pCamAuto"> Cameras on my screens connect right away (off: tap ▶ to watch)</label>
+    <label class="lbl">Pages I want on the Mavae screen</label>
+    <div class="chips" id="pPages"></div>
+    <p class="muted" style="margin:.3rem 0 0;font-size:.85em">Tap ✏️ Arrange at the top to move, resize or hide the cards on each mode's screen.</p>
+    <div class="sec"><h4>📟 All Mavae devices</h4><p>Every screen that has opened the Mavae screen. Tidy up duplicates or screens you don't use any more.</p></div>
+    <div id="devTools" class="row" hidden><button class="secondary" type="button" id="devCleanup">🧹 Merge duplicates</button><button class="secondary" type="button" id="devStale">Remove screens quiet for 30+ days</button></div>
+    <div id="devList"><div class="muted">Loading…</div></div>
     <div class="err" id="sErr"></div>
     <div class="row" style="justify-content:flex-end"><button class="secondary" type="button" id="sCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
   </form></div>
@@ -595,8 +670,8 @@
       document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
       $('nowDot').textContent = MODE_LABEL[mode];
       if (mode !== 'night') lightsOut(false);
-      if (changed) renderScene();
-      if (fromButton || (changed && P().auto_routines)) goto('now');
+      if (changed && !edit.on) renderScene();
+      if (!edit.on && (fromButton || (changed && P().auto_routines))) goto('now');
       updateDarkCam();
     }
     $('modes').addEventListener('click', (e) => {
@@ -606,12 +681,14 @@
       setMode(b.dataset.mode, true);
     });
     function lightsOut(on) { document.body.classList.toggle('lights-out', !!on); }
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-lights]')) { e.stopPropagation(); lightsOut(true); } });
     $('dark').addEventListener('click', () => { state.lastTouch = Date.now(); lightsOut(false); });
     document.addEventListener('pointerdown', () => { state.lastTouch = Date.now(); }, { passive: true, capture: true });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data) return;
       if (e.data.type === 'mavae-swipe' && ((state.page === 'homescreen' && e.source === $('homeFrame').contentWindow) || (state.page === 'mavaeapp' && e.source === $('mavaeAppFrame').contentWindow))) {
-        goto(PAGES[Math.max(0, Math.min(PAGES.length - 1, PAGES.indexOf(state.page) + (e.data.dir === 'next' ? 1 : -1)))]);
+        const V = visiblePages();
+        goto(V[Math.max(0, Math.min(V.length - 1, V.indexOf(state.page) + (e.data.dir === 'next' ? 1 : -1)))]);
       }
       if (e.data.type === 'mavae-activity') { state.lastTouch = Date.now(); lightsOut(false); }
       if (e.data.type === 'mavae-app-changed' && e.source === $('mavaeAppFrame').contentWindow) refreshAll();
@@ -619,8 +696,20 @@
 
     // ================================================================ pages
     const pagesEl = $('pages');
+    // Pages someone turned off in their settings are taken out of the swipe.
+    function visiblePages() {
+      const hidden = new Set(P().hidden_pages || []);
+      return PAGES.filter((p) => p === 'now' || p === screenLock() || !hidden.has(p));
+    }
+    function applyPages() {
+      const v = new Set(visiblePages());
+      document.querySelectorAll('#pages > .page').forEach((sec) => { sec.hidden = !v.has(sec.dataset.page); });
+      document.querySelectorAll('#dots .dot').forEach((d) => { d.hidden = !v.has(d.dataset.goto); });
+      if (!v.has(state.page)) goto('now', true);
+      else pagesEl.scrollTo({ left: [...v].indexOf(state.page) * pagesEl.clientWidth });
+    }
     function goto(name, force) {
-      const idx = PAGES.indexOf(name); if (idx < 0) return;
+      const idx = visiblePages().indexOf(name); if (idx < 0) return;
       if (!force && screenLock() && name !== screenLock()) return;
       pagesEl.scrollTo({ left: idx * pagesEl.clientWidth, behavior: 'smooth' });
       onPage(name);
@@ -645,19 +734,19 @@
       dockMoodist();
       clearTimeout(scrollT);
       scrollT = setTimeout(() => {
-        const n = PAGES[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'now';
+        const n = visiblePages()[Math.round(pagesEl.scrollLeft / pagesEl.clientWidth)] || 'now';
         if (screenLock() && n !== screenLock()) { goto(screenLock(), true); return; }
         if (n !== state.page) onPage(n); dockMoodist();
       }, 120);
     }, { passive: true });
     document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goto(g.dataset.goto); });
-    window.addEventListener('resize', () => { pagesEl.scrollTo({ left: PAGES.indexOf(state.page) * pagesEl.clientWidth }); dockMoodist(); });
+    window.addEventListener('resize', () => { pagesEl.scrollTo({ left: Math.max(0, visiblePages().indexOf(state.page)) * pagesEl.clientWidth }); dockMoodist(); sizeCards(); });
 
     // ================================================================ Moodist (one window, kept alive)
     const moodist = $('moodist');
     function dockMoodist() {
       const slot = document.querySelector('#scene [data-slot="moodist"]');
-      if (!MOODIST || !slot || sounds.off) { moodist.classList.add('away'); return; }
+      if (!MOODIST || !slot || sounds.off || edit.on) { moodist.classList.add('away'); return; }
       if (!moodist.getAttribute('src')) moodist.src = MOODIST;
       const r = slot.getBoundingClientRect();
       const onScreen = r.width > 40 && r.right > 0 && r.left < innerWidth;
@@ -666,16 +755,14 @@
     }
 
     // Moodist can be hidden (keeps playing, cameras get the room) or turned off (stops the sounds).
-    const sounds = { hidden: store.get('mavaeSoundsHidden', '') === '1', off: false };
+    const sounds = { off: false };
     let actx = null;
     function audioCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-sounds]'); if (!b) return;
       const what = b.dataset.sounds;
-      if (what === 'hide') { sounds.hidden = true; }
-      if (what === 'show') { sounds.hidden = false; if (sounds.off) { sounds.off = false; } }
-      if (what === 'off') { sounds.off = true; sounds.hidden = true; moodist.removeAttribute('src'); }
-      store.set('mavaeSoundsHidden', sounds.hidden ? '1' : '');
+      if (what === 'show') sounds.off = false;
+      if (what === 'off') { sounds.off = true; moodist.removeAttribute('src'); }
       renderScene();
     });
     function beep(freq = 880, ms = 130, when = 0, vol = 0.15) {
@@ -720,6 +807,8 @@
       if (el.closest('#camView')) return !$('camView').hidden;
       if (el.closest('#ncam')) return !$('ncam').hidden;
       if (!$('camView').hidden) return false;          // the big viewer has the camera's full attention
+      if (edit.on && el.closest('#scene')) return false;
+      if (P().cam_autoplay === false && el.closest('#scene') && el.dataset.go !== '1') return false;   // they tap ▶ to watch
       return el.closest('.page')?.dataset.page === state.page;
     }
     function syncCams() {
@@ -754,9 +843,10 @@
     const kidsCamId = () => state.device?.settings.camera_id || state.cams[0]?.id || '';
     const camName = (id) => state.cams.find((c) => c.id === id)?.name || id;
     const sndBtn = (id) => `<button class="snd ${camAudioId === id ? 'on' : ''}" type="button" data-snd="${esc(id)}">${camAudioId === id ? '🔊 Sound on' : '🔈 Sound'}</button>`;
-    function camTile(id, fps) {
+    function camTile(id, fps, scene) {
       const q = fps >= 5 ? 'main' : 'sub';
-      return `<div class="scam"><div class="camv" data-cam="${esc(id)}" data-q="${q}"></div><span class="label">${esc(camName(id))}</span>${sndBtn(id)}<button class="cam-open" type="button" data-camopen="${esc(id)}" title="Full screen and controls">⤢</button></div>`;
+      const wait = scene && P().cam_autoplay === false ? `<button class="cam-wait" type="button" data-camgo="${esc(id)}">▶ Watch</button>` : '';
+      return `<div class="scam"><div class="camv" data-cam="${esc(id)}" data-q="${q}"></div>${wait}<span class="label">${esc(camName(id))}</span>${sndBtn(id)}<button class="cam-open" type="button" data-camopen="${esc(id)}" title="Full screen and controls">⤢</button></div>`;
     }
     // The person decides: which cameras show (device setting scene_cameras, empty = all) and which is big.
     function shownCams() {
@@ -774,7 +864,7 @@
       const cols = big ? (n > 1 ? '2fr 1fr' : '1fr') : (n === 1 ? '1fr' : n <= 4 ? '1fr 1fr' : '1fr 1fr 1fr');
       const rows = big ? Math.max(1, n - 1) : Math.ceil(n / (n === 1 ? 1 : n <= 4 ? 2 : 3));
       return `<div class="cam-grid" style="grid-template-columns:${cols};grid-template-rows:repeat(${rows},minmax(0,1fr))">${order.map((id) =>
-        camTile(id, id === big || n === 1 ? 5 : 2).replace('<div class="scam">', `<div class="scam ${id === big ? 'big' : ''}" data-bigcam="${esc(id)}" title="Tap to make this one big">`)
+        camTile(id, id === big || n === 1 ? 5 : 2, true).replace('<div class="scam">', `<div class="scam ${id === big ? 'big' : ''}" data-bigcam="${esc(id)}" title="Tap to make this one big">`)
           .replace('</div>', `${id === big ? '<span class="bigtag">Tap to make all the same size</span>' : ''}</div>`)).join('')}</div>`;
     }
     async function saveCamLayout(patch) {
@@ -807,6 +897,12 @@
       await saveCamLayout({ scene_cameras: ids.length === state.cams.length ? [] : ids, big_camera: big });
     });
     function sceneCams() { syncCams(); }
+    document.addEventListener('click', (e) => {
+      const go = e.target.closest('[data-camgo]'); if (!go) return;
+      e.stopPropagation();
+      const tile = go.closest('.scam'); const v = tile?.querySelector('.camv');
+      if (v) { v.dataset.go = '1'; go.remove(); syncCams(); }
+    }, true);
     async function loadCams() {
       try { state.cams = (await api('/api/cameras')).cameras || []; } catch (_) { state.cams = []; }
       $('sCam').innerHTML = '<option value="">None</option>' + state.cams.map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`).join('');
@@ -990,62 +1086,159 @@
 
     // ================================================================ scenes: one screen per mode
     const WX = (code) => code === 0 ? '☀️' : code <= 2 ? '🌤️' : code === 3 ? '☁️' : code <= 48 ? '🌫️' : code <= 57 ? '🌦️' : code <= 67 ? '🌧️' : code <= 77 ? '🌨️' : code <= 82 ? '🌧️' : code <= 86 ? '🌨️' : '⛈️';
+    // ================================================================ scenes: cards each person arranges
+    // Every mode's screen is a set of cards. Each person keeps their own layout per mode
+    // (saved in their Mavae settings, so it follows them to any Mavae device). ✏️ to arrange.
+    const CARDS = {
+      clock: { name: '🕐 Clock & greeting', html: (m) => m === 'night'
+        ? `<div class="night-clock" data-clock></div><div class="night-date" data-date></div><div class="row"><button class="lights" type="button" data-lights>🌑 Lights out</button></div>`
+        : `<div class="hello"><div class="big" data-clock></div><div class="greet">${esc(greeting())} ${m === 'morning' ? '☀️' : m === 'bedtime' ? '🌙' : ''}</div><div class="muted" data-date></div></div>` },
+      weather: { name: '🌤️ Weather', fill: ['weather'], html: () => `<h2><span id="sWxLine">🌤️ Weather</span><small id="wxWhere"></small></h2><div class="body" id="sWeather"><div class="empty">Loading…</div></div>` },
+      agenda: { name: '📅 Agenda', fill: ['agenda'], html: () => `<h2>📅 Agenda <button class="link" data-goto="homescreen" type="button">Full week</button></h2><div class="body" id="sAgenda"><div class="empty">Loading…</div></div>` },
+      tasks: { name: '✅ To-dos & chores', fill: ['tasks'], html: () => `<h2>${isKid() ? '✅ My chores' : isGeneral() ? '✅ Family to-dos &amp; chores' : '✅ My to-dos &amp; chores'}</h2><div class="body" id="sTasks"><div class="empty">Loading…</div></div>` },
+      kids: { name: '🧒 Kids\' routines', fill: ['kids'], html: (m) => `<h2>${m === 'bedtime' || m === 'night' ? '🌙 Bedtime routines' : isKid() ? '☀️ My routine' : '🧒 Kids\' routines'} <button class="link" data-goto="routines" type="button">Open</button></h2><div class="body"><div class="kids" id="sKids"></div></div>` },
+      news: { name: '📰 Headlines', cls: 'news', fill: ['news'], html: () => `<h2>📰 Headlines <small id="newsSrc"></small></h2><div class="body" id="sNews"><div class="empty">Loading…</div></div>` },
+      tv: { name: '📺 Morning TV', cls: 'tv', fill: ['tv'], html: () => `<div id="sTv" style="display:contents"><div><h2>📺 Morning TV</h2><div class="muted">Mavae is checking what you usually watch…</div></div></div>` },
+      memos: { name: '📌 Memos', fill: ['memos'], html: () => `<h2>📌 Memos <button class="link" data-goto="homescreen" type="button">Add</button></h2><div class="body" id="sMemos"><div class="empty">Loading…</div></div>` },
+      photo: { name: '🖼️ Family photo', cls: 'photo', goto: 'album', fill: ['photo'], html: () => `<img id="sPhoto" alt="">` },
+      stars: { name: '⭐ Gold stars', fill: ['stars'], html: () => `<h2>⭐ Gold stars</h2><div class="body"><div class="stars" id="sStars"></div></div>` },
+      tonight: { name: '🌙 Tonight', fill: ['tonight'], html: () => `<h2>🌙 Tonight <a class="pill" href="/mavae/stories?start=story" style="text-decoration:none;color:inherit;font-size:.75em">📖 Story</a></h2><div class="body"><div class="tonight-grid" id="sTonight"></div></div>` },
+      cameras: { name: '📷 Cameras', html: () => `<h2>📷 Cameras <span class="snd-tools"><button type="button" data-campick>Choose</button></span></h2>${camGrid(5)}` },
+      sounds: { name: '🎧 Sleep sounds', html: () => !MOODIST ? `<h2>🎧 Sleep sounds</h2><div class="slot">Set the Moodist address to get sleep sounds here.</div>`
+        : `<h2>🎧 Sleep sounds <span class="snd-tools">${sounds.off ? '<button type="button" data-sounds="show">▶ Turn on</button>' : '<button type="button" data-sounds="off" title="Stop the sounds">✕ Turn off</button>'}</span></h2>
+           <div class="slot" ${sounds.off ? '' : 'data-slot="moodist"'}>${sounds.off ? 'Sounds are off.' : 'Loading Moodist…'}</div>` },
+    };
+    // What each mode shows until someone arranges it their way.
+    const DEFAULT_LAYOUT = {
+      morning: [{ id: 'clock', w: 1, h: 1 }, { id: 'agenda', w: 1, h: 2 }, { id: 'news', w: 1, h: 2 }, { id: 'weather', w: 1, h: 1 }, { id: 'tasks', w: 1, h: 1 }, { id: 'kids', w: 1, h: 1 }, { id: 'tv', w: 1, h: 1 }],
+      day: [{ id: 'agenda', w: 1, h: 2 }, { id: 'tasks', w: 1, h: 1 }, { id: 'memos', w: 1, h: 1 }, { id: 'photo', w: 1, h: 1 }, { id: 'weather', w: 1, h: 1 }, { id: 'stars', w: 1, h: 1 }],
+      bedtime: [{ id: 'clock', w: 1, h: 1 }, { id: 'cameras', w: 2, h: 2 }, { id: 'sounds', w: 1, h: 2 }, { id: 'tonight', w: 1, h: 1 }, { id: 'kids', w: 1, h: 1 }],
+      night: [{ id: 'clock', w: 1, h: 1 }, { id: 'cameras', w: 2, h: 2 }, { id: 'sounds', w: 1, h: 2 }],
+    };
+    function layoutFor(mode) {
+      const mine = (P().layouts || {})[mode];
+      const list = Array.isArray(mine) ? mine : DEFAULT_LAYOUT[mode] || [];
+      return list.filter((c) => CARDS[c.id]).map((c) => ({ id: c.id, w: c.w || 1, h: c.h || 1 }));
+    }
+    const edit = { on: false, mode: null, cards: [], drag: null };
     function greeting() {
       const h = new Date().getHours();
       return `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${isGeneral() ? ', family' : state.me.name ? `, ${state.me.name}` : ''}!`;
     }
-    function soundsPanel(area, withTitle) {
-      if (!MOODIST) return `<div class="panel" style="grid-area:${area}"><div class="slot">Set the Moodist address to get sleep sounds here.</div></div>`;
-      return `<div class="panel" style="grid-area:${area}"><h2>${withTitle ? '🎧 Sleep sounds' : '<span></span>'}<span class="snd-tools">
-          <button type="button" data-sounds="hide" title="Hide (keeps playing)">▾ Hide</button><button type="button" data-sounds="off" title="Stop the sounds">✕ Turn off</button></span></h2>
-        <div class="slot" data-slot="moodist">Loading Moodist…</div></div>`;
+    function cardHtml(c, m) {
+      const def = CARDS[c.id];
+      const tools = edit.on ? `<div class="edit-tools"><button type="button" data-lay="w" title="Wider / narrower">↔</button><button type="button" data-lay="h" title="Taller / shorter">↕</button><button type="button" data-lay="x" title="Hide this card">✕</button></div>` : '';
+      return `<div class="panel ${def.cls || ''}" data-card="${c.id}" data-w="${c.w}" data-h="${c.h}"${def.goto && !edit.on ? ` data-goto="${def.goto}"` : ''}>${tools}${def.html(m)}</div>`;
     }
-    const soundsPill = () => MOODIST ? `<button type="button" class="sounds-pill ${sounds.off ? '' : 'playing'}" data-sounds="show">🎧 ${sounds.off ? 'Sleep sounds' : 'Show sounds'}</button>` : '';
+    function sizeCards() {
+      const el = $('scene'); if (!el) return;
+      const w = el.clientWidth || innerWidth;
+      const cols = w >= 1500 ? 4 : w >= 1050 ? 3 : w >= 640 ? 2 : 1;
+      el.style.setProperty('--cols', cols);
+      el.querySelectorAll('[data-card]').forEach((c) => {
+        c.style.gridColumn = `span ${Math.min(cols, Number(c.dataset.w) || 1)}`;
+        c.style.gridRow = `span ${Number(c.dataset.h) || 1}`;
+      });
+    }
     function renderScene() {
       const el = $('scene');
-      const m = state.mode || 'day';
-      el.className = `scene ${m}${(m === 'bedtime' || m === 'night') && (sounds.hidden || !MOODIST) ? ' no-sounds' : ''}`;
-      const showSounds = MOODIST && !sounds.hidden;
-      if (m === 'morning') {
-        el.innerHTML = `
-          <div class="panel hello" style="grid-area:hello"><div class="big" data-clock></div><div class="greet">${esc(greeting())} ☀️</div><div class="muted" data-date></div></div>
-          <div class="panel" style="grid-area:weather"><h2>🌤️ Weather <small id="wxWhere"></small></h2><div class="body" id="sWeather"><div class="empty">Loading…</div></div></div>
-          <div class="panel" style="grid-area:today"><h2>📅 Today <button class="link" data-goto="homescreen" type="button">Full week</button></h2><div class="body"><div id="sAgenda"><div class="empty">Loading…</div></div>
-            <div class="group">${isKid() ? '✅ My chores' : isGeneral() ? '🏠 Today\'s list' : '👤 My list today'}</div><div id="sTasks"></div>
-            <div class="group">${isKid() ? '☀️ My morning routine' : '🧒 Kids\' morning routines'}</div><div class="kids" id="sKids"></div></div></div>
-          <div class="panel news" style="grid-area:news"><h2>📰 Headlines <small id="newsSrc"></small></h2><div class="body" id="sNews"><div class="empty">Loading…</div></div></div>
-          <div class="panel tv" style="grid-area:tv" id="sTv"><div><h2>📺 Morning TV</h2><div class="muted">Mavae is checking what you usually watch…</div></div></div>`;
-        fillAll(['weather', 'agenda', 'tasks', 'kids', 'news', 'tv']);
-      } else if (m === 'day') {
-        el.innerHTML = `
-          <div class="panel" style="grid-area:agenda"><h2>📅 Agenda <small data-date></small></h2><div class="body" id="sAgenda"><div class="empty">Loading…</div></div></div>
-          <div class="panel" style="grid-area:tasks"><h2>${isKid() ? '✅ My chores' : isGeneral() ? '✅ Family to-dos &amp; chores' : '✅ My to-dos &amp; chores'} <small>${isGeneral() ? '' : esc(state.me.name || '')}</small></h2><div class="body" id="sTasks"><div class="empty">Loading…</div></div></div>
-          <div class="panel" style="grid-area:memos"><h2>📌 Memos <button class="link" data-goto="homescreen" type="button">Add</button></h2><div class="body" id="sMemos"><div class="empty">Loading…</div></div></div>
-          <div class="panel photo" style="grid-area:photo" data-goto="album"><img id="sPhoto" alt=""></div>
-          <div class="panel" style="grid-area:side"><h2>🌤️ <span id="sWxLine">Weather</span></h2><div class="body"><div id="sWeather"></div><div class="group" style="margin-top:.7rem">⭐ Gold stars</div><div class="stars" id="sStars"></div></div></div>`;
-        fillAll(['agenda', 'tasks', 'memos', 'photo', 'weather', 'stars']);
-      } else if (m === 'bedtime') {
-        el.innerHTML = `
-          <div class="panel" style="grid-area:tonight"><div class="hello"><div class="big" data-clock></div><div class="muted" data-date></div></div>
-            <h2 style="margin-top:.8rem">🌙 Tonight <a class="pill" href="/mavae/stories?start=story" style="text-decoration:none;color:inherit;font-size:.6em;margin-left:.5em;vertical-align:middle">📖 Read a story</a></h2><div class="body"><div class="tonight-grid" id="sTonight"></div>
-            <div class="group" style="margin-top:.8rem">🧒 Bedtime routines</div><div class="kids" id="sKids"></div></div></div>
-          <div class="panel" style="grid-area:cam"><h2>📷 Cameras <span class="snd-tools"><button type="button" data-campick>Choose</button>${showSounds ? '' : soundsPill()}</span></h2>${camGrid(5)}</div>
-          ${showSounds ? soundsPanel('sounds', true) : ''}`;
-        fillAll(['tonight', 'kids']);
-      } else {
-        el.innerHTML = `
-          <div class="panel" style="grid-area:left">
-            <div class="night-clock" data-clock></div><div class="night-date" data-date></div>
-            ${camGrid(4)}
-            <div class="row"><button class="lights" type="button" id="lightsBtn">🌑 Lights out</button><button class="lights" type="button" data-campick>📷 Choose cameras</button>${showSounds ? '' : soundsPill()}<span style="color:#6b1d1d;font-weight:700;font-size:.85em">Sounds and camera keep going</span></div>
-          </div>
-          ${showSounds ? soundsPanel('sounds', false) : ''}`;
-        $('lightsBtn').addEventListener('click', (e) => { e.stopPropagation(); lightsOut(true); });
-      }
+      const m = edit.on ? edit.mode : (state.mode || 'day');
+      const cards = edit.on ? edit.cards : layoutFor(m);
+      el.className = `scene ${m}${edit.on ? ' editing' : ''}`;
+      el.innerHTML = cards.map((c) => cardHtml(c, m)).join('')
+        || `<div class="panel scene-empty"><div>Nothing on this screen yet.<br><button class="link" type="button" data-edit-layout>✏️ Add cards</button></div></div>`;
+      sizeCards();
+      fillAll([...new Set(cards.flatMap((c) => CARDS[c.id].fill || []))]);
       tick();
       sceneCams(state.page === 'now');
       requestAnimationFrame(dockMoodist);
+      if (edit.on) paintEditBar();
     }
+    new ResizeObserver(() => sizeCards()).observe($('scene'));
+
+    // ---- ✏️ arranging: cards jiggle; drag to move, ↔ ↕ to resize, ✕ to hide, ＋ to add back
+    function startEdit() {
+      if (!state.me.name) { toast('Sign in first, so the layout is saved as yours.'); openWho(); return; }
+      goto('now');
+      edit.on = true; edit.mode = state.mode || 'day'; edit.cards = layoutFor(edit.mode).map((c) => ({ ...c }));
+      document.body.classList.add('arranging');
+      $('editBar').hidden = false; $('dots').hidden = true;
+      renderScene();
+    }
+    function stopEdit() {
+      edit.on = false; edit.drag = null;
+      document.body.classList.remove('arranging');
+      $('editBar').hidden = true; $('dots').hidden = false;
+      renderScene();
+    }
+    function paintEditBar() {
+      $('ebWho').textContent = isGeneral() ? 'the family (shared sign-in)' : state.me.name;
+      $('ebModes').innerHTML = Object.entries(MODE_LABEL).map(([k, v]) => `<button type="button" class="chip ${k === edit.mode ? 'on' : ''}" data-eb-mode="${k}">${v}</button>`).join('');
+      const hidden = Object.keys(CARDS).filter((id) => !edit.cards.some((c) => c.id === id));
+      $('ebAdd').innerHTML = hidden.length ? `<span class="muted">Add:</span> ${hidden.map((id) => `<button type="button" class="chip" data-eb-add="${id}">＋ ${esc(CARDS[id].name)}</button>`).join('')}` : '<span class="muted">Every card is on this screen.</span>';
+    }
+    async function saveEdit() {
+      const layouts = Object.assign({}, P().layouts || {}, { [edit.mode]: edit.cards.map((c) => ({ id: c.id, w: c.w, h: c.h })) });
+      await savePrefs({ layouts });
+      toast(`Saved your ${MODE_LABEL[edit.mode]} screen`);
+      stopEdit();
+    }
+    $('editBtn').addEventListener('click', () => (edit.on ? saveEdit() : startEdit()));
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-edit-layout]')) startEdit(); });
+    $('ebSave').addEventListener('click', saveEdit);
+    $('ebCancel').addEventListener('click', stopEdit);
+    $('ebReset').addEventListener('click', () => { edit.cards = (DEFAULT_LAYOUT[edit.mode] || []).map((c) => ({ ...c })); renderScene(); });
+    $('editBar').addEventListener('click', (e) => {
+      const mb = e.target.closest('[data-eb-mode]');
+      if (mb) {
+        const layouts = Object.assign({}, P().layouts || {}, { [edit.mode]: edit.cards.map((c) => ({ ...c })) });
+        state.me.prefs.layouts = layouts;   // keep unsaved changes while switching; Save stores them all
+        edit.mode = mb.dataset.ebMode; edit.cards = layoutFor(edit.mode).map((c) => ({ ...c })); renderScene(); return;
+      }
+      const add = e.target.closest('[data-eb-add]');
+      if (add) { edit.cards.push({ id: add.dataset.ebAdd, w: add.dataset.ebAdd === 'cameras' ? 2 : 1, h: 1 }); renderScene(); }
+    });
+    $('scene').addEventListener('click', (e) => {
+      if (!edit.on) return;
+      const b = e.target.closest('[data-lay]'); if (!b) return;
+      e.stopPropagation();
+      const card = b.closest('[data-card]'); const i = edit.cards.findIndex((c) => c.id === card.dataset.card); if (i < 0) return;
+      const c = edit.cards[i];
+      if (b.dataset.lay === 'w') c.w = c.w >= 3 ? 1 : c.w + 1;
+      if (b.dataset.lay === 'h') c.h = c.h >= 2 ? 1 : 2;
+      if (b.dataset.lay === 'x') edit.cards.splice(i, 1);
+      renderScene();
+    }, true);
+    // Drag to reorder (works with fingers and a mouse): the card under your finger makes room.
+    $('scene').addEventListener('pointerdown', (e) => {
+      if (!edit.on || e.target.closest('[data-lay]')) return;
+      const card = e.target.closest('[data-card]'); if (!card) return;
+      e.preventDefault();
+      edit.drag = { card, id: card.dataset.card, x: e.clientX, y: e.clientY, moved: false };
+      card.classList.add('dragging');
+      $('scene').setPointerCapture(e.pointerId);
+    });
+    $('scene').addEventListener('pointermove', (e) => {
+      const d = edit.drag; if (!d) return;
+      d.moved = true;
+      d.card.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`;
+      d.card.style.pointerEvents = 'none';
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-card]');
+      d.card.style.pointerEvents = '';
+      if (!over || over === d.card) return;
+      const from = edit.cards.findIndex((c) => c.id === d.id), to = edit.cards.findIndex((c) => c.id === over.dataset.card);
+      if (from < 0 || to < 0) return;
+      const [moved] = edit.cards.splice(from, 1); edit.cards.splice(to, 0, moved);
+      // move the element without redrawing, so the drag keeps going
+      const before = d.card.getBoundingClientRect();
+      if (from < to) over.after(d.card); else over.before(d.card);
+      const after = d.card.getBoundingClientRect();
+      d.x += after.left - before.left; d.y += after.top - before.top;
+      d.card.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`;
+    });
+    const endDrag = () => { const d = edit.drag; if (!d) return; d.card.classList.remove('dragging'); d.card.style.translate = ''; edit.drag = null; };
+    $('scene').addEventListener('pointerup', endDrag);
+    $('scene').addEventListener('pointercancel', endDrag);
 
     function fillAll(parts) { parts.forEach((p) => { try { FILL[p](); } catch (err) { console.warn(p, err); } }); }
     function eventPeople(ev) {
@@ -1473,8 +1666,34 @@
     }
 
     // ================================================================ device, people, messages
+    // A stable fingerprint of this screen (screen size, platform, graphics…), so it is
+    // recognised as the same device even if its saved key is cleared. Version numbers
+    // are left out so a browser update doesn't make it look like a new screen.
+    async function deviceFingerprint() {
+      const sw = Math.max(screen.width, screen.height), sh = Math.min(screen.width, screen.height);
+      const parts = [navigator.userAgent.replace(/[\d._]+/g, ''), navigator.platform, navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone,
+        `${sw}x${sh}x${screen.colorDepth}@${devicePixelRatio}`, navigator.hardwareConcurrency, navigator.deviceMemory, navigator.maxTouchPoints];
+      try { const gl = document.createElement('canvas').getContext('webgl'); const dbg = gl.getExtension('WEBGL_debug_renderer_info'); parts.push(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)); } catch (_) {}
+      try { const c = document.createElement('canvas'); c.width = 220; c.height = 40; const x = c.getContext('2d'); x.font = '16px Arial'; x.fillStyle = '#f60'; x.fillRect(5, 5, 90, 25); x.fillStyle = '#069'; x.fillText('Mavae ✨ 1234', 4, 22); parts.push(c.toDataURL()); } catch (_) {}
+      const text = parts.join('|');
+      try {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      } catch (_) {
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < text.length; i++) { const ch = text.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+        return [h1, h2, h1 ^ h2, Math.imul(h1, h2)].map((n) => (n >>> 0).toString(16).padStart(8, '0')).join('');
+      }
+    }
+    function browserName() {
+      const ua = navigator.userAgent;
+      const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+      const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+      return `${b}${os ? ` on ${os}` : ''} · ${Math.max(screen.width, screen.height)}×${Math.min(screen.width, screen.height)}`;
+    }
     async function register() {
-      const body = await api('/api/mavae/devices/register', { method: 'POST', body: JSON.stringify({ key: store.get('mavaeDeviceKey', '') }) });
+      const body = await api('/api/mavae/devices/register', { method: 'POST', body: JSON.stringify({
+        key: store.get('mavaeDeviceKey', ''), fingerprint: await deviceFingerprint(), agent: browserName() }) });
       state.device = body.device;
       store.set('mavaeDeviceKey', body.device.key);
       applyMe(body.me, false);
@@ -1485,13 +1704,15 @@
     async function loadDevices() { try { state.devices = (await api('/api/mavae/devices')).devices || []; } catch (_) {} renderSendForm(); }
     function renderSendForm() {
       const others = state.devices.filter((d) => d.key !== state.device?.key);
-      $('sendTo').innerHTML = (others.length ? `<button class="chip" data-to="all">📣 All other devices</button>` : '<span class="muted">No other Mavae devices yet. Open /mavae on another screen to add it.</span>')
+      const people = state.people.filter((n) => n !== state.me.name && !/^(administrator|admin)$/i.test(n));
+      $('sendTo').innerHTML = people.map((n) => `<button class="chip" data-to="person:${esc(n)}" title="Follows ${esc(n)} to any Mavae device">👤 ${esc(n)}</button>`).join('')
+        + (others.length ? `<button class="chip" data-to="all">📣 All other devices</button>` : '')
         + others.map((d) => `<button class="chip" data-to="${esc(d.key)}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('');
       $('sendFrom').innerHTML = state.people.map((n) => `<button class="chip ${n === state.me.name ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
     }
     $('sendTo').addEventListener('click', (e) => {
       const c = e.target.closest('[data-to]'); if (!c) return;
-      if (c.dataset.to === 'all') { document.querySelectorAll('#sendTo .chip').forEach((x) => x.classList.toggle('on', x === c && !c.classList.contains('on'))); return; }
+      if (c.dataset.to === 'all') { document.querySelectorAll('#sendTo .chip:not([data-to^="person:"])').forEach((x) => x.classList.toggle('on', x === c && !c.classList.contains('on'))); return; }
       document.querySelector('#sendTo [data-to="all"]')?.classList.remove('on'); c.classList.toggle('on');
     });
     $('sendKind').addEventListener('click', (e) => {
@@ -1522,9 +1743,9 @@
     $('sendBtn').addEventListener('click', async () => {
       $('sendErr').textContent = '';
       const to = [...document.querySelectorAll('#sendTo .chip.on')].map((c) => c.dataset.to);
-      if (!to.length) { $('sendErr').textContent = 'Choose which device to send it to.'; return; }
+      if (!to.length) { $('sendErr').textContent = 'Choose who (or which device) to send it to.'; return; }
       const fd = new FormData();
-      fd.append('to', to.includes('all') ? 'all' : to.join(','));
+      fd.append('to', to.includes('all') ? ['all', ...to.filter((t) => t.startsWith('person:'))].join(',') : to.join(','));
       fd.append('kind', state.kind);
       fd.append('text', $('sendText').value.trim());
       fd.append('from', document.querySelector('#sendFrom .chip.on')?.dataset.from || '');
@@ -1537,7 +1758,7 @@
       } catch (err) { $('sendErr').textContent = err.message; }
     });
 
-    let inboxCache = [];
+    let inboxCache = [], sentCache = [], notesCache = { unread: 0, items: [] };
     async function poll() {
       if (!state.device) return;
       try {
@@ -1548,14 +1769,17 @@
         if (body.me && body.me.name !== state.me.name) applyMe(body.me, true);
         if (settingsChanged) { applyScreenLock(); updateDarkCam(); if (state.mode === 'bedtime' || state.mode === 'night') renderScene(); }
         inboxCache = body.messages;
+        sentCache = body.sent || [];
         renderInbox();
         const notes = body.notifications || { unread: 0, items: [] };
+        notesCache = notes;
         renderNotes(notes);
+        renderBell();
         const total = (body.unread || 0) + (notes.unread || 0);
         $('unread').hidden = !total; $('unread').textContent = total > 99 ? '99+' : total;
         const newNote = (notes.items || []).find((n) => !state.seenNotes.has(n.id));
         if (newNote && state.notesPrimed) {
-          $('envelope').classList.remove('ringing'); void $('envelope').offsetWidth; $('envelope').classList.add('ringing');
+          $('bell').classList.remove('ringing'); void $('bell').offsetWidth; $('bell').classList.add('ringing');
           toast(`🔔 ${newNote.title}`);
           if (P().chime) beep(988, 160, 0, .12);
         }
@@ -1572,20 +1796,69 @@
       const items = notes.items || [];
       $('notesAllRead').hidden = !items.length;
       $('notes').innerHTML = items.map((n) => `<div class="note-item"><div>🔔</div><div><b>${esc(n.title)}</b>${n.message ? `<div>${esc(n.message)}</div>` : ''}<div class="when">${esc(new Date(n.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
-        <div><button class="play" type="button" data-note-read="${n.id}">✓</button></div></div>`).join('')
+        <div class="note-acts">${n.url ? `<button class="play" type="button" data-note-open="${n.id}">Open</button>` : ''}<button class="play" type="button" data-note-read="${n.id}" title="Clear">✓</button></div></div>`).join('')
         + (notes.unread > items.length ? `<div class="muted" style="margin-top:.5rem">…and ${notes.unread - items.length} more on the Home Hub Notifications page.</div>` : '')
         || '<div class="muted">You\'re all caught up.</div>';
     }
     $('notes').addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-note-read]'); if (!b) return;
-      await api(`/api/notifications/${b.dataset.noteRead}/read`, { method: 'POST', body: JSON.stringify({}) }).catch(() => {});
-      poll();
+      noteAction(e);
     });
-    $('notesAllRead').addEventListener('click', async () => { await api('/api/notifications/mark-read', { method: 'POST', body: JSON.stringify({}) }).catch(() => {}); poll(); });
+    $('notesAllRead').addEventListener('click', clearAll);
+    // 🔔 the bell: unread messages and notifications, each with its action and ✓ to clear; Clear all starts fresh.
+    async function clearNote(id) { await api(`/api/mavae/notifications/${id}/clear`, { method: 'POST', body: '{}' }).catch(() => {}); }
+    async function noteAction(e) {
+      const open = e.target.closest('[data-note-open]'), done = e.target.closest('[data-note-read]');
+      const msgOpen = e.target.closest('[data-msg-open]'), msgDone = e.target.closest('[data-msg-done]');
+      if (!open && !done && !msgOpen && !msgDone) return;
+      e.stopPropagation();
+      if (open || done) {
+        const id = Number((open || done).dataset.noteOpen || (open || done).dataset.noteRead);
+        const note = (notesCache.items || []).find((n) => n.id === id);
+        await clearNote(id);
+        if (open && note?.url) { closeBell(); location.assign(note.url); return; }
+      }
+      if (msgOpen || msgDone) {
+        const id = Number((msgOpen || msgDone).dataset.msgOpen || (msgOpen || msgDone).dataset.msgDone);
+        const m = inboxCache.find((x) => x.id === id);
+        if (msgOpen && m) { closeBell(); state.seenIds.delete(m.id); current = null; showIncoming(m); return; }
+        await api(`/api/mavae/messages/${id}/read`, { method: 'POST' }).catch(() => {});
+      }
+      poll();
+    }
+    async function clearAll() {
+      try {
+        const r = await api('/api/mavae/notifications/clear-all', { method: 'POST', body: JSON.stringify({ device: state.device?.key || '' }) });
+        toast(r.cleared || r.messages_read ? '🔔 All clear. Fresh start!' : 'Nothing to clear');
+      } catch (err) { toast(err.message); }
+      poll();
+    }
+    const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    function renderBell() {
+      const msgs = inboxCache.filter((m) => !m.read);
+      const notes = notesCache.items || [];
+      $('bellClear').hidden = !msgs.length && !notes.length;
+      $('bellList').innerHTML = [
+        ...msgs.map((m) => `<div class="note-item"><div>${m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
+          <div><b>${m.kind === 'memo' ? 'Memo' : 'Message'} from ${esc(m.from || 'someone')}${m.to ? ` <small class="muted">to ${esc(m.to)}</small>` : ''}</b>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(when(m.created_at))}</div></div>
+          <div class="note-acts"><button class="play" type="button" data-msg-open="${m.id}">${m.audio_url ? '▶ Play' : 'Open'}</button><button class="play" type="button" data-msg-done="${m.id}" title="Clear">✓</button></div></div>`),
+        ...notes.map((n) => `<div class="note-item"><div>🔔</div><div><b>${esc(n.title)}</b>${n.message ? `<div>${esc(n.message)}</div>` : ''}<div class="when">${esc(when(n.created_at))}</div></div>
+          <div class="note-acts">${n.url ? `<button class="play" type="button" data-note-open="${n.id}">Open</button>` : ''}<button class="play" type="button" data-note-read="${n.id}" title="Clear">✓</button></div></div>`),
+      ].join('') + (notesCache.unread > notes.length ? `<div class="muted" style="margin-top:.5rem">…and ${notesCache.unread - notes.length} more. Clear all to start fresh.</div>` : '')
+        || '<div class="empty" style="text-align:center;padding:1.5rem">🎉 You\'re all caught up.</div>';
+    }
+    function openBell() { renderBell(); $('bellWrap').classList.add('open'); }
+    function closeBell() { $('bellWrap').classList.remove('open'); }
+    $('bell').addEventListener('click', openBell);
+    $('bellClose').addEventListener('click', closeBell);
+    $('bellClear').addEventListener('click', clearAll);
+    $('bellList').addEventListener('click', noteAction);
+    $('bellWrap').addEventListener('click', (e) => { if (e.target === $('bellWrap')) closeBell(); });
     function renderInbox() {
-      $('inbox').innerHTML = inboxCache.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'}">
-          <div>${m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
-          <div><div class="who">${m.kind === 'memo' ? 'Memo from ' : ''}${esc(m.from || 'Someone')}</div>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
+      const mine = sentCache.map((m) => ({ ...m, sent: true, read: true }));
+      const all = [...inboxCache, ...mine].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 40);
+      $('inbox').innerHTML = all.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'} ${m.sent ? 'sent' : ''}">
+          <div>${m.sent ? '📤' : m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
+          <div><div class="who">${m.sent ? `You sent${m.to ? ` to ${esc(m.to)}` : ''}` : `${m.kind === 'memo' ? 'Memo from ' : ''}${esc(m.from || 'Someone')}${m.to ? ` → ${esc(m.to)}` : ''}`}</div>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
           <div>${m.audio_url ? `<button class="play" data-play="${esc(m.audio_url)}">▶ Play</button>` : ''}</div></div>`).join('') || '<div class="muted">No messages yet.</div>';
     }
     $('inbox').addEventListener('click', (e) => { const p = e.target.closest('[data-play]'); if (p) new Audio(p.dataset.play).play().catch(() => {}); });
@@ -1620,13 +1893,17 @@
     function applyMe(me, switched) {
       if (!me) return;
       const changed = me.name !== state.me.name;
+      const looksDifferent = JSON.stringify([state.me.prefs?.layouts, state.me.prefs?.cam_autoplay]) !== JSON.stringify([me.prefs?.layouts, me.prefs?.cam_autoplay]);
       state.me = me;
       $('whoName').textContent = /^(administrator|admin)$/i.test(me.name || '') ? '🏠 Family' : (me.name || 'Sign in');
+      applyPages();
+      if (edit.on && changed) stopEdit();
       if (switched && changed) {
         const appFrame = $('mavaeAppFrame');
         if (appFrame.getAttribute('src')) appFrame.src = appFrame.dataset.src;
         renderScene(); renderSendForm(); refreshAll(); goto('now');
       }
+      else if (looksDifferent && !edit.on) { renderScene(); }
       else { FILL.tv(); }
     }
     async function savePrefs(patch) {
@@ -1776,10 +2053,62 @@
  
       $('pTimer').value = String(P().sleep_timer); if (!$('pTimer').value) $('pTimer').value = '5';
       $('pClock').checked = !!P().clock_24h; $('pAuto').checked = !!P().auto_routines; $('pChime').checked = !!P().chime;
+      $('pCamAuto').checked = P().cam_autoplay !== false;
+      const hidden = new Set(P().hidden_pages || []);
+      $('pPages').innerHTML = [...document.querySelectorAll('#dots .dot')].filter((d) => d.dataset.goto !== 'now')
+        .map((d) => `<button type="button" class="chip ${hidden.has(d.dataset.goto) ? '' : 'on'}" data-page-pick="${d.dataset.goto}">${esc(d.textContent)}</button>`).join('');
+      loadDeviceList();
       $('sErr').textContent = '';
       $('sheetWrap').classList.add('open');
     }
     $('settingsBtn').addEventListener('click', () => openSettings(false));
+    $('pPages').addEventListener('click', (e) => { const b = e.target.closest('[data-page-pick]'); if (b) b.classList.toggle('on'); });
+    // ---- every Mavae device: spot duplicates (same screen registered twice) and remove unused ones
+    const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+    let devManage = { devices: [], can_manage: false };
+    async function loadDeviceList() {
+      try { devManage = await api('/api/mavae/devices/manage'); } catch (err) { $('devList').innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
+      const can = devManage.can_manage;
+      $('devTools').hidden = !can || (!devManage.duplicates && !devManage.stale);
+      $('devCleanup').hidden = !devManage.duplicates; $('devStale').hidden = !devManage.stale;
+      const name = (k) => (devManage.devices.find((d) => d.key === k) || {}).name || 'another device';
+      $('devList').innerHTML = devManage.devices.map((d) => `<div class="dev-item ${d.duplicate_of ? 'dup' : ''}">
+          <div class="dev-main"><b>${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}</b>${d.key === state.device?.key ? ' <span class="tag">this screen</span>' : ''}
+            ${d.duplicate_of ? ` <span class="tag warn">duplicate of ${esc(name(d.duplicate_of))}</span>` : d.stale ? ' <span class="tag">quiet 30+ days</span>' : ''}
+            <small>${esc(d.agent || 'Unknown browser')} · seen ${esc(ago(d.last_seen))}${d.last_member ? ` · ${d.online ? 'signed in' : 'last used by'}: ${esc(d.last_member)}` : ''} · ${d.messages} messages</small></div>
+          ${can && d.key !== state.device?.key ? `<div class="dev-acts">${d.duplicate_of ? `<button class="secondary" type="button" data-dev-merge="${esc(d.key)}" data-into="${esc(d.duplicate_of)}">Merge</button>` : ''}<button class="secondary danger" type="button" data-dev-remove="${esc(d.key)}">Remove</button></div>` : ''}
+        </div>`).join('') + (can ? '' : '<p class="muted" style="font-size:.85em">An admin can merge or remove devices.</p>');
+    }
+    $('devList').addEventListener('click', async (e) => {
+      const rm = e.target.closest('[data-dev-remove]'), mg = e.target.closest('[data-dev-merge]');
+      try {
+        if (rm) {
+          const d = devManage.devices.find((x) => x.key === rm.dataset.devRemove);
+          if (!confirm(`Remove “${d?.name}”? It disappears from the device list. If that screen opens Mavae again it will join as a new device.`)) return;
+          await api(`/api/mavae/devices/${encodeURIComponent(rm.dataset.devRemove)}/retire`, { method: 'POST', body: '{}' }); toast('Removed');
+        }
+        if (mg) { await api(`/api/mavae/devices/${encodeURIComponent(mg.dataset.devMerge)}/merge`, { method: 'POST', body: JSON.stringify({ into: mg.dataset.into }) }); toast('Merged: its messages moved over'); }
+      } catch (err) { toast(err.message); }
+      loadDeviceList(); loadDevices();
+    });
+    async function cleanup(stale) {
+      try {
+        const r = await api('/api/mavae/devices/cleanup', { method: 'POST', body: JSON.stringify({ keep: state.device?.key, stale }) });
+        toast(`Tidied up: ${r.merged} merged${stale ? `, ${r.removed} removed` : ''}`);
+      } catch (err) { toast(err.message); }
+      loadDeviceList(); loadDevices();
+    }
+    $('devCleanup').addEventListener('click', () => cleanup(false));
+    $('devStale').addEventListener('click', () => { if (confirm('Remove every Mavae device that has not been used for 30 days or more?')) cleanup(true); });
+
+    // ---- full screen: the Mavae screen takes over the whole display
+    function paintFs() { const on = !!document.fullscreenElement; $('fsBtn').textContent = on ? '🗗' : '⛶'; $('fsBtn').title = on ? 'Leave full screen' : 'Full screen'; }
+    $('fsBtn').hidden = !document.fullscreenEnabled;
+    $('fsBtn').addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('This browser won\'t go full screen here.'));
+    });
+    document.addEventListener('fullscreenchange', () => { paintFs(); setTimeout(() => { sizeCards(); dockMoodist(); pagesEl.scrollTo({ left: Math.max(0, visiblePages().indexOf(state.page)) * pagesEl.clientWidth }); }, 120); });
     $('sCancel').addEventListener('click', () => { store.set('mavaeNamed', '1'); $('sheetWrap').classList.remove('open'); });
     $('sheet').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1792,7 +2121,8 @@
         state.device = body.device; store.set('mavaeNamed', '1');
         $('devName').textContent = body.device.name;
         if (state.me.name) await savePrefs({ sleep_timer: Number($('pTimer').value),
-          clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked });
+          clock_24h: $('pClock').checked, auto_routines: $('pAuto').checked, chime: $('pChime').checked, cam_autoplay: $('pCamAuto').checked,
+          hidden_pages: [...document.querySelectorAll('#pPages [data-page-pick]:not(.on)')].map((b) => b.dataset.pagePick) });
         $('sheetWrap').classList.remove('open');
         toast('Saved'); renderScene(); updateDarkCam(); loadDevices();
       } catch (err) { $('sErr').textContent = err.message; }

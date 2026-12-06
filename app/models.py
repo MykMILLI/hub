@@ -1449,6 +1449,10 @@ class MavaeDevice(db.Model):
     last_seen_at = db.Column(db.DateTime, nullable=True)
     retired_at = db.Column(db.DateTime, nullable=True)
     current_member = db.Column(db.String(128), default='')  # who is signed in on it right now
+    # A hash of the browser's traits (screen, platform, GPU...), so the same screen is
+    # recognised even if its saved key is lost, instead of turning up as a new device.
+    fingerprint = db.Column(db.String(64), index=True, default='')
+    agent = db.Column(db.String(120), default='')       # "Edge on Windows" (for the device list)
 
 
 class MavaeUserPrefs(db.Model):
@@ -1471,10 +1475,19 @@ class MavaeMessage(db.Model):
     audio_filename = db.Column(db.String(128), nullable=True)
     audio_seconds = db.Column(db.Integer, nullable=True)
     kind = db.Column(db.String(16), default='message')  # message | memo
+    to_member = db.Column(db.String(128), index=True, default='')  # sent to a person: follows them to any device
     memo_id = db.Column(db.Integer, nullable=True)  # the Home Screen memo, when kind == memo
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
     played_at = db.Column(db.DateTime, nullable=True)
     read_at = db.Column(db.DateTime, nullable=True)
+
+
+class MavaeNoticeDismissal(db.Model):
+    """Someone cleared a household-wide notification from their bell (it stays for everyone else)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    notification_id = db.Column(db.Integer, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class MavaeRoutineItem(db.Model):

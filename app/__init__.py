@@ -216,6 +216,9 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'current_member', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'kind', "TEXT DEFAULT 'message'", 'message')
                 ensure_column('mavae_message', 'memo_id', 'INTEGER', None)
+                ensure_column('mavae_device', 'fingerprint', "TEXT DEFAULT ''", '')
+                ensure_column('mavae_device', 'agent', "TEXT DEFAULT ''", '')
+                ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
                 ensure_column('web_push_subscription', 'mavae_device_key', 'TEXT', None)
                 ensure_column('plaid_account', 'plaid_item_id', 'TEXT', None)
                 ensure_column('plaid_account', 'item_account_key', 'TEXT', None)
@@ -691,6 +694,7 @@ def create_app(test_config: dict | None = None):
             '/api/mavae/tv': 'home_screen',
             '/api/mavae/house': 'home_screen',
             '/api/mavae/conversations': 'home_screen',
+            '/api/mavae/notifications': 'home_screen',
             '/api/mavae/grownup': 'home_screen',
             '/api/mavae/study': 'home_screen',
             '/api/access-tiers': 'settings',

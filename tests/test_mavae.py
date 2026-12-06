@@ -36,8 +36,11 @@ def as_member(client, name):
 
 
 def register(client, name=None):
+    """Registers a new screen. (The device cookie is dropped afterwards, so each call is a
+    different screen even from one test client.)"""
     body = client.post('/api/mavae/devices/register', json={'name': name} if name else {}).get_json()
     assert body['ok'], body
+    client.delete_cookie('mavae_device')
     return body
 
 

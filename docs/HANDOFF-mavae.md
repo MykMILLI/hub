@@ -248,3 +248,47 @@ This workflow is what made it possible to build a lot quickly without breaking t
 
 ### MILLITOP files changed for fitness (owner commits them)
 `tmp_remote_dashboard/server/mavae-coach.mjs`, `mavae-coach.test.mjs`, `index.mjs`, `tools/web-deploy/deploy-web-app.ps1`, `tools/web-deploy/install-web-app.sh`, `tools/diagnose-wger.ps1`, `tools/build-mavae-health.ps1`, `mavae_health/` (pubspec, lib/main.dart, lib/sync.dart, README.md).
+
+---
+
+## 8. Mavae screen: devices, layouts, bell, full screen (Dec 5, 2026)
+
+**What the owner asked for:**
+- No more duplicate Mavae devices, and a way to delete them.
+- Devices linked to the signed-in person, so their messages follow them.
+- Flexible screens: they don't want cameras opening so early, and want every card arrangeable (✏️ pencil, Apple-style jiggle, then save as *their* layout for each screen).
+- Album sound only on the Album page, with a mute.
+- A 🔔 bell (not an envelope) with an action and a clear button for each item, plus Clear all.
+- Enter and leave full screen.
+- Fits any screen size, with no overlap or overflow.
+
+**How it works now:**
+- **Device identity** (`api_mavae_register`). A screen is recognised by, in order: its saved key, then the `mavae_device` cookie (httpOnly, 2 years), then a browser **fingerprint**.
+  - The fingerprint is SHA-256 of the user agent (version numbers removed), platform, language, time zone, screen size, GPU renderer and a canvas sample.
+  - The fingerprint is only used when the matching device is *offline* (`_offline_twin`), because two identical Surface Pros produce the same fingerprint.
+  - The device row stores `fingerprint` and `agent` (e.g. "Edge on Windows · 2880×1920").
+- **Tidying up** (shown in Settings on the Mavae screen):
+  - `GET /api/mavae/devices/manage` flags duplicates: same fingerprint, or same name, where only screens that are offline get folded in. It also flags screens quiet for 30+ days.
+  - `POST /api/mavae/devices/<key>/merge {into}` moves the duplicate's messages to the other device, then retires it.
+  - `POST /api/mavae/devices/cleanup {keep, stale}` merges every duplicate group and, with `stale`, retires quiet screens.
+  - `POST …/retire` removes one device.
+  - All of these are admin only.
+- **Messages to a person:**
+  - Send with `to=person:<Name>`; it's stored with `MavaeMessage.to_member`. A copy goes to each device the person is signed in on now, or one copy with `device_id=0` if they're on none.
+  - The poll returns the device's messages, plus everything addressed to the signed-in person, plus what they sent (`sent`).
+  - Reading one copy marks the whole batch read.
+- **Layouts:**
+  - Per-person prefs: `layouts[mode] = [{id, w (1-3), h (1-2)}]`, `hidden_pages` and `cam_autoplay`, all cleaned in `_clean_prefs`.
+  - Card ids live in `CARD_IDS` (server) and `CARDS` (in `templates/mavae.html`). Defaults are `DEFAULT_LAYOUT` in the template.
+  - The scene is a CSS grid; `sizeCards()` picks 4, 3, 2 or 1 columns from the width and clamps spans. ✏️ Arrange: cards jiggle; drag to reorder (pointer events); ↔ ↕ resize; ✕ hide; "Add" brings cards back; Save calls `PUT /api/mavae/me`.
+  - On the shared Administrator sign-in, the layout belongs to the family account.
+- **Bell:**
+  - `POST /api/mavae/notifications/<id>/clear`: a notification addressed to you is marked read; a household-wide one is hidden for you only (`MavaeNoticeDismissal`).
+  - `POST /api/mavae/notifications/clear-all {device}` clears everything on your bell and marks this screen's messages read.
+- **Album:** `static/js/family_album_player.js` won't play, advance, or unmute while its page is hidden or the tab is in the background. The 🔇/🔊 button is always visible.
+- **Full screen:** ⛶ / 🗗 button in the top bar (Fullscreen API).
+- **Responsive:**
+  - The top bar moves the mode buttons to their own scrolling row below 1100px and hides button labels below 1640px.
+  - The scene scrolls instead of overflowing. Clocks size to their card (container query units).
+  - On phones, cameras stack one per row.
+- **Tests:** `tests/test_mavae_devices.py` (new). The `register()` helper in `tests/test_mavae.py` now drops the device cookie, so each call is a new screen. **Not run in the sandbox** (no Flask-SQLAlchemy), so they run in the owner's deploy one-liner. Screens were checked in the harness: `/tmp/harness/mvmock.py` on port 5058.

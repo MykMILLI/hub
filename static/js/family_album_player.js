@@ -74,6 +74,7 @@
       clearTimeout(s.timer);
       if (!s.playing || !s.active || s.list.length < 2) return;
       var cur = s.list[s.idx];
+      if (!s.active) return;  // hidden page: nothing moves on (or makes noise) until it's shown again
       if (cur && String(cur.type).toUpperCase() === 'VIDEO') return; // videos advance when they end
       s.timer = setTimeout(function () { go(1); }, seconds * 1000);
     }
@@ -90,14 +91,12 @@
         video.src = url(a, 'playback');
         video.muted = !s.sound;
         hint.hidden = s.sound;
-        video.onended = function () { if (s.playing) go(1); };
+        video.onended = function () { if (s.playing && s.active) go(1); };
         video.onerror = function () { setTimeout(function () { go(1); }, 1500); };
-        if (s.playing && s.active) video.play().catch(function () { video.muted = true; video.play().catch(function () {}); hint.hidden = false; });
-        btn('sound').hidden = false;
+        if (s.playing && s.active) video.play().catch(function () { if (!s.active) return; video.muted = true; video.play().catch(function () {}); hint.hidden = false; });
       } else {
         video.pause(); video.removeAttribute('src'); video.load(); video.classList.remove('show');
         hint.hidden = true;
-        btn('sound').hidden = true;
         var back = imgs[s.front ? 0 : 1];
         var pre = new Image();
         pre.onload = function () {
@@ -122,7 +121,7 @@
     el.addEventListener('click', function (e) {
       wake();
       var b = e.target.closest('[data-a]');
-      if (e.target === hint) { s.sound = true; store('fapSound', '1'); video.muted = false; video.play().catch(function () {}); hint.hidden = true; paint(); return; }
+      if (e.target === hint) { s.sound = true; store('fapSound', '1'); video.muted = false; if (s.active) video.play().catch(function () {}); hint.hidden = true; paint(); return; }
       if (!b) return;
       var a = b.getAttribute('data-a');
       if (a === 'prev') go(-1);
@@ -133,13 +132,15 @@
         schedule(); paint();
       }
       if (a === 'shuffle') { setShuffle(!s.shuffle); }
-      if (a === 'sound') { s.sound = !s.sound; store('fapSound', s.sound ? '1' : '0'); video.muted = !s.sound; hint.hidden = true; if (s.sound) video.play().catch(function () {}); paint(); }
+      if (a === 'sound') { s.sound = !s.sound; store('fapSound', s.sound ? '1' : '0'); video.muted = !s.sound; hint.hidden = true; if (s.sound && s.active && s.playing && video.classList.contains('show')) video.play().catch(function () {}); paint(); }
       if (a === 'full') {
         if (document.fullscreenElement === el) document.exitFullscreen().catch(function () {});
         else if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
       }
     });
     el.addEventListener('pointermove', wake, { passive: true });
+    video.addEventListener('play', function () { if (!s.active || document.hidden) { video.muted = true; video.pause(); } });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) video.pause(); else if (s.active && s.playing && video.classList.contains('show')) video.play().catch(function () {}); });
     document.addEventListener('fullscreenchange', paint);
     el.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); if (e.key === ' ') { e.preventDefault(); btn('play').click(); } });
     el.tabIndex = 0;
@@ -164,9 +165,10 @@
       // Pause everything while hidden (e.g. another page of the Mavae Screen); resume when shown.
       setActive: function (on) {
         s.active = !!on;
-        if (!on) { clearTimeout(s.timer); video.pause(); if (document.fullscreenElement === el) document.exitFullscreen().catch(function () {}); }
-        else { if (video.classList.contains('show') && s.playing) video.play().catch(function () {}); schedule(); wake(); }
+        if (!on) { clearTimeout(s.timer); video.muted = true; video.pause(); if (document.fullscreenElement === el) document.exitFullscreen().catch(function () {}); }
+        else { video.muted = !s.sound; if (video.classList.contains('show') && s.playing) video.play().catch(function () {}); schedule(); wake(); }
       },
+      mute: function (on) { s.sound = !on; store('fapSound', s.sound ? '1' : '0'); video.muted = !s.sound; paint(); },
     };
   }
 
