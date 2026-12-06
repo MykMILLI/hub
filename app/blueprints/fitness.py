@@ -7,10 +7,12 @@ kids' pages; nobody opens another adult's. Kids get no calorie targets or weight
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import secrets
 import uuid
+from urllib.parse import urlencode
 from datetime import date, datetime, timedelta
 
 import requests
@@ -18,7 +20,7 @@ from flask import current_app, jsonify, render_template, request, send_from_dire
 
 from . import main_bp
 from .. import db
-from ..models import (FamilyMember, FitnessDay, FitnessExercise, FitnessGoal, FitnessPhoto, FitnessPlan, FitnessProfile,
+from ..models import (FamilyMember, FitnessDay, FitnessExercise, FitnessSyncLog, FitnessGoal, FitnessPhoto, FitnessPlan, FitnessProfile,
                       FitnessRoutine, FitnessWeight, FitnessWorkout)
 from ..security import sanitize_text
 from ..services import fitness_math as fm
@@ -574,9 +576,13 @@ def api_fitness_settings():
             token = 'mvh_' + secrets.token_urlsafe(30)
             row.sync_token_hash = hashlib.sha256(token.encode()).hexdigest()
             row.sync_token_hint = token[-4:]
+            _sync_log('pair', 0, 'New sync code made (scan it or tap Connect in the app)', member=member, token=token, ok=True)
             db.session.commit()
-            return jsonify({'ok': True, 'token': token, 'sync_url': request.host_url.rstrip('/') + '/api/health-sync',
-                            'message': 'Copy this into the Mavae Health app now. It won’t be shown again.'} | _settings_json(row))
+            server = _public_base(data.get('origin'))
+            link = f"{server}/connect/mavae-phone?{urlencode({'server': server, 'code': token})}"
+            return jsonify({'ok': True, 'token': token, 'sync_url': server + '/api/health-sync', 'server': server, 'link': link,
+                            'qr': _qr_data_uri(link),
+                            'message': 'Scan the code with your phone. It works once and isn’t shown again.'} | _settings_json(row))
         if action == 'watch_revoke':
             row.sync_token_hash = None
             row.sync_token_hint = None
@@ -603,18 +609,112 @@ def _is_admin(name: str) -> bool:
 
 
 # ---------------------------------------------------------------- Galaxy Watch (Health Connect) sync
+# ---------------------------------------------------------------- sync history (to trace "it won't connect")
+def _public_base(origin=None) -> str:
+    """The address the phone should use: the browser's own (when it matches this host), else a careful guess.
+    Behind the house proxy Flask sees http even when people use https."""
+    from urllib.parse import urlparse
+    o = urlparse(str(origin or ''))
+    if o.scheme in ('http', 'https') and o.netloc and o.netloc.lower() == (request.host or '').lower():
+        return f'{o.scheme}://{o.netloc}'
+    proto = (request.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+    host = request.host or ''
+    if proto not in ('http', 'https'):
+        bare = host.split(':')[0]
+        looks_local = ':' in host or bare == 'localhost' or bare.replace('.', '').isdigit()
+        proto = request.scheme if looks_local else 'https'
+    return f'{proto}://{host}'
+
+
+def _client_ip() -> str:
+    return (request.headers.get('X-Forwarded-For') or request.remote_addr or '').split(',')[0].strip()[:64]
+
+
+def _qr_data_uri(text: str) -> str:
+    try:
+        import base64
+        import qrcode
+        img = qrcode.make(text, box_size=8, border=2)
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+    except Exception:   # no qrcode library: the page still shows the Connect button and the code
+        return ''
+
+
+def _sync_log(kind: str, status: int, reason: str, member: str | None = None, token: str = '', ok: bool = False, **counts) -> None:
+    """Adds one line to the sync history (and the server log). Never breaks the request."""
+    try:
+        app_v = sanitize_text(request.headers.get('X-Mavae-App') or '')[:40]
+        device = sanitize_text(request.headers.get('X-Mavae-Device') or '')[:120]
+        hint = token[-4:] if len(token) >= 8 else ''
+        db.session.add(FitnessSyncLog(member_name=member or '', ok=ok, kind=kind, status=status, reason=reason[:300], code_hint=hint,
+                                      app_version=app_v, device=device, ip=_client_ip(), **counts))
+        current_app.logger.info('health-sync %s %s member=%s status=%s code=…%s app=%s device=%s ip=%s: %s',
+                                kind, 'ok' if ok else 'FAILED', member or '?', status, hint, app_v, device, _client_ip(), reason)
+        if secrets.randbelow(50) == 0:   # keep the newest 2000 lines
+            cutoff = FitnessSyncLog.query.order_by(FitnessSyncLog.id.desc()).offset(2000).first()
+            if cutoff:
+                FitnessSyncLog.query.filter(FitnessSyncLog.id <= cutoff.id).delete()
+    except Exception:
+        current_app.logger.warning('could not write the sync history', exc_info=True)
+
+
+def _bearer() -> str:
+    auth = request.headers.get('Authorization', '')
+    return auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+
+
+def _token_profile(token: str) -> FitnessProfile | None:
+    if not token.startswith('mvh_'):
+        return None
+    return FitnessProfile.query.filter_by(sync_token_hash=hashlib.sha256(token.encode()).hexdigest()).first()
+
+
 @main_bp.route('/api/health-sync', methods=['POST'])
 def api_health_sync():
-    """Called by the Mavae Health Android app. Safe to repeat: everything is matched by id or day."""
-    auth = request.headers.get('Authorization', '')
-    token = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
-    if not token.startswith('mvh_'):
-        return jsonify({'ok': False, 'error': 'Missing sync token'}), 401
-    row = FitnessProfile.query.filter_by(sync_token_hash=hashlib.sha256(token.encode()).hexdigest()).first()
+    """Called by the Mavae Android app. Safe to repeat: everything is matched by id or day."""
+    token = _bearer()
+    if not token:
+        _sync_log('sync', 401, 'No sync code was sent', token=token)
+        db.session.commit()
+        return jsonify({'ok': False, 'error': 'The app sent no sync code. Connect the app again.', 'reason': 'no_code'}), 401
+    row = _token_profile(token)
     if not row:
-        return jsonify({'ok': False, 'error': 'That sync token is not valid any more. Make a new one on the Fitness page.'}), 401
-    member = row.member_name
+        _sync_log('sync', 401, 'Sync code not recognised (replaced by a newer code, turned off, or mistyped)', token=token)
+        db.session.commit()
+        return jsonify({'ok': False, 'error': 'Home Hub doesn’t recognise this sync code. It may have been replaced by a newer one. Connect the app again.',
+                        'reason': 'unknown_code'}), 401
+    try:
+        member, added, updated, n_days, n_weights = _apply_sync(row, request.get_json(silent=True) or {})
+    except Exception as err:
+        db.session.rollback()
+        current_app.logger.exception('health-sync failed while saving')
+        _sync_log('sync', 500, f'Home Hub failed while saving: {type(err).__name__}', member=row.member_name, token=token)
+        db.session.commit()
+        return jsonify({'ok': False, 'error': 'Home Hub had a problem saving your data. It has been logged.', 'reason': 'server'}), 500
+    _sync_log('sync', 200, f'Synced {added} new and {updated} updated workouts, {n_days} days, {n_weights} weigh-ins',
+              member=member, token=token, ok=True, workouts=added + updated, days=n_days, weights=n_weights)
+    db.session.commit()
+    return jsonify({'ok': True, 'member': member, 'workouts_added': added, 'workouts_updated': updated})
+
+
+@main_bp.route('/api/health-sync/report', methods=['POST'])
+def api_health_sync_report():
+    """The app tells Home Hub about a problem on the phone (Health Connect refused, no data, …)."""
     data = request.get_json(silent=True) or {}
+    token = _bearer()
+    row = _token_profile(token) if token else None
+    stage = sanitize_text(str(data.get('stage') or 'app'))[:40]
+    message = sanitize_text(str(data.get('message') or ''))[:250]
+    _sync_log('report', 0, f'{stage}: {message}', member=row.member_name if row else None, token=token)
+    db.session.commit()
+    return jsonify({'ok': True})
+
+
+def _apply_sync(row: FitnessProfile, data: dict) -> tuple[str, int, int, int, int]:
+    n_days = n_weights = 0
+    member = row.member_name
     added = updated = 0
     for w in (data.get('workouts') or [])[:500]:
         if not isinstance(w, dict) or not w.get('id'):
@@ -649,6 +749,7 @@ def api_health_sync():
         day = _date(d.get('date')) if isinstance(d, dict) else None
         if not day:
             continue
+        n_days += 1
         rec = FitnessDay.query.filter_by(member_name=member, day=day).first()
         if rec is None:
             rec = FitnessDay(member_name=member, day=day)
@@ -663,12 +764,55 @@ def api_health_sync():
         day = _date(wt.get('date')) if isinstance(wt, dict) else None
         kg = _num(wt.get('kg'), 15, 350) if isinstance(wt, dict) else None
         if day and kg:
+            n_weights += 1
             _upsert_weight(member, day, kg, 'watch', _num(wt.get('body_fat'), 3, 60))
             if day >= date.today() - timedelta(days=1):
                 row.weight_kg = kg
     row.last_watch_sync = datetime.utcnow()
-    db.session.commit()
-    return jsonify({'ok': True, 'member': member, 'workouts_added': added, 'workouts_updated': updated})
+    return member, added, updated, n_days, n_weights
+
+
+@main_bp.route('/api/fitness/sync-log')
+def api_fitness_sync_log():
+    """Recent sync attempts: your own, and (for admins) ones whose code wasn't recognised."""
+    member, denied = _whose(request.args.get('member'))
+    if denied:
+        return denied
+    q = FitnessSyncLog.query
+    if _is_admin(_viewer()):
+        q = q.filter(FitnessSyncLog.member_name.in_([member, '']))
+    else:
+        q = q.filter(FitnessSyncLog.member_name == member)
+    rows = q.order_by(FitnessSyncLog.id.desc()).limit(40).all()
+    return jsonify({'ok': True, 'log': [{'at': r.at.isoformat() + 'Z', 'ok': r.ok, 'kind': r.kind, 'status': r.status, 'reason': r.reason,
+                                         'code': r.code_hint or '', 'app': r.app_version or '', 'device': r.device or '',
+                                         'mine': bool(r.member_name)} for r in rows]})
+
+
+# ---------------------------------------------------------------- pairing the phone
+@main_bp.route('/connect/mavae-phone')
+def fitness_watch_link():
+    """What a scanned pairing QR code opens on the phone: it hands the code to the Mavae app."""
+    server = _public_base(request.args.get('server'))
+    code = str(request.args.get('code') or '')
+    if not code.startswith('mvh_') or len(code) > 80:
+        code = ''
+    app_link = f"mavae://connect?{urlencode({'server': server, 'code': code})}"
+    intent = f"intent://connect?{urlencode({'server': server, 'code': code})}#Intent;scheme=mavae;package=net.millitop.mavae_health;end"
+    resp = current_app.make_response(render_template('fitness_link.html', mode='scan', app_link=app_link, intent=intent, ok=bool(code)))
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    return resp
+
+
+@main_bp.route('/fitness/connect-phone')
+def fitness_connect_phone():
+    """Opened inside the Mavae app's own Home Hub page: makes a code and hands it straight to the app."""
+    if not _viewer():
+        return ('', 401)
+    resp = current_app.make_response(render_template('fitness_link.html', mode='inapp', app_link='', intent='', ok=True))
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 _WATCH_KINDS = [('run', 'running'), ('walk', 'walking'), ('hik', 'hiking'), ('bik', 'cycling'), ('cycl', 'cycling'),

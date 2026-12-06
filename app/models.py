@@ -1570,6 +1570,24 @@ class FitnessProfile(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class FitnessSyncLog(db.Model):
+    """Every time the Mavae app tries to sync (or reports a problem), so "it won't connect" can be traced."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    member_name = db.Column(db.String(128), index=True)    # empty when the code wasn't recognised
+    ok = db.Column(db.Boolean, default=False)
+    kind = db.Column(db.String(12), default='sync')       # sync | report | pair
+    status = db.Column(db.Integer)
+    reason = db.Column(db.String(300))
+    code_hint = db.Column(db.String(8))                   # last 4 characters of the code that was sent
+    app_version = db.Column(db.String(40))
+    device = db.Column(db.String(120))
+    ip = db.Column(db.String(64))
+    workouts = db.Column(db.Integer)
+    days = db.Column(db.Integer)
+    weights = db.Column(db.Integer)
+
+
 class FitnessExercise(db.Model):
     """The Hub's own exercise library (loaded once from the open wger.de catalog)."""
     id = db.Column(db.Integer, primary_key=True)

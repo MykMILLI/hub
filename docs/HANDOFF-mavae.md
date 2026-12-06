@@ -339,3 +339,16 @@ This workflow is what made it possible to build a lot quickly without breaking t
 - Routines and logged sets now carry `ex_id` (the library id) instead of `wger_id`. The live logger shows "How to ›" (picture, steps, muscles) for library exercises via `GET /api/fitness/exercises/<id>`.
 - The wger containers on millitop-host were repaired (`tools\fix-wger.ps1`, DB backup in `~/wger-backups/`) but are **no longer used** by Home Hub; the owner may shut them down. `tools\diagnose-wger.ps1`, `fix-wger.ps1` and `setup-wger-family.ps1` in the MILLITOP repo are no longer needed.
 - Tests: `tests/test_fitness.py` (library load with a fake wger.de, search, pictures, admin-only reload, `ex_id`). Not run in the sandbox (no Flask-SQLAlchemy); the owner's deploy runs them.
+
+---
+
+## 11. Phone pairing without typing, and a sync history (Dec 6, 2026)
+
+- **The bug:** with Supabase sign-in on, `reload_config_and_auth` (blueprints/auth.py) answers every `/api/...` request without a session with 401 *before* the endpoint runs, so the phone's sync code was never checked; the app showed "sync code is not valid". `public_endpoints` only covers non-API paths. Fixed by adding `/api/health-sync` and `/api/health-sync/report` to `public_api_paths`. Test: `test_phone_sync_gets_through_when_sign_in_is_required`.
+- **Pairing, no typing:**
+  - Fitness → ⚙️ Connect → "Show a pairing QR code": `watch_token` now returns `server`, `link` (`/connect/mavae-phone?server=&code=`) and `qr` (PNG data URI). The browser sends `origin` so the address is exactly what people use (Flask sees http behind the proxy; `_public_base()` otherwise guesses https for hostnames).
+  - `/connect/mavae-phone` (public, `no-store`, `no-referrer`) opens the app with `intent://connect?…#Intent;scheme=mavae;package=net.millitop.mavae_health;end`.
+  - In the app, Health → "Connect with Home Hub" loads `/fitness/connect-phone` in the Mavae tab (already signed in), which makes a code and posts `{action: 'health_link', server, code}` to the `MavaeAndroid` channel. The app saves it, switches to Health, asks for Health Connect, syncs, and turns on hourly sync.
+  - App side: manifest intent-filter `mavae://connect`, `flutter_deeplinking_enabled=false`, `usesCleartextTraffic`; Kotlin keeps the pending link (`take_link`, `onNewIntent` → channel `link`) and reports `device_info`.
+- **Sync history:** model `FitnessSyncLog` (time, member or empty, ok, kind `sync|report|pair`, HTTP status, reason, last 4 of the code, app version, phone model, IP, counts). Every sync attempt, unrecognised code, server error, and phone-side problem (`POST /api/health-sync/report`) is stored and written to the server log (`health-sync …`). Newest 2000 kept. `GET /api/fitness/sync-log`: your own lines, plus unrecognised ones for admins. Shown in ⚙️ Connect → "🧾 Sync history". The app also keeps its own log (Health → Sync log) and sends `X-Mavae-App` / `X-Mavae-Device`.
+- App version 1.1.0 (`pubspec` 1.1.0+2): rebuild, upload in ⚙️ Connect, reinstall over the old one.

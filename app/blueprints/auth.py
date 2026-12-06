@@ -71,6 +71,9 @@ def reload_config_and_auth():
             '/api/supabase/auth/logout',
             '/api/supabase/client-config',
             '/api/supabase/auth/handoff',
+            # The Mavae phone app syncs with its own code, checked inside these endpoints.
+            '/api/health-sync',
+            '/api/health-sync/report',
         }
         if path in public_api_paths or path.startswith('/api/invite/'):
             return None
@@ -99,6 +102,9 @@ def reload_config_and_auth():
         'main.mavae_app_manifest',
         # The Mavae Health phone app syncs with its own token (checked in the endpoint).
         'main.api_health_sync',
+        'main.api_health_sync_report',
+        # The page a scanned pairing QR code opens; it only hands the code to the app.
+        'main.fitness_watch_link',
     }
 
     if supabase_auth:

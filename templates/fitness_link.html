@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Connect Mavae</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0716; color: #eef2ff;
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .card { width: min(92vw, 26rem); background: #151029; border: 1px solid rgba(167,139,250,.25); border-radius: 1.4rem; padding: 1.6rem; text-align: center; }
+  h1 { font-size: 1.35rem; margin: .4rem 0 .3rem; }
+  p { color: #c4b5fd; margin: .4rem 0 1rem; }
+  .big { font-size: 3rem; }
+  a.btn, button.btn { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 999px; padding: .9rem 1rem; font: 700 1.05rem system-ui, sans-serif;
+           background: #a3e635; color: #0b0716; text-decoration: none; cursor: pointer; margin-top: .6rem; }
+  a.alt { color: #a5b4fc; font-size: .9rem; display: inline-block; margin-top: 1rem; }
+  .err { color: #fca5a5; }
+</style>
+</head>
+<body>
+<main class="card" id="card">
+{% if mode == 'scan' %}
+  {% if ok %}
+  <div class="big">⌚</div>
+  <h1>Connect the Mavae app</h1>
+  <p>Tap the button to open Mavae on this phone. It connects by itself, no typing.</p>
+  <a class="btn" id="open" href="{{ intent }}">Open Mavae</a>
+  <a class="alt" href="/download/mavae-android">Don't have the app yet? Download it</a>
+  <script>
+    // Chrome and Samsung Internet open the app straight away; the button is there if they don't.
+    setTimeout(() => { location.href = document.getElementById('open').href; }, 300);
+  </script>
+  {% else %}
+  <div class="big">⚠️</div>
+  <h1>This link is incomplete</h1>
+  <p class="err">Make a new sync code in Home Hub (Fitness → ⚙️ Connect) and scan it again.</p>
+  {% endif %}
+{% else %}
+  <div class="big" id="icon">⏳</div>
+  <h1 id="title">Connecting this phone…</h1>
+  <p id="text">One moment.</p>
+  <script>
+    (async () => {
+      const say = (icon, title, text) => { document.getElementById('icon').textContent = icon; document.getElementById('title').textContent = title; document.getElementById('text').textContent = text; };
+      try {
+        const r = await fetch('/api/fitness/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'watch_token', origin: location.origin }) });
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok || !b.ok) throw new Error(b.error || `Home Hub answered ${r.status}`);
+        if (window.MavaeAndroid) {
+          window.MavaeAndroid.postMessage(JSON.stringify({ id: 'health_link', action: 'health_link', server: location.origin, code: b.token }));
+          say('✅', 'Connected!', 'Taking you back to Health to sync…');
+        } else {
+          say('📱', 'Open this in the Mavae app', 'This page connects the Mavae app. On a computer, use Fitness → ⚙️ Connect and scan the QR code with your phone.');
+        }
+      } catch (err) {
+        say('⚠️', "Couldn't connect", err.message);
+      }
+    })();
+  </script>
+{% endif %}
+</main>
+</body>
+</html>

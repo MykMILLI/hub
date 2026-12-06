@@ -200,6 +200,33 @@ def test_watch_sync_with_a_token(app):
     assert phone.post('/api/health-sync', json=body, headers=hdr).status_code == 401
 
 
+def test_phone_sync_gets_through_when_sign_in_is_required(app):
+    """The real Hub uses Supabase sign-in, which used to turn the app away before its code was checked."""
+    app.config['HOMEHUB_CONFIG']['supabase'] = {'auth_enabled': True}
+    c = signed_in(app, 'Mykal')
+    made = c.post('/api/fitness/settings', json={'action': 'watch_token', 'origin': 'http://localhost'}).get_json()
+    assert made['server'] == 'http://localhost' and '/connect/mavae-phone?' in made['link'] and 'code=mvh_' in made['link']
+    phone = app.test_client()
+    hdr = {'Authorization': f"Bearer {made['token']}", 'X-Mavae-App': '1.1.0', 'X-Mavae-Device': 'samsung SM-S928U'}
+    ok = phone.post('/api/health-sync', json={'days': [{'date': date.today().isoformat(), 'steps': 1200}]}, headers=hdr)
+    assert ok.status_code == 200 and ok.get_json()['member'] == 'Mykal'
+    bad = phone.post('/api/health-sync', json={}, headers={'Authorization': 'Bearer mvh_old_code_1234'})
+    assert bad.status_code == 401 and bad.get_json()['reason'] == 'unknown_code'
+    assert phone.post('/api/health-sync/report', json={'stage': 'health_connect', 'message': 'Permission denied'}, headers=hdr).get_json()['ok']
+    # the pairing page a scanned QR opens works signed out and hands the code to the app
+    page = phone.get('/connect/mavae-phone?server=http://localhost&code=' + made['token'])
+    assert page.status_code == 200 and b'intent://connect?' in page.data and b'package=net.millitop.mavae_health' in page.data
+    assert phone.get('/api/fitness/sync-log').status_code == 401
+    log = c.get('/api/fitness/sync-log').get_json()['log']
+    reasons = [x['reason'] for x in log]
+    assert any(r.startswith('Synced 0 new') and '1 days' in r for r in reasons)
+    assert any('not recognised' in r for r in reasons)                       # admins also see codes nobody owns
+    assert any(r.startswith('health_connect: Permission denied') for r in reasons)
+    synced = next(x for x in log if x['ok'] and x['kind'] == 'sync')
+    assert synced['device'] == 'samsung SM-S928U' and synced['app'] == '1.1.0' and synced['code'] == made['token'][-4:]
+    assert c.get('/fitness/connect-phone').status_code == 200
+
+
 def test_coach_saves_the_plan_she_makes(app, monkeypatch):
     c = signed_in(app, 'Mykal')
     c.post('/api/fitness/profile', json=PROFILE)

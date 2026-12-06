@@ -156,6 +156,14 @@
   .fx-sheet .credit { font-size: .72rem; color: #64748b; margin: .6rem 0 0; }
   .howto { display: grid; grid-template-columns: auto 1fr; gap: .7rem; background: #141a2b; border-radius: .7rem; padding: .6rem; margin: .4rem 0; font-size: .85rem; color: #cbd5e1; white-space: pre-line; }
   .howto img { width: 6rem; height: 6rem; object-fit: contain; background: #fff; border-radius: .6rem; }
+  .pair { display: grid; grid-template-columns: auto 1fr; gap: 1rem; align-items: center; background: #141a2b; border-radius: .9rem; padding: .8rem; margin-top: .4rem; }
+  .pair img { width: 11rem; height: 11rem; background: #fff; border-radius: .6rem; padding: .3rem; }
+  .pair ol { margin: 0; padding-left: 1.1rem; color: #cbd5e1; font-size: .9rem; }
+  @media (max-width: 560px) { .pair { grid-template-columns: 1fr; justify-items: center; } }
+  .synclog { margin: .2rem 0 1rem; }
+  .synclog summary { cursor: pointer; font-weight: 700; }
+  .logrow { display: grid; grid-template-columns: 1.4rem 1fr; gap: .4rem; padding: .45rem 0; border-bottom: 1px solid rgba(148,163,184,.12); font-size: .85rem; }
+  .logrow small { color: #94a3b8; display: block; }
   .linkish { background: none; border: 0; color: #a5b4fc; cursor: pointer; font: inherit; font-size: .8rem; padding: 0 .2rem; }
   .fx-sheet .setgrid { display: grid; grid-template-columns: 2.5rem 1fr 1fr 3rem; gap: .4rem; align-items: center; margin: .35rem 0; }
   .fx-sheet .setgrid .done { border-radius: .6rem; border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; height: 2.3rem; cursor: pointer; font-weight: 900; }
@@ -445,7 +453,8 @@
     <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (in the Mavae app)</h3>
     <div class="info" id="cnWatch"></div>
     <div id="cnToken"></div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 .6rem"><button class="btn go" type="button" id="cnMake">📷 Show a pairing QR code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
+    <details class="synclog" id="cnLogBox"><summary>🧾 Sync history <small class="muted">(every attempt from the app, to see why it won't connect)</small></summary><div id="cnLog"><p class="muted">Loading…</p></div></details>
     <h3 style="font-size:1.05rem">🏋️ Exercise library</h3>
     <div class="info" id="cnLib"></div>
     <h3 style="font-size:1.05rem;margin-top:1rem">👣 Daily step goal</h3>
@@ -942,7 +951,7 @@
   function paintConnect(c) {
     $('cnWatch').innerHTML = c.watch.linked
       ? `Connected${c.watch.last_sync ? `, last sync ${esc(new Date(c.watch.last_sync + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : ' (waiting for the first sync)'}. Code ends in …${esc(c.watch.hint)}.`
-      : 'Install the Mavae app on your phone (above), tap <b>Make a sync code</b>, and paste the code into the app’s Health tab. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
+      : 'Install the Mavae app on your phone (above), then tap <b>Show a pairing QR code</b> and scan it with the phone, or in the app tap Health → <b>Connect with Home Hub</b>. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
     $('cnSteps').value = c.step_goal || 8000;
     S.admin = !!c.is_admin; paintLib();
   }
@@ -977,7 +986,7 @@
     });
   }
   async function openConnect() {
-    $('cnToken').innerHTML = ''; paintApk();
+    $('cnToken').innerHTML = ''; paintApk(); if ($('cnLogBox').open) loadLog();
     try { paintConnect(await api('/api/fitness/settings')); } catch (err) { toast(err.message); }
     $('connectSheet').hidden = false;
   }
@@ -986,12 +995,22 @@
     catch (err) { toast(err.message); return null; }
   }
   $('cnMake').addEventListener('click', async () => {
-    const r = await connectAction({ action: 'watch_token' }); if (!r) return;
-    $('cnToken').innerHTML = `<div class="calc" style="grid-template-columns:1fr"><div><small>Server</small><b style="font-size:1rem;word-break:break-all">${esc(r.sync_url)}</b></div>
-      <div><small>Sync code (shown once)</small><b style="font-size:1rem;word-break:break-all" id="cnCode">${esc(r.token)}</b></div>
-      <div><button class="btn" type="button" id="cnCopy">📋 Copy code</button></div></div>`;
-    $('cnCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.token); toast('Copied'); } catch (_) { toast('Select the code and copy it'); } };
+    const r = await connectAction({ action: 'watch_token', origin: location.origin }); if (!r) return;
+    $('cnToken').innerHTML = `<div class="pair">${r.qr ? `<img src="${r.qr}" alt="Pairing QR code">` : ''}
+      <div><b>Scan this with the phone's camera</b><ol><li>Point the camera at the code and tap the link.</li><li>Tap <b>Open Mavae</b>. The app connects and syncs by itself.</li></ol>
+      <p class="muted" style="margin:.5rem 0 0">On the phone itself? Open the Mavae app → <b>Health</b> → <b>Connect with Home Hub</b>. No code needed.</p>
+      <p style="margin:.5rem 0 0"><button class="linkish" type="button" id="cnShowCode">Type it in instead?</button></p><div id="cnCodeBox" hidden><small class="muted">Address</small><br><b style="word-break:break-all">${esc(r.server)}</b><br><small class="muted">Code</small><br><b style="word-break:break-all">${esc(r.token)}</b></div></div></div>`;
+    $('cnShowCode').onclick = () => { $('cnCodeBox').hidden = false; $('cnShowCode').hidden = true; };
+    loadLog();
   });
+  async function loadLog() {
+    let l; try { l = await api('/api/fitness/sync-log'); } catch (_) { return; }
+    const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('cnLog').innerHTML = l.log.length ? l.log.map((x) => `<div class="logrow"><span>${x.ok ? '✅' : x.kind === 'report' ? '📱' : '⚠️'}</span><div>${esc(x.reason)}
+        <small>${esc(when(x.at))}${x.status ? ` · ${x.status}` : ''}${x.code ? ` · code …${esc(x.code)}` : ''}${x.device ? ` · ${esc(x.device)}` : ''}${x.app ? ` · app ${esc(x.app)}` : ''}${x.mine ? '' : ' · code not recognised'}</small></div></div>`).join('')
+      : '<p class="muted">Nothing yet. Every time the app tries to sync, it shows up here.</p>';
+  }
+  $('cnLogBox').addEventListener('toggle', () => { if ($('cnLogBox').open) loadLog(); });
   $('cnRevoke').addEventListener('click', () => { if (confirm('Stop syncing from the watch? The app will need a new code.')) connectAction({ action: 'watch_revoke' }); });
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
