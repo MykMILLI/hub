@@ -1700,6 +1700,7 @@ class FitnessQuote(db.Model):
     text = db.Column(db.String(300), nullable=False)
     author = db.Column(db.String(80))
     shared = db.Column(db.Boolean, default=True)
+    to_member = db.Column(db.String(128), index=True)    # a personal message for one family member's ticker
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 

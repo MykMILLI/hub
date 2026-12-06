@@ -311,3 +311,20 @@ def test_tapping_a_card_shows_the_details(app):
     assert kid.get('/api/fitness/detail?metric=weight').status_code == 404
     assert kid.get('/api/fitness/detail?metric=sleep').status_code == 200
     assert signed_in(app, 'Melody').get('/api/fitness/detail?metric=sleep&member=Mykal').status_code == 403
+
+
+def test_ticker_carries_family_wins_and_personal_messages(app):
+    m, r, mel = signed_in(app, 'Mykal'), signed_in(app, 'Rachel'), signed_in(app, 'Melody')
+    sent = r.post('/api/fitness/quotes', json={'text': 'Crush that run today!', 'to': 'Mykal'}).get_json()
+    assert sent['mine'][0]['to'] == 'Mykal' and 'Mykal' in sent['family'] and 'Rachel' not in sent['family']
+    assert r.post('/api/fitness/quotes', json={'text': 'hello', 'to': 'Nobody'}).status_code == 400
+    r.post('/api/fitness/workouts', json={'title': 'Morning ride', 'duration_min': 30})
+    mine = m.get('/api/fitness/summary').get_json()['ticker']
+    msg = next(x for x in mine if x['type'] == 'message')
+    win = next(x for x in mine if x['type'] == 'win')
+    assert msg['text'] == 'Crush that run today!' and msg['by'] == 'Rachel'
+    assert win['by'] == 'Rachel' and win['text'] == 'Morning ride'
+    others = mel.get('/api/fitness/summary').get_json()['ticker']
+    assert not any(x['type'] == 'message' for x in others)                 # only Mykal sees his message
+    assert any(x['type'] == 'win' for x in others)                         # the whole family sees the win
+    assert not any(x['type'] == 'win' for x in r.get('/api/fitness/summary').get_json()['ticker'])   # not your own

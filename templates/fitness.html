@@ -203,14 +203,14 @@
     gap: .35rem; padding: 0 .9rem; font-size: .85rem; clip-path: polygon(0 0, 100% 0, calc(100% - .7rem) 100%, 0 100%); padding-right: 1.4rem; white-space: nowrap; }
   .ticker .tk-badge b { color: #facc15; }
   .ticker .tk-view { overflow: hidden; position: relative; mask-image: linear-gradient(90deg, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
-  .ticker .tk-track { display: flex; width: max-content; height: 100%; animation: tk-roll 120s linear infinite; }
-  .ticker:hover .tk-track, .ticker:focus-within .tk-track, .ticker.paused .tk-track { animation-play-state: paused; }
-  @keyframes tk-roll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-  @media (prefers-reduced-motion: reduce) { .ticker .tk-track { animation: none; } .ticker .tk-view { overflow-x: auto; } }
+  .ticker .tk-track { display: flex; width: max-content; height: 100%; will-change: transform; }
   .ticker .tk-run { display: flex; align-items: center; white-space: nowrap; height: 100%; }
   .ticker .tk-quote { color: #f8fafc; font-weight: 800; font-size: .95rem; text-transform: uppercase; letter-spacing: .02em; padding: 0 .2rem; }
   .ticker .tk-quote i { color: #facc15; font-style: normal; font-weight: 700; text-transform: none; }
   .ticker .tk-dot { color: #dc2626; font-size: .7rem; padding: 0 1rem; }
+  .ticker .tk-msg, .ticker .tk-win { color: #f8fafc; font-weight: 800; font-size: .95rem; display: inline-flex; align-items: center; gap: .5rem; }
+  .ticker .tk-msg b { background: #facc15; color: #7f1d1d; border-radius: .35rem; padding: .15rem .5rem; font-size: .78rem; letter-spacing: .04em; }
+  .ticker .tk-win b { background: #2563eb; color: #fff; border-radius: .35rem; padding: .15rem .5rem; font-size: .78rem; letter-spacing: .04em; }
   .ticker .tk-score { background: #facc15; color: #111827; font-weight: 900; font-size: .8rem; border-radius: .35rem; padding: .2rem .55rem; letter-spacing: .04em; }
   .ticker .tk-score b { color: #b91c1c; margin-right: .35rem; }
   .ticker .tk-photo { display: inline-flex; align-items: center; gap: .5rem; color: #cbd5e1; font-weight: 700; font-size: .85rem; }
@@ -615,17 +615,39 @@
     ].filter(Boolean);
     const photos = (d.photos || []).slice(0, 4).map((p) => `<span class="tk-photo"><img src="${esc(p.url)}" alt="">${p.caption ? esc(p.caption) : ''}</span>`);
     quotes.forEach((q, i) => {
-      items.push(`<span class="tk-quote">“${esc(q.text)}”${q.by ? ` <i>— ${esc(q.by)}</i>` : ''}</span>`);
+      if (q.type === 'message') items.push(`<span class="tk-msg"><b>💌 FROM ${esc(q.by.toUpperCase())}</b>${esc(q.text)}</span>`);
+      else if (q.type === 'win') items.push(`<span class="tk-win"><b>${q.icon || '⭐'} ${esc(q.by.toUpperCase())}</b>${esc(q.text)}</span>`);
+      else items.push(`<span class="tk-quote">“${esc(q.text)}”${q.by ? ` <i>— ${esc(q.by)}</i>` : ''}</span>`);
       if (i % 4 === 1 && scores.length) items.push(scores[(i >> 2) % scores.length]);
       if (i % 6 === 4 && photos.length) items.push(photos[Math.floor(i / 6) % photos.length]);
     });
     const html = items.join('<span class="tk-dot">◆</span>') + '<span class="tk-dot">◆</span>';
     const track = $('tkTrack');
     track.innerHTML = `<div class="tk-run">${html}</div><div class="tk-run" aria-hidden="true">${html}</div>`;
-    requestAnimationFrame(() => {   // about 70 pixels a second, whatever the length
-      const w = track.firstElementChild.scrollWidth;
-      track.style.animationDuration = `${Math.max(30, w / 70)}s`;
-    });
+    startTicker();
+  }
+
+  // Moved by script (not a CSS animation), so it keeps rolling even when the device's
+  // "reduce motion" / "animation effects" setting is off. It pauses while you hover or tap it.
+  const TK = { x: 0, last: 0, run: false, speed: 70 };
+  function startTicker() {
+    TK.x = 0;
+    if (TK.run) return;
+    TK.run = true;
+    const step = (now) => {
+      const track = $('tkTrack'), box = $('ticker');
+      if (!track || !box) { TK.run = false; return; }
+      const dt = TK.last ? Math.min(0.1, (now - TK.last) / 1000) : 0;
+      TK.last = now;
+      const half = track.firstElementChild ? track.firstElementChild.offsetWidth : 0;
+      if (half && !box.matches(':hover') && !box.classList.contains('paused') && !document.hidden) {
+        TK.x -= TK.speed * dt;
+        if (-TK.x >= half) TK.x += half;
+        track.style.transform = `translate3d(${TK.x}px, 0, 0)`;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // Latest readings from Health Connect and smart scales, shown in the person's units.

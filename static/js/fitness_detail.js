@@ -31,8 +31,7 @@
   .qt-list { display: grid; gap: .35rem; margin-top: .6rem; max-height: 14rem; overflow-y: auto; }
   .qt-item { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; background: #141a2b; border-radius: .7rem; padding: .45rem .65rem; font-size: .88rem; }
   .qt-item button { background: none; border: 0; color: #64748b; cursor: pointer; }
-  .fx-sheet .qt-share { display: flex; gap: .5rem; align-items: center; font-weight: 600; font-size: .85rem; }
-  .fx-sheet .qt-share input { width: 1.1rem; height: 1.1rem; padding: 0; }`;
+`;
   document.head.appendChild(css);
 
   // ---------------------------------------------------------------- the detail sheet
@@ -119,11 +118,11 @@
   // ---------------------------------------------------------------- your own motivation
   const qs = document.createElement('div');
   qs.className = 'fx-scrim'; qs.id = 'quoteSheet'; qs.hidden = true;
-  qs.innerHTML = `<div class="fx-sheet" role="dialog" aria-label="Add motivation"><h3>Add to the ticker</h3>
-    <p class="sub">A line that gets you going: your own words, your coach's, your favorite athlete's. It rolls by at the top of Fitness on a loop.</p>
-    <label>Quote <textarea id="qtText" maxlength="300" rows="2" placeholder="e.g. Nobody who ever gave their best regretted it."></textarea></label>
-    <label style="margin-top:.5rem">Who said it (optional) <input id="qtBy" maxlength="80" placeholder="e.g. Grandpa, Coach Dana, me"></label>
-    <div class="qt-share" style="margin-top:.6rem"><input type="checkbox" id="qtShared" checked><span>Show it to the whole family too</span></div>
+  qs.innerHTML = `<div class="fx-sheet" role="dialog" aria-label="Add to the ticker"><h3>Add to the ticker</h3>
+    <p class="sub">A line that gets you going, or a personal message for someone in the family. It rolls by at the top of their Fitness page. Family wins (workouts, records, goals) show up there on their own.</p>
+    <label>Who sees it <select id="qtTo"><option value="everyone">👪 Everyone in the family</option><option value="me">🔒 Just me</option></select></label>
+    <label style="margin-top:.5rem"><span id="qtTextLabel">Quote</span> <textarea id="qtText" maxlength="300" rows="2" placeholder="e.g. Nobody who ever gave their best regretted it."></textarea></label>
+    <label style="margin-top:.5rem" id="qtByBox">Who said it (optional) <input id="qtBy" maxlength="80" placeholder="e.g. Grandpa, Coach Dana, me"></label>
     <div class="qt-list" id="qtList"></div>
     <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="qtSave">＋ Add it</button></div></div>`;
   document.body.appendChild(qs);
@@ -133,11 +132,20 @@
     if (del) { try { paintMine(await api('/api/fitness/quotes', { method: 'POST', body: JSON.stringify({ delete: Number(del.dataset.del) }) })); F.reload(); } catch (err) { toast(err.message); } }
   });
   function paintMine(r) {
-    $('qtList').innerHTML = r.mine.length ? `<small class="muted">Yours (${r.mine.length})</small>` + r.mine.map((q) => `<div class="qt-item"><span>“${esc(q.text)}”${q.by ? ` <small class="muted">— ${esc(q.by)}</small>` : ''}${q.shared ? '' : ' <small class="muted">🔒 just you</small>'}</span><button type="button" data-del="${q.id}" aria-label="Remove">✕</button></div>`).join('') : '';
+    const sel = $('qtTo'), keep = sel.value;
+    sel.innerHTML = '<option value="everyone">👪 Everyone in the family</option><option value="me">🔒 Just me</option>'
+      + (r.family || []).map((n) => `<option value="${esc(n)}">💌 A message for ${esc(n.split(' ')[0])}</option>`).join('');
+    sel.value = [...sel.options].some((o) => o.value === keep) ? keep : 'everyone';
+    $('qtList').innerHTML = r.mine.length ? `<small class="muted">Yours (${r.mine.length})</small>` + r.mine.map((q) => `<div class="qt-item"><span>${q.to ? `<small class="muted">💌 to ${esc(q.to.split(' ')[0])}:</small> ` : ''}“${esc(q.text)}”${q.by ? ` <small class="muted">— ${esc(q.by)}</small>` : ''}${!q.to && !q.shared ? ' <small class="muted">🔒 just you</small>' : ''}</span><button type="button" data-del="${q.id}" aria-label="Remove">✕</button></div>`).join('') : '';
   }
+  const toChanged = () => { const msg = !['everyone', 'me'].includes($('qtTo').value);
+    $('qtTextLabel').textContent = msg ? 'Your message' : 'Quote'; $('qtByBox').hidden = msg;
+    $('qtText').placeholder = msg ? `e.g. So proud of you this week. Crush that run today!` : 'e.g. Nobody who ever gave their best regretted it.'; };
+  qs.addEventListener('change', (e) => { if (e.target.id === 'qtTo') toChanged(); });
   $('qtSave').onclick = async () => {
-    try { const r = await api('/api/fitness/quotes', { method: 'POST', body: JSON.stringify({ text: $('qtText').value, author: $('qtBy').value, shared: $('qtShared').checked }) });
-      $('qtText').value = ''; $('qtBy').value = ''; paintMine(r); toast('Added to the ticker 🔥'); F.reload(); }
+    try { const r = await api('/api/fitness/quotes', { method: 'POST', body: JSON.stringify({ text: $('qtText').value, author: ['everyone', 'me'].includes($('qtTo').value) ? $('qtBy').value : '', to: $('qtTo').value }) });
+      const to = $('qtTo').value; $('qtText').value = ''; $('qtBy').value = ''; paintMine(r);
+      toast(['everyone', 'me'].includes(to) ? 'Added to the ticker 🔥' : `Sent! It rolls across ${to.split(' ')[0]}'s ticker 💌`); F.reload(); }
     catch (err) { toast(err.message); }
   };
   const add = $('tkAdd');

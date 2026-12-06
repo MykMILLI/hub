@@ -21,21 +21,56 @@ DISCLAIMER = 'General information from your own data, not medical advice. Ask yo
 
 
 # ---------------------------------------------------------------- the ticker
+MESSAGE_DAYS = 14      # personal messages roll for two weeks
+WIN_HOURS = 72         # family wins from the last three days
+
+
+def _family_names() -> list[str]:
+    from ..models import FamilyMember
+    from ..permissions import is_system_account
+    return [m.name for m in FamilyMember.query.order_by(FamilyMember.added_at).all()
+            if not is_system_account(m.name) and (m.access_tier or 'immediate') != 'extended']
+
+
+def _wins(member: str) -> list[dict]:
+    from ..models import FitnessPost
+    since = datetime.utcnow() - timedelta(hours=WIN_HOURS)
+    posts = (FitnessPost.query.filter(FitnessPost.member_name != member, FitnessPost.created_at >= since,
+                                      FitnessPost.visibility.in_(['family', 'public']))
+             .order_by(FitnessPost.id.desc()).limit(12).all())
+    icon = {'workout': '🏋️', 'pr': '🏆', 'goal': '🎯', 'streak': '🔥', 'weight': '📉', 'photo': '📸', 'note': '⭐'}
+    return [{'type': 'win', 'text': p.title, 'by': p.member_name.split(' ')[0], 'icon': icon.get(p.kind, '⭐'), 'id': None} for p in posts]
+
+
 def ticker(member: str, minor: bool) -> list[dict]:
-    """Built-in lines (shuffled fresh each day) mixed with the family's own."""
+    """What rolls across the top: messages for this person, the family's wins, built-in
+    lines (reshuffled each day) and the family's own lines."""
     pool = KID_QUOTES if minor else QUOTES
     rng = random.Random(f'{date.today().isoformat()}|{member}')
-    built = [{'text': q, 'by': '', 'id': None} for q in rng.sample(pool, len(pool))]
-    own = [{'text': q.text, 'by': q.author or q.member_name.split(' ')[0], 'id': q.id, 'mine': q.member_name.lower() == member.lower()}
-           for q in FitnessQuote.query.filter((FitnessQuote.shared.is_(True)) | (FitnessQuote.member_name == member))
+    built = [{'type': 'quote', 'text': q, 'by': '', 'id': None} for q in rng.sample(pool, len(pool))]
+    since = datetime.utcnow() - timedelta(days=MESSAGE_DAYS)
+    messages = [{'type': 'message', 'text': q.text, 'by': q.member_name.split(' ')[0], 'id': q.id}
+                for q in FitnessQuote.query.filter(db.func.lower(FitnessQuote.to_member) == member.lower(), FitnessQuote.created_at >= since)
+                .order_by(FitnessQuote.id.desc()).limit(10)]
+    own = [{'type': 'quote', 'text': q.text, 'by': q.author or q.member_name.split(' ')[0], 'id': q.id, 'mine': q.member_name.lower() == member.lower()}
+           for q in FitnessQuote.query.filter(FitnessQuote.to_member.is_(None),
+                                              (FitnessQuote.shared.is_(True)) | (FitnessQuote.member_name == member))
            .order_by(FitnessQuote.id.desc()).limit(200)]
-    out, i = [], 0
-    for b in built:                          # one of the family's lines after every two built-in ones
-        out.append(b)
-        if own and len(out) % 3 == 2:
-            out.append(own[i % len(own)])
+    wins = _wins(member)
+    # Messages and wins come round often; the quotes fill the rest of the loop.
+    lines, i = [], 0
+    for b in built:
+        lines.append(b)
+        if own and len(lines) % 3 == 2:
+            lines.append(own[i % len(own)])
             i += 1
-    out += own[i:]
+    lines += own[i:]
+    special = messages + wins
+    out = []
+    for k, line in enumerate(lines):
+        if special and k % 3 == 0:
+            out.append(special[(k // 3) % len(special)])
+        out.append(line)
     return out
 
 
@@ -51,12 +86,19 @@ def api_fitness_quotes():
         else:
             text = sanitize_text(str(data.get('text') or '')).strip().strip('"“”')[:300]
             if len(text) < 3:
-                return jsonify({'ok': False, 'error': 'Write the quote first.'}), 400
+                return jsonify({'ok': False, 'error': 'Write the message first.'}), 400
+            to = str(data.get('to') or ('everyone' if data.get('shared', True) is not False else 'me'))
+            to_member = None
+            if to not in ('everyone', 'me'):
+                to_member = next((n for n in _family_names() if n.lower() == to.lower() and n.lower() != viewer.lower()), None)
+                if not to_member:
+                    return jsonify({'ok': False, 'error': 'Pick someone in the family.'}), 400
             db.session.add(FitnessQuote(member_name=viewer, text=text, author=sanitize_text(str(data.get('author') or '')).strip()[:80] or None,
-                                        shared=data.get('shared', True) is not False))
+                                        shared=to == 'everyone', to_member=to_member))
         db.session.commit()
     mine = FitnessQuote.query.filter_by(member_name=viewer).order_by(FitnessQuote.id.desc()).all()
-    return jsonify({'ok': True, 'mine': [{'id': q.id, 'text': q.text, 'by': q.author or '', 'shared': bool(q.shared)} for q in mine],
+    return jsonify({'ok': True, 'mine': [{'id': q.id, 'text': q.text, 'by': q.author or '', 'shared': bool(q.shared), 'to': q.to_member or ''} for q in mine],
+                    'family': [n for n in _family_names() if n.lower() != viewer.lower()],
                     'ticker': ticker(viewer, _minor(viewer, _profile(viewer)))})
 
 

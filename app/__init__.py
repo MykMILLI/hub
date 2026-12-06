@@ -220,6 +220,7 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'agent', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
                 ensure_column('fitness_profile', 'auto_share', 'INTEGER DEFAULT 1', 1)
+                ensure_column('fitness_quote', 'to_member', 'TEXT', None)
                 ensure_column('fitness_profile', 'public_on', 'INTEGER DEFAULT 0', 0)
                 ensure_column('fitness_profile', 'public_slug', 'TEXT', None)
                 ensure_column('fitness_profile', 'public_bio', 'TEXT', None)
