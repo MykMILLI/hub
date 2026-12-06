@@ -1563,9 +1563,6 @@ class FitnessProfile(db.Model):
     allergies = db.Column(db.String(300))
     meals_per_day = db.Column(db.Integer, default=3)
     step_goal = db.Column(db.Integer, default=8000)
-    wger_url = db.Column(db.String(300))
-    wger_key_enc = db.Column(db.Text)                   # Fernet-encrypted; never sent to the browser
-    wger_username = db.Column(db.String(150))
     sync_token_hash = db.Column(db.String(128), index=True)   # watch app token (sha256)
     sync_token_hint = db.Column(db.String(12))
     last_watch_sync = db.Column(db.DateTime)
@@ -1573,22 +1570,29 @@ class FitnessProfile(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
-class FitnessHousehold(db.Model):
-    """The family's wger, set up once by an admin. The Hub uses its admin key to create
-    and link everyone else's wger account, so nobody else has to connect anything."""
+class FitnessExercise(db.Model):
+    """The Hub's own exercise library (loaded once from the open wger.de catalog)."""
     id = db.Column(db.Integer, primary_key=True)
-    wger_url = db.Column(db.String(300))
-    admin_key_enc = db.Column(db.Text)
-    admin_username = db.Column(db.String(150))
-    updated_by = db.Column(db.String(128))
+    uuid = db.Column(db.String(40), unique=True, index=True)
+    name = db.Column(db.String(150), nullable=False, index=True)
+    aliases = db.Column(db.String(400))
+    category = db.Column(db.String(60))
+    muscles = db.Column(db.String(200))
+    muscles_secondary = db.Column(db.String(200))
+    equipment = db.Column(db.String(200))
+    description = db.Column(db.Text)
+    image_file = db.Column(db.String(120))
+    image_url = db.Column(db.String(400))
+    license = db.Column(db.String(60))
+    author = db.Column(db.String(200))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class FitnessWorkout(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     member_name = db.Column(db.String(128), nullable=False, index=True)
-    source = db.Column(db.String(12), default='manual')   # watch | wger | manual | coach
-    external_id = db.Column(db.String(120), index=True)   # watch / wger id, so syncing twice adds nothing
+    source = db.Column(db.String(12), default='manual')   # watch | manual | coach
+    external_id = db.Column(db.String(120), index=True)   # watch id, so syncing twice adds nothing
     kind = db.Column(db.String(30), default='other')
     title = db.Column(db.String(160))
     started_at = db.Column(db.DateTime, index=True)
@@ -1601,7 +1605,6 @@ class FitnessWorkout(db.Model):
     sets_json = db.Column(db.Text)
     rpe = db.Column(db.Integer)
     notes = db.Column(db.String(500))
-    wger_session_id = db.Column(db.Integer)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 

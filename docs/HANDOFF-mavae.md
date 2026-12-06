@@ -322,3 +322,20 @@ This workflow is what made it possible to build a lot quickly without breaking t
   - Hub side: `app/services/mavae_phone.py` parses phone commands when the chat `surface` is `android` and returns `{do: {kind: 'phone', action, …, say}}` with no model call. `mavae_app.html` passes that to `window.MavaeAndroid` and shows the phone's result.
   - Tests: `tests/test_mavae_phone.py` (36 cases, passing in the sandbox) and the android case in `tests/test_mavae_devices.py`.
   - **Not compiled yet**: no Flutter or Kotlin here. The owner's build output decides.
+
+---
+
+## 10. wger removed: Home Hub has its own exercise library (Dec 6, 2026)
+
+**The owner's decision:** no separate fitness app. Everything lives in Home Hub. **This replaces the wger parts of sections 7 and 9.**
+
+- Removed: `app/services/wger_client.py`, its tests, the `FitnessHousehold` model, `/api/fitness/family-wger`, the `wger_link`/`wger_unlink` settings actions, and the background copies of workouts and weigh-ins to wger. The old `wger_*` columns stay in the database unused (harmless).
+- New `FitnessExercise` model and `app/services/exercise_library.py`:
+  - `load_catalog(app)` reads the open catalog at `https://wger.de/api/v2/exerciseinfo/` (paged, English translation, language id 2): name, aliases, category, muscles, equipment, plain-text how-to, licence and author. It updates in place by `uuid`, so running it again never duplicates.
+  - It downloads each main picture once to `uploads/exercises/` (https only, image types only, 3 MB max). Pictures are served by `/fitness/exercise-image/<id>` to signed-in people.
+  - It starts by itself in the background the first time anyone searches while the library is empty. An admin can also run it from ⚙️ Connect → Exercise library. Progress: `GET /api/fitness/library`; reload: `POST` (admins).
+  - `search()` matches every word against name, aliases, category, muscles and equipment, names that start with the search come first, and the 42 built-in exercises fill in (no duplicates). Search works before the library is loaded.
+  - The exercise data is CC-BY-SA 4.0: the credit is shown in the builder, the Connect sheet and each exercise's how-to.
+- Routines and logged sets now carry `ex_id` (the library id) instead of `wger_id`. The live logger shows "How to ›" (picture, steps, muscles) for library exercises via `GET /api/fitness/exercises/<id>`.
+- The wger containers on millitop-host were repaired (`tools\fix-wger.ps1`, DB backup in `~/wger-backups/`) but are **no longer used** by Home Hub; the owner may shut them down. `tools\diagnose-wger.ps1`, `fix-wger.ps1` and `setup-wger-family.ps1` in the MILLITOP repo are no longer needed.
+- Tests: `tests/test_fitness.py` (library load with a fake wger.de, search, pictures, admin-only reload, `ex_id`). Not run in the sandbox (no Flask-SQLAlchemy); the owner's deploy runs them.

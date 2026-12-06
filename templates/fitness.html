@@ -151,6 +151,12 @@
   .fx-sheet .found { display: grid; gap: .3rem; max-height: 11rem; overflow-y: auto; margin: .4rem 0 .8rem; }
   .fx-sheet .found button { text-align: left; border: 1px solid rgba(148,163,184,.2); background: #141a2b; color: #eef2ff; border-radius: .7rem; padding: .45rem .7rem; cursor: pointer; font: inherit; }
   .fx-sheet .found small { color: #94a3b8; }
+  .fx-sheet .found button { display: flex; align-items: center; gap: .6rem; }
+  .fx-sheet .found img, .exthumb { width: 2.6rem; height: 2.6rem; object-fit: contain; background: #fff; border-radius: .5rem; flex: none; }
+  .fx-sheet .credit { font-size: .72rem; color: #64748b; margin: .6rem 0 0; }
+  .howto { display: grid; grid-template-columns: auto 1fr; gap: .7rem; background: #141a2b; border-radius: .7rem; padding: .6rem; margin: .4rem 0; font-size: .85rem; color: #cbd5e1; white-space: pre-line; }
+  .howto img { width: 6rem; height: 6rem; object-fit: contain; background: #fff; border-radius: .6rem; }
+  .linkish { background: none; border: 0; color: #a5b4fc; cursor: pointer; font: inherit; font-size: .8rem; padding: 0 .2rem; }
   .fx-sheet .setgrid { display: grid; grid-template-columns: 2.5rem 1fr 1fr 3rem; gap: .4rem; align-items: center; margin: .35rem 0; }
   .fx-sheet .setgrid .done { border-radius: .6rem; border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; height: 2.3rem; cursor: pointer; font-weight: 900; }
   .fx-sheet .setgrid .done.on { background: #a3e635; color: #0b1a05; border-color: #a3e635; }
@@ -386,7 +392,7 @@
 <div class="fx-scrim" id="buildSheet" hidden>
   <div class="fx-sheet" role="dialog" aria-label="Build a workout">
     <h3>Build a custom workout</h3>
-    <p class="sub">Pick exercises from the wger library (over 800, with pictures), or type your own.</p>
+    <p class="sub">Pick from Home Hub's exercise library (hundreds of exercises, with pictures), or type your own.</p>
     <div class="row">
       <label>Name <input id="bdName" placeholder="e.g. Upper body power"></label>
       <label>Type <select id="bdKind"><option value="strength">Strength</option><option value="hiit">HIIT / circuit</option><option value="cardio">Cardio</option><option value="mobility">Mobility</option><option value="sport">Sport skills</option></select></label>
@@ -396,6 +402,7 @@
     <div class="found" id="bdFound"></div>
     <div class="exrow head"><span>Exercise</span><span>Sets</span><span>Reps</span><span>Weight</span><span>Rest</span><span></span></div>
     <div id="bdRows"></div>
+    <p class="credit">Exercise pictures and how-tos come from the open wger.de library (CC-BY-SA 4.0).</p>
     <div class="foot">
       <button class="btn" type="button" data-close>Cancel</button>
       <span><button class="btn" type="button" id="bdCoach">✨ Let Coach Mavae fill it</button> <button class="btn go" type="button" id="bdSave">Save workout</button></span>
@@ -431,25 +438,16 @@
 <!-- ======================= connections ======================= -->
 <div class="fx-scrim" id="connectSheet" hidden>
   <div class="fx-sheet" role="dialog" aria-label="Connect">
-    <h3>Connect your watch &amp; wger</h3>
-    <p class="sub">Workouts flow in from your Galaxy Watch, and what you log here is copied to your wger account.</p>
+    <h3>Connect your watch</h3>
+    <p class="sub">Install the Mavae app, and workouts flow in from your Galaxy Watch. Everything else lives right here in Home Hub.</p>
     <h3 style="font-size:1.05rem;margin-top:.6rem">📱 The Mavae app for Android</h3>
     <div class="apkbox" id="cnApk"><div class="muted">Checking…</div></div>
     <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (in the Mavae app)</h3>
     <div class="info" id="cnWatch"></div>
     <div id="cnToken"></div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
-    <h3 style="font-size:1.05rem">🏋️ wger</h3>
-    <div class="info" id="cnWger"></div>
-    <div id="cnFamily" hidden>
-      <h3 style="font-size:1rem;margin-top:.4rem">👪 Family wger <small style="color:#94a3b8;font-weight:600">(admins: set up once for everyone)</small></h3>
-      <div class="row">
-        <label>wger address <input id="cnUrl" placeholder="http://192.168.1.36:8000"></label>
-        <label>Admin API key <input id="cnKey" type="password" autocomplete="off" placeholder="wger → your name → API key"></label>
-      </div>
-      <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" type="button" id="cnSaveFamily">Save</button><button class="btn go" type="button" id="cnConnectAll">👪 Connect everyone</button></div>
-      <div id="cnPeople" style="margin-top:.7rem"></div>
-    </div>
+    <h3 style="font-size:1.05rem">🏋️ Exercise library</h3>
+    <div class="info" id="cnLib"></div>
     <h3 style="font-size:1.05rem;margin-top:1rem">👣 Daily step goal</h3>
     <div class="row"><label>Steps <input id="cnSteps" type="number" min="1000" max="50000" step="500"></label></div>
     <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="cnSaveSteps">Save step goal</button></div>
@@ -477,7 +475,7 @@
   const toKg = (v) => v == null || v === '' ? null : imperial() ? Number(v) / 2.20462 : Number(v);
   const wUnit = () => imperial() ? 'lb' : 'kg';
   const ICON = { strength: '🏋️', running: '🏃', walking: '🚶', cycling: '🚴', swimming: '🏊', hiit: '⚡', yoga: '🧘', mobility: '🧘', sport: '⚽', soccer: '⚽', basketball: '🏀', cardio: '❤️', hiking: '🥾', other: '💪' };
-  const SRC = { watch: '⌚ Galaxy Watch', wger: '🏋️ wger', manual: '✍️ Logged', coach: '✨ Coach plan' };
+  const SRC = { watch: '⌚ Galaxy Watch', manual: '✍️ Logged', coach: '✨ Coach plan' };
 
   async function load() {
     const q = S.who ? `?member=${encodeURIComponent(S.who)}` : '';
@@ -840,12 +838,12 @@
     searchT = setTimeout(async () => {
       try {
         const r = await api(`/api/fitness/exercises?q=${encodeURIComponent(q)}`);
-        $('bdFound').innerHTML = (r.exercises || []).map((x) => `<button type="button" data-add='${esc(JSON.stringify(x))}'><b>${esc(x.name)}</b> <small>${esc([x.category, x.muscles].filter(Boolean).join(' · '))}</small></button>`).join('')
+        $('bdFound').innerHTML = (r.exercises || []).map((x) => `<button type="button" data-add='${esc(JSON.stringify(x))}'>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : ''}<span><b>${esc(x.name)}</b><br><small>${esc([x.category, x.muscles, x.equipment].filter(Boolean).join(' · '))}</small></span></button>`).join('')
           + `<button type="button" data-add='${esc(JSON.stringify({ name: q }))}'>＋ Add “${esc(q)}” as my own exercise</button>`;
       } catch (err) { $('bdFound').innerHTML = `<small>${esc(err.message)}</small>`; }
     }, 250);
   });
-  $('bdFound').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (!b) return; const x = JSON.parse(b.dataset.add); bd.rows.push({ name: x.name, wger_id: x.id || null, muscles: x.muscles || '', sets: 3, reps: '10', rest_s: 60 }); paintRows(); $('bdSearch').value = ''; $('bdFound').innerHTML = ''; });
+  $('bdFound').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (!b) return; const x = JSON.parse(b.dataset.add); bd.rows.push({ name: x.name, ex_id: x.id || null, muscles: x.muscles || '', sets: 3, reps: '10', rest_s: 60 }); paintRows(); $('bdSearch').value = ''; $('bdFound').innerHTML = ''; });
   $('bdSave').addEventListener('click', async () => {
     const body = { id: bd.id, member: S.data.member, name: $('bdName').value.trim(), kind: $('bdKind').value, days: $('bdDays').value.trim(), exercises: bd.rows };
     try { await api('/api/fitness/routines', { method: 'POST', body: JSON.stringify(body) }); $('buildSheet').hidden = true; toast('Workout saved'); load(); } catch (err) { toast(err.message); }
@@ -857,18 +855,29 @@
   function openLogger(w) {
     lg.workout = w; lg.started = Date.now();
     $('lgTitle').textContent = w.title; $('lgSub').textContent = w.focus || '';
-    $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small>
+    $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small>${e.ex_id ? ` <button type="button" class="linkish" data-howto="${Number(e.ex_id)}">How to ›</button><div data-howbox="${Number(e.ex_id)}"></div>` : ''}
       ${Array.from({ length: Number(e.sets) || 3 }, (_, s) => `<div class="setgrid" data-ex="${i}" data-set="${s}"><span class="muted">Set ${s + 1}</span><input type="number" placeholder="reps" value="${String(e.reps).split('-')[0] || ''}"><input type="number" step="0.5" placeholder="${wUnit()}"><button type="button" class="done">✓</button></div>`).join('')}</div>`).join('');
     clearInterval(lg.timer);
     lg.timer = setInterval(() => { const s = Math.floor((Date.now() - lg.started) / 1000); $('lgTimer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
     $('logSheet').hidden = false;
   }
-  $('lgBody').addEventListener('click', (e) => { const b = e.target.closest('.done'); if (b) b.classList.toggle('on'); });
+  $('lgBody').addEventListener('click', async (e) => {
+    const b = e.target.closest('.done'); if (b) b.classList.toggle('on');
+    const h = e.target.closest('[data-howto]'); if (!h) return;
+    const box = $('lgBody').querySelector(`[data-howbox="${h.dataset.howto}"]`);
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    try {
+      const x = (await api(`/api/fitness/exercises/${h.dataset.howto}`)).exercise;
+      box.innerHTML = `<div class="howto">${x.image ? `<img src="${esc(x.image)}" alt="">` : '<span></span>'}<div>${esc(x.description || 'No instructions for this one yet.')}
+<small class="muted">${esc([x.muscles, x.muscles_secondary].filter(Boolean).join(' · '))}</small>
+<small class="muted">${esc(x.credit)}</small></div></div>`;
+    } catch (err) { toast(err.message); }
+  });
   $('lgSave').addEventListener('click', async () => {
     const w = lg.workout, sets = [];
     document.querySelectorAll('#lgBody .setgrid').forEach((row) => {
       const [reps, load] = row.querySelectorAll('input');
-      if (row.querySelector('.done.on')) sets.push({ exercise: w.exercises[row.dataset.ex].name, wger_id: w.exercises[row.dataset.ex].wger_id || null, reps: Number(reps.value) || null, weight_kg: toKg(load.value) });
+      if (row.querySelector('.done.on')) sets.push({ exercise: w.exercises[row.dataset.ex].name, ex_id: w.exercises[row.dataset.ex].ex_id || null, reps: Number(reps.value) || null, weight_kg: toKg(load.value) });
     });
     const body = { member: S.data.member, title: w.title, kind: w.kind || 'strength', started_at: new Date(lg.started).toISOString(), duration_min: Math.max(1, Math.round((Date.now() - lg.started) / 60000)), sets, rpe: Number($('lgRpe').value), notes: $('lgNotes').value.trim() };
     try { const r = await api('/api/fitness/workouts', { method: 'POST', body: JSON.stringify(body) }); clearInterval(lg.timer); $('logSheet').hidden = true; toast(r.message || 'Workout saved. Nice work! 🔥'); load(); } catch (err) { toast(err.message); }
@@ -933,12 +942,20 @@
   function paintConnect(c) {
     $('cnWatch').innerHTML = c.watch.linked
       ? `Connected${c.watch.last_sync ? `, last sync ${esc(new Date(c.watch.last_sync + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : ' (waiting for the first sync)'}. Code ends in …${esc(c.watch.hint)}.`
-      : 'Install the Mavae Health app on your phone, tap <b>Make a sync code</b>, and paste the code into the app. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
-    $('cnWger').textContent = c.wger.linked
-      ? `✅ Connected${c.wger.username ? ` as ${c.wger.username}` : ''}. Workouts and weigh-ins you log here are copied to wger.`
-      : c.wger.family ? 'Not connected yet. An admin taps "Connect everyone" and you\'re set.' : 'An admin sets up the family wger here once, and everyone is connected.';
-    $('cnFamily').hidden = !c.is_admin; $('cnSteps').value = c.step_goal || 8000;
-    if (c.is_admin) loadFamily();
+      : 'Install the Mavae app on your phone (above), tap <b>Make a sync code</b>, and paste the code into the app’s Health tab. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
+    $('cnSteps').value = c.step_goal || 8000;
+    S.admin = !!c.is_admin; paintLib();
+  }
+  async function paintLib(again) {
+    let l; try { l = await api('/api/fitness/library', again ? { method: 'POST', body: '{}' } : undefined); } catch (_) { return; }
+    $('cnLib').innerHTML = (l.running
+        ? `⏳ Loading exercises… ${l.done}${l.total ? ` of ${l.total}` : ''}${l.images ? `, ${l.images} pictures` : ''}`
+        : l.count ? `✅ ${l.count.toLocaleString()} exercises with pictures and how-to steps, stored in Home Hub.` : 'Not loaded yet. It loads by itself the first time someone searches for an exercise.')
+      + (l.error ? `<br><small>${esc(l.error)}</small>` : '')
+      + (S.admin && !l.running ? ` <button type="button" class="linkish" id="cnLibGo">${l.count ? '↻ Check for new exercises' : 'Load it now'}</button>` : '')
+      + `<br><small class="muted">${esc(l.credit)}</small>`;
+    const go = $('cnLibGo'); if (go) go.onclick = () => paintLib(true);
+    clearTimeout(paintLib.t); if (l.running && !$('connectSheet').hidden) paintLib.t = setTimeout(() => paintLib(), 3000);
   }
   async function paintApk() {
     let a;
@@ -948,7 +965,7 @@
           <div><b>Mavae for Android</b><div class="muted">${a.size_mb} MB · updated ${esc(new Date(a.uploaded_at).toLocaleDateString())}</div>
           <p class="muted" style="margin:.4rem 0">Scan with your phone's camera, or open this page on the phone and tap Download. Android asks once to allow installs from your browser.</p>
           <a class="btn go sm" href="/download/mavae-android" style="text-decoration:none;display:inline-block">⬇ Download</a></div></div>`
-      : `<div class="muted">The app hasn't been uploaded to Home Hub yet.${a.can_upload ? ' Build it on the PC (tools\\build-mavae-health.ps1), then upload MavaeHealth.apk from your Desktop here.' : ' Ask an admin to upload it.'}</div>`)
+      : `<div class="muted">The app hasn't been uploaded to Home Hub yet.${a.can_upload ? ' Build it on the PC (tools\\build-mavae-health.ps1), then upload Mavae.apk from your Desktop here.' : ' Ask an admin to upload it.'}</div>`)
       + (a.can_upload ? `<label class="btn sm" style="display:inline-block;margin-top:.5rem;cursor:pointer">⬆ ${a.available ? 'Upload a new version' : 'Upload the app'}<input type="file" accept=".apk" id="cnApkFile" hidden></label>` : '');
     const f = $('cnApkFile');
     if (f) f.addEventListener('change', async () => {
@@ -960,7 +977,7 @@
     });
   }
   async function openConnect() {
-    $('cnToken').innerHTML = ''; $('cnKey').value = ''; paintApk();
+    $('cnToken').innerHTML = ''; paintApk();
     try { paintConnect(await api('/api/fitness/settings')); } catch (err) { toast(err.message); }
     $('connectSheet').hidden = false;
   }
@@ -976,26 +993,6 @@
     $('cnCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.token); toast('Copied'); } catch (_) { toast('Select the code and copy it'); } };
   });
   $('cnRevoke').addEventListener('click', () => { if (confirm('Stop syncing from the watch? The app will need a new code.')) connectAction({ action: 'watch_revoke' }); });
-  // family wger (admins)
-  function paintFamily(f) {
-    if (f.url && !$('cnUrl').value) $('cnUrl').value = f.url;
-    $('cnKey').placeholder = f.ready ? `saved${f.admin_username ? ` (${f.admin_username})` : ''}: leave empty to keep` : 'wger → your name → API key';
-    $('cnPeople').innerHTML = f.people.map((p) => `<div class="wk" style="grid-template-columns:1fr auto"><div><b>${p.linked ? '✅' : '⚪'} ${esc(p.name)}</b>
-        <div class="meta">${p.linked ? `wger: ${esc(p.username || 'linked')}` : 'not connected'}</div></div>
-        <div>${p.linked ? `<button class="btn sm" type="button" data-unlink="${esc(p.name)}">Unlink</button>` : `<button class="btn sm" type="button" data-paste="${esc(p.name)}">Paste key</button>`}</div></div>`).join('');
-  }
-  async function loadFamily() { try { paintFamily(await api('/api/fitness/family-wger')); } catch (_) {} }
-  async function familyAction(body) {
-    try { const r = await api('/api/fitness/family-wger', { method: 'POST', body: JSON.stringify(body) }); paintFamily(r); if (r.message) toast(r.message); return r; }
-    catch (err) { toast(err.message); return null; }
-  }
-  $('cnSaveFamily').addEventListener('click', async () => { if (await familyAction({ action: 'save', wger_url: $('cnUrl').value.trim(), admin_key: $('cnKey').value.trim() })) { $('cnKey').value = ''; openConnect(); } });
-  $('cnConnectAll').addEventListener('click', async () => { $('cnConnectAll').disabled = true; await familyAction({ action: 'connect_all' }); $('cnConnectAll').disabled = false; openConnect(); load(); });
-  $('cnPeople').addEventListener('click', async (e) => {
-    const paste = e.target.closest('[data-paste]'), un = e.target.closest('[data-unlink]');
-    if (paste) { const key = prompt(`${paste.dataset.paste}'s wger API key`); if (key) await familyAction({ action: 'link_member', member: paste.dataset.paste, key }); }
-    if (un && confirm(`Unlink ${un.dataset.unlink} from wger?`)) await familyAction({ action: 'unlink_member', member: un.dataset.unlink });
-  });
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });

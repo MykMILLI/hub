@@ -79,9 +79,77 @@ def test_custom_workouts_save_edit_delete(app):
     assert c.post(f'/api/fitness/routines/{rid}/delete').get_json()['ok']
 
 
-def test_exercise_search_works_without_wger(app):
+CATALOG_PAGE = {'count': 3, 'next': None, 'results': [
+    {'uuid': 'aaa-1', 'category': {'name': 'Legs'}, 'muscles': [{'name': 'Quadriceps femoris', 'name_en': 'Quads'}],
+     'muscles_secondary': [{'name': 'Gluteus maximus', 'name_en': 'Glutes'}], 'equipment': [{'name': 'Kettlebell'}],
+     'images': [{'image': 'https://wger.de/media/exercise-images/1/goblet.png', 'is_main': True}],
+     'license': {'short_name': 'CC-BY-SA 4'}, 'translations': [
+         {'language': 1, 'name': 'Goblet-Kniebeuge', 'description': '<p>Deutsch</p>'},
+         {'language': 2, 'name': 'Goblet Squat', 'description': '<p>Hold the bell at your chest.</p><p>Sit down between your knees.</p>',
+          'aliases': [{'alias': 'KB squat'}], 'license_author': 'wger community'}]},
+    {'uuid': 'bbb-2', 'category': {'name': 'Chest'}, 'muscles': [], 'equipment': [], 'images': [],
+     'translations': [{'language': 2, 'name': 'Push-Up Plus', 'description': ''}]},
+    {'uuid': 'ccc-3', 'category': {'name': 'Arms'}, 'translations': [{'language': 4, 'name': 'Only Spanish'}]},
+]}
+
+
+class Raw:
+    def read(self, n=-1, decode_content=False):
+        return b'\x89PNG picture'
+
+
+class FakeHttp:
+    """Stands in for wger.de: one catalog page and one picture."""
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None, headers=None, stream=False):
+        self.calls.append(url)
+        outer = self
+
+        class R:
+            status_code = 200
+            headers = {'Content-Type': 'image/png'} if url.endswith('.png') else {'Content-Type': 'application/json'}
+            raw = Raw()
+
+            def json(self):
+                return CATALOG_PAGE
+        return R()
+
+
+def test_exercise_search_works_before_the_library_is_loaded(app):
     found = signed_in(app, 'Mykal').get('/api/fitness/exercises?q=goblet').get_json()['exercises']
     assert found[0]['name'] == 'Goblet squat'
+
+
+def test_exercise_library_loads_once_and_lives_in_the_hub(app):
+    from app.services import exercise_library
+    http = FakeHttp()
+    st = exercise_library.load_catalog(app, http=http)
+    assert st['done'] == 2 and st['images'] == 1 and not st['error']     # the Spanish-only entry is skipped
+    exercise_library.load_catalog(app, http=http)                          # running it again updates, never duplicates
+    c = signed_in(app, 'Mykal')
+    lib = c.get('/api/fitness/library').get_json()
+    assert lib['count'] == 2 and 'CC-BY-SA' in lib['credit']
+    found = c.get('/api/fitness/exercises?q=goblet').get_json()['exercises']
+    assert found[0]['name'] == 'Goblet Squat' and found[0]['muscles'] == 'Quads' and found[0]['equipment'] == 'Kettlebell'
+    assert [f['name'].lower() for f in found].count('goblet squat') == 1   # the built-in twin isn't listed again
+    assert any(f['name'] == 'Push-up' for f in c.get('/api/fitness/exercises?q=push').get_json()['exercises'])   # built-ins fill in
+    assert c.get('/api/fitness/exercises?q=kb').get_json()['exercises'][0]['name'] == 'Goblet Squat'   # aliases count
+    detail = c.get(f"/api/fitness/exercises/{found[0]['id']}").get_json()['exercise']
+    assert detail['description'] == 'Hold the bell at your chest.\nSit down between your knees.' and 'wger community' in detail['credit']
+    pic = c.get(found[0]['image'])
+    assert pic.status_code == 200 and pic.data.startswith(b'\x89PNG')
+    assert app.test_client().get(found[0]['image']).status_code in (302, 401, 404)
+    assert signed_in(app, 'Melody').post('/api/fitness/library', json={}).status_code == 403   # only admins reload it
+
+
+def test_routines_and_workouts_remember_library_exercises(app):
+    c = signed_in(app, 'Mykal')
+    r = c.post('/api/fitness/routines', json={'name': 'Legs', 'exercises': [{'name': 'Goblet Squat', 'ex_id': 7, 'sets': 3, 'reps': '10'}]}).get_json()
+    assert r['routine']['exercises'][0]['ex_id'] == 7
+    w = c.post('/api/fitness/workouts', json={'title': 'Legs', 'sets': [{'exercise': 'Goblet Squat', 'ex_id': '7', 'reps': 10}]}).get_json()
+    assert w['workout']['sets'][0]['ex_id'] == 7
 
 
 def test_privacy_own_data_and_parents_see_kids(app):
@@ -132,21 +200,6 @@ def test_watch_sync_with_a_token(app):
     assert phone.post('/api/health-sync', json=body, headers=hdr).status_code == 401
 
 
-def test_wger_link_checks_the_key_and_never_shows_it(app, monkeypatch):
-    from app.services import wger_client
-    monkeypatch.setattr(wger_client, 'check', lambda url, key: {'ok': key == 'good', 'username': 'mykal', 'error': 'wger said that API key is wrong.'})
-    c = signed_in(app, 'Mykal')
-    assert c.post('/api/fitness/settings', json={'action': 'wger_link', 'wger_url': 'http://192.168.1.36:8000', 'wger_key': 'bad'}).status_code == 400
-    ok = c.post('/api/fitness/settings', json={'action': 'wger_link', 'wger_url': 'http://192.168.1.36:8000/', 'wger_key': 'good'}).get_json()
-    assert ok['wger']['linked'] and ok['wger']['url'] == 'http://192.168.1.36:8000' and 'good' not in str(ok)
-    with app.app_context():
-        assert 'good' not in (FitnessProfile.query.filter_by(member_name='Mykal').first().wger_key_enc or 'good')
-    pushed = []
-    monkeypatch.setattr(wger_client, 'push_weight', lambda url, key, day, kg: pushed.append((url, key, kg)) or True)
-    c.post('/api/fitness/weight', json={'kg': 98.0})
-    assert pushed == [('http://192.168.1.36:8000', 'good', 98.0)]
-
-
 def test_coach_saves_the_plan_she_makes(app, monkeypatch):
     c = signed_in(app, 'Mykal')
     c.post('/api/fitness/profile', json=PROFILE)
@@ -187,36 +240,9 @@ def test_motivation_wall_photos(app):
     assert app.test_client().get(photo['url']).status_code in (302, 401, 404)
 
 
-def test_admin_connects_the_whole_family_to_wger(app, monkeypatch):
-    from app.services import wger_client
-    made = []
-    monkeypatch.setattr(wger_client, 'check', lambda url, key: {'ok': key in {'admin-key', 'melody-key'}, 'username': 'mykal', 'error': 'bad key'})
-
-    def register(url, admin_key, username, email, password):
-        if username == 'melody':
-            return {'ok': False, 'taken': True, 'error': 'taken'}
-        made.append((username, email))
-        return {'ok': True, 'token': f'tok-{username}'}
-    monkeypatch.setattr(wger_client, 'register_user', register)
-    assert signed_in(app, 'Melody').get('/api/fitness/family-wger').status_code == 403
-    mykal = signed_in(app, 'Mykal')
-    assert mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).status_code == 400   # not set up yet
-    saved = mykal.post('/api/fitness/family-wger', json={'action': 'save', 'wger_url': 'http://192.168.1.36:8000/', 'admin_key': 'admin-key'}).get_json()
-    assert saved['ready'] and saved['url'] == 'http://192.168.1.36:8000'
-    r = mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).get_json()
-    people = {p['name']: p for p in r['people']}
-    assert people['Mykal']['linked'] and people['Rachel']['linked'] and people['Avery']['linked'] and people['Melody']['linked']
-    assert people['Melody']['username'] == 'melody.hub'          # "melody" was taken in wger, so the next free name
-    assert ('rachel', 'rachel@homehub.local') in made
-    # Rachel never connected anything, but her weigh-ins now reach wger with her own key
-    pushed = []
-    monkeypatch.setattr(wger_client, 'push_weight', lambda url, key, day, kg: pushed.append(key) or True)
-    signed_in(app, 'Rachel').post('/api/fitness/weight', json={'kg': 60.0})
-    assert pushed == ['tok-rachel']
+def test_connect_settings_have_no_outside_accounts(app):
     s = signed_in(app, 'Rachel').get('/api/fitness/settings').get_json()
-    assert s['wger']['linked'] and s['wger']['username'] == 'rachel' and s['is_admin'] is True
-    again = mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).get_json()
-    assert again['message'].startswith('Everyone was already connected')
+    assert 'wger' not in s and s['is_admin'] is True and s['watch']['linked'] is False
 
 
 def test_android_app_upload_and_download(app):

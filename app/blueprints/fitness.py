@@ -1,5 +1,5 @@
 """Fitness: health profile, dashboard data, workouts, custom workouts, goals,
-motivation wall, wger, the Galaxy Watch sync, and Coach Mavae.
+motivation wall, the built-in exercise library, the Galaxy Watch sync, and Coach Mavae.
 
 Privacy: health data is personal. You see your own; grown-ups can also open their
 kids' pages; nobody opens another adult's. Kids get no calorie targets or weight goals.
@@ -18,11 +18,11 @@ from flask import current_app, jsonify, render_template, request, send_from_dire
 
 from . import main_bp
 from .. import db
-from ..models import (FamilyMember, FitnessDay, FitnessGoal, FitnessHousehold, FitnessPhoto, FitnessPlan, FitnessProfile,
+from ..models import (FamilyMember, FitnessDay, FitnessExercise, FitnessGoal, FitnessPhoto, FitnessPlan, FitnessProfile,
                       FitnessRoutine, FitnessWeight, FitnessWorkout)
 from ..security import sanitize_text
 from ..services import fitness_math as fm
-from ..services import wger_client
+from ..services import exercise_library
 
 KINDS = {'strength', 'hiit', 'cardio', 'mobility', 'sport', 'running', 'walking', 'cycling', 'swimming', 'yoga',
          'hiking', 'soccer', 'basketball', 'other'}
@@ -288,7 +288,6 @@ def api_fitness_weight():
     if day >= date.today() - timedelta(days=1):
         row.weight_kg = kg
     db.session.commit()
-    _wger_async(member, lambda url, key: wger_client.push_weight(url, key, day, kg))
     return jsonify({'ok': True})
 
 
@@ -319,7 +318,7 @@ def api_fitness_workouts():
     for s in (data.get('sets') or [])[:200]:
         if not isinstance(s, dict):
             continue
-        sets.append({'exercise': sanitize_text(str(s.get('exercise') or ''))[:100], 'wger_id': int(s['wger_id']) if str(s.get('wger_id') or '').isdigit() else None,
+        sets.append({'exercise': sanitize_text(str(s.get('exercise') or ''))[:100], 'ex_id': _ex_id(s),
                      'reps': int(_num(s.get('reps'), 0, 500) or 0) or None, 'weight_kg': _num(s.get('weight_kg'), 0, 500)})
     prof = _profile(member)
     kcal = _num(data.get('calories'), 0, 5000) or fm.workout_kcal(kind, minutes, prof.weight_kg if prof else None)
@@ -328,16 +327,6 @@ def api_fitness_workouts():
                        notes=sanitize_text(str(data.get('notes') or ''))[:500])
     db.session.add(w)
     db.session.commit()
-    wid = w.id
-
-    def push(url, key):
-        sid = wger_client.push_workout(url, key, started=started, minutes=minutes, notes=f'{title}. {w.notes or ""}'.strip(), rpe=w.rpe, sets=sets)
-        if sid:
-            row = db.session.get(FitnessWorkout, wid)
-            if row:
-                row.wger_session_id = sid
-                db.session.commit()
-    _wger_async(member, push)
     done = len(sets)
     return jsonify({'ok': True, 'workout': _workout_json(w),
                     'message': f'Saved! {done} sets in {minutes} minutes. That’s how it’s done 🔥' if done else 'Workout saved. Nice work! 🔥'})
@@ -360,13 +349,18 @@ def _routine_json(r: FitnessRoutine) -> dict:
             'exercises': json.loads(r.exercises_json or '[]')}
 
 
+def _ex_id(x: dict) -> int | None:
+    v = x.get('ex_id')
+    return int(v) if str(v or '').isdigit() else None
+
+
 def _clean_exercises(items) -> list[dict]:
     out = []
     for x in (items or [])[:40]:
         if not isinstance(x, dict) or not str(x.get('name') or '').strip():
             continue
         out.append({'name': sanitize_text(str(x['name'])).strip()[:100],
-                    'wger_id': int(x['wger_id']) if str(x.get('wger_id') or '').isdigit() else None,
+                    'ex_id': _ex_id(x),
                     'muscles': sanitize_text(str(x.get('muscles') or ''))[:80],
                     'sets': int(_num(x.get('sets'), 1, 20) or 3), 'reps': sanitize_text(str(x.get('reps') or '10'))[:20],
                     'load': sanitize_text(str(x.get('load') or ''))[:20], 'rest_s': int(_num(x.get('rest_s'), 0, 600) or 60),
@@ -418,10 +412,48 @@ def api_fitness_exercises():
     member, denied = _whose(None)
     if denied:
         return denied
-    url, key = _wger_creds(member)
-    if not key:
-        url, key = _household_creds()
-    return jsonify({'ok': True, 'exercises': wger_client.search_exercises(request.args.get('q', ''), url, key)})
+    if not exercise_library.STATUS['running'] and FitnessExercise.query.first() is None:
+        exercise_library.start_loading(current_app._get_current_object())   # first search fills the library, once
+    return jsonify({'ok': True, 'exercises': exercise_library.search(request.args.get('q', ''))})
+
+
+@main_bp.route('/api/fitness/exercises/<int:eid>')
+def api_fitness_exercise(eid: int):
+    member, denied = _whose(None)
+    if denied:
+        return denied
+    e = db.session.get(FitnessExercise, eid)
+    if not e:
+        return jsonify({'ok': False, 'error': 'Not found'}), 404
+    return jsonify({'ok': True, 'exercise': exercise_library.as_json(e) | {
+        'description': e.description or '', 'muscles_secondary': e.muscles_secondary or '', 'aliases': e.aliases or '',
+        'credit': f"{e.license or 'CC-BY-SA 4.0'}{(' · ' + e.author) if e.author else ''} · wger.de"}})
+
+
+@main_bp.route('/fitness/exercise-image/<int:eid>')
+def fitness_exercise_image(eid: int):
+    e = db.session.get(FitnessExercise, eid)
+    if not e or not e.image_file or not _viewer():
+        return ('', 404)
+    return send_from_directory(exercise_library.image_dir(current_app), e.image_file, max_age=7 * 86400)
+
+
+@main_bp.route('/api/fitness/library', methods=['GET', 'POST'])
+def api_fitness_library():
+    member, denied = _whose(None)
+    if denied:
+        return denied
+    if request.method == 'POST':
+        if not _is_admin(_viewer()):
+            return jsonify({'ok': False, 'error': 'Only an admin can reload the exercise library.'}), 403
+        exercise_library.start_loading(current_app._get_current_object())
+    return jsonify(_library_json())
+
+
+def _library_json() -> dict:
+    st = exercise_library.STATUS
+    return {'ok': True, 'count': FitnessExercise.query.count(), 'running': st['running'], 'done': st['done'], 'total': st['total'],
+            'images': st['images'], 'error': st['error'], 'credit': exercise_library.CREDIT}
 
 
 # ---------------------------------------------------------------- goals
@@ -528,45 +560,7 @@ def fitness_photo(pid: int):
     return send_from_directory(_photo_dir(), p.filename, max_age=86400)
 
 
-# ---------------------------------------------------------------- wger + watch settings
-def _cipher():
-    from .communication import _chat_cipher
-    return _chat_cipher()
-
-
-def _wger_creds(member: str) -> tuple[str | None, str | None]:
-    row = _profile(member)
-    if not row or not row.wger_url or not row.wger_key_enc:
-        return None, None
-    try:
-        return row.wger_url, _cipher().decrypt(row.wger_key_enc.encode()).decode()
-    except Exception:
-        return row.wger_url, None
-
-
-def _wger_async(member: str, job) -> None:
-    """Copy something to wger in the background; never slow down or fail the Hub."""
-    url, key = _wger_creds(member)
-    if not url or not key:
-        return
-    app = current_app._get_current_object()
-    if app.config.get('TESTING'):
-        try:
-            job(url, key)
-        except Exception:
-            pass
-        return
-    import threading
-
-    def run():
-        with app.app_context():
-            try:
-                job(url, key)
-            except Exception:
-                current_app.logger.info('wger copy failed', exc_info=True)
-    threading.Thread(target=run, daemon=True).start()
-
-
+# ---------------------------------------------------------------- watch settings
 @main_bp.route('/api/fitness/settings', methods=['GET', 'POST'])
 def api_fitness_settings():
     data = request.get_json(silent=True) or {}
@@ -576,23 +570,6 @@ def api_fitness_settings():
     row = _profile(member, create=request.method == 'POST')
     if request.method == 'POST':
         action = data.get('action')
-        if action == 'wger_link':
-            url = str(data.get('wger_url') or '').strip()
-            key = str(data.get('wger_key') or '').strip()
-            if not key or len(key) > 200:
-                return jsonify({'ok': False, 'error': 'Paste your wger API key (wger → Settings → API key).'}), 400
-            checked = wger_client.check(url, key)
-            if not checked['ok']:
-                return jsonify(checked), 400
-            row.wger_url = url.rstrip('/')
-            row.wger_key_enc = _cipher().encrypt(key.encode()).decode()
-            db.session.commit()
-            return jsonify({'ok': True, 'message': f"Linked to wger{(' as ' + checked['username']) if checked.get('username') else ''}."} | _settings_json(row))
-        if action == 'wger_unlink':
-            row.wger_url = None
-            row.wger_key_enc = None
-            db.session.commit()
-            return jsonify({'ok': True} | _settings_json(row))
         if action == 'watch_token':
             token = 'mvh_' + secrets.token_urlsafe(30)
             row.sync_token_hash = hashlib.sha256(token.encode()).hexdigest()
@@ -614,134 +591,15 @@ def api_fitness_settings():
 
 
 def _settings_json(row: FitnessProfile | None) -> dict:
-    house = FitnessHousehold.query.first()
-    return {'wger': {'linked': bool(row and row.wger_key_enc), 'url': (row.wger_url if row else '') or '',
-                     'username': (row.wger_username if row else '') or '', 'family': bool(house and house.admin_key_enc)},
-            'is_admin': _is_admin(_viewer()),
+    return {'is_admin': _is_admin(_viewer()),
             'watch': {'linked': bool(row and row.sync_token_hash), 'hint': (row.sync_token_hint if row else '') or '',
                       'last_sync': row.last_watch_sync.isoformat() if row and row.last_watch_sync else None},
             'step_goal': (row.step_goal if row else None) or 8000}
 
 
-# ---------------------------------------------------------------- the family's wger (set up once by an admin)
 def _is_admin(name: str) -> bool:
     from ..permissions import is_admin_name
     return bool(name and is_admin_name(name))
-
-
-def _household_creds() -> tuple[str | None, str | None]:
-    house = FitnessHousehold.query.first()
-    if not house or not house.wger_url or not house.admin_key_enc:
-        return None, None
-    try:
-        return house.wger_url, _cipher().decrypt(house.admin_key_enc.encode()).decode()
-    except Exception:
-        return house.wger_url, None
-
-
-def _family_members() -> list[FamilyMember]:
-    from ..permissions import is_system_account
-    rows = FamilyMember.query.order_by(FamilyMember.added_at).all()
-    return [m for m in rows if not is_system_account(m.name) and (m.access_tier or 'immediate') != 'extended']
-
-
-def _wger_username(name: str, taken: set) -> str:
-    import re as _re
-    base = _re.sub(r'[^a-z0-9]+', '', name.lower())[:20] or 'member'
-    for candidate in [base, f'{base}.hub', *(f'{base}{n}' for n in range(2, 20))]:
-        if candidate not in taken:
-            return candidate
-    return f'{base}{secrets.randbelow(10000)}'
-
-
-def _family_json() -> dict:
-    house = FitnessHousehold.query.first()
-    people = []
-    for m in _family_members():
-        row = _profile(m.name)
-        people.append({'name': m.name, 'linked': bool(row and row.wger_key_enc), 'username': (row.wger_username if row else '') or '',
-                       'child': _is_child(m.name)})
-    return {'ok': True, 'url': (house.wger_url if house else '') or '', 'admin_username': (house.admin_username if house else '') or '',
-            'ready': bool(house and house.admin_key_enc), 'people': people}
-
-
-@main_bp.route('/api/fitness/family-wger', methods=['GET', 'POST'])
-def api_fitness_family_wger():
-    viewer = _viewer()
-    if not _is_admin(viewer):
-        return jsonify({'ok': False, 'error': 'Only an admin can set up the family wger.'}), 403
-    if request.method == 'GET':
-        return jsonify(_family_json())
-    data = request.get_json(silent=True) or {}
-    action = data.get('action')
-    house = FitnessHousehold.query.first()
-    if action == 'save':
-        url = str(data.get('wger_url') or '').strip().rstrip('/')
-        key = str(data.get('admin_key') or '').strip()
-        if not key and house and house.admin_key_enc and url:
-            key = _household_creds()[1] or ''
-        checked = wger_client.check(url, key)
-        if not checked['ok']:
-            return jsonify(checked), 400
-        if not house:
-            house = FitnessHousehold()
-            db.session.add(house)
-        house.wger_url, house.admin_key_enc = url, _cipher().encrypt(key.encode()).decode()
-        house.admin_username, house.updated_by = checked.get('username') or '', viewer
-        # the admin's own account is the family key's account
-        mine = _profile(viewer, create=True)
-        if not mine.wger_key_enc:
-            mine.wger_url, mine.wger_key_enc, mine.wger_username = url, house.admin_key_enc, house.admin_username
-        db.session.commit()
-        return jsonify(_family_json() | {'message': f"Family wger saved{(' (signed in as ' + house.admin_username + ')') if house.admin_username else ''}."})
-    url, admin_key = _household_creds()
-    if not url or not admin_key:
-        return jsonify({'ok': False, 'error': 'Save the family wger address and admin key first.'}), 400
-    if action == 'connect_all':
-        made, problems = [], []
-        taken = {(p.wger_username or '').lower() for p in FitnessProfile.query.all() if p.wger_username}
-        for m in _family_members():
-            row = _profile(m.name, create=True)
-            if row.wger_key_enc:
-                continue
-            email = (m.email or '').strip().lower() or None
-            last = {}
-            for _ in range(3):
-                username = _wger_username(m.name, taken)
-                taken.add(username)
-                last = wger_client.register_user(url, admin_key, username, email or f'{username}@homehub.local', secrets.token_urlsafe(18))
-                if last.get('ok') or not last.get('taken'):
-                    break
-            if last.get('ok'):
-                row.wger_url, row.wger_username = url, username
-                row.wger_key_enc = _cipher().encrypt(last['token'].encode()).decode()
-                made.append(m.name)
-            else:
-                problems.append(f"{m.name}: {last.get('error') or 'did not work'}")
-        db.session.commit()
-        msg = (f"Connected {', '.join(made)}." if made else 'Everyone was already connected.') + (f" Problems: {'; '.join(problems)}" if problems else '')
-        return jsonify(_family_json() | {'message': msg, 'problems': problems})
-    if action == 'link_member':
-        name = sanitize_text(str(data.get('member') or '')).strip()
-        member = next((m for m in _family_members() if m.name.lower() == name.lower()), None)
-        key = str(data.get('key') or '').strip()
-        if not member or not key:
-            return jsonify({'ok': False, 'error': 'Pick the person and paste their wger API key.'}), 400
-        checked = wger_client.check(url, key)
-        if not checked['ok']:
-            return jsonify(checked), 400
-        row = _profile(member.name, create=True)
-        row.wger_url, row.wger_username = url, checked.get('username') or ''
-        row.wger_key_enc = _cipher().encrypt(key.encode()).decode()
-        db.session.commit()
-        return jsonify(_family_json() | {'message': f'{member.name} is connected.'})
-    if action == 'unlink_member':
-        row = _profile(sanitize_text(str(data.get('member') or '')).strip())
-        if row:
-            row.wger_key_enc, row.wger_username = None, None
-            db.session.commit()
-        return jsonify(_family_json())
-    return jsonify({'ok': False, 'error': 'Unknown action'}), 400
 
 
 # ---------------------------------------------------------------- Galaxy Watch (Health Connect) sync
@@ -1001,7 +859,7 @@ def api_fitness_summary():
         'quote': {'text': quotes[n % len(quotes)]}, 'wall_quotes': [quotes[(n + 3) % len(quotes)], quotes[(n + 7) % len(quotes)]],
         'photos': photos, 'routines': [_routine_json(r) for r in FitnessRoutine.query.filter_by(member_name=member).order_by(FitnessRoutine.updated_at.desc()).limit(12).all()],
         'coach': {'greeting': _greeting(member, prof, today_json, last, plan, minor), 'suggestions': _suggestions(prof, minor, plan)},
-        'watch': settings['watch'], 'wger': settings['wger'], 'step_goal': settings['step_goal'],
+        'watch': settings['watch'], 'step_goal': settings['step_goal'],
     })
 
 
