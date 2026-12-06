@@ -97,6 +97,8 @@ def reload_config_and_auth():
         'main.manifest_webmanifest',
         'main.service_worker',
         'main.mavae_app_manifest',
+        # The Mavae Health phone app syncs with its own token (checked in the endpoint).
+        'main.api_health_sync',
     }
 
     if supabase_auth:

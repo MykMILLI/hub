@@ -53,6 +53,7 @@ MODULE_PLAIN_DESCRIPTIONS = {
     'photos': 'family photos',
     'home_assistant': 'smart home controls',
     'cameras': 'home cameras',
+    'fitness': 'fitness, workouts and Coach Mavae',
     'settings': 'admin settings',
 }
 APP_MODULES = [
@@ -78,6 +79,7 @@ APP_MODULES = [
     'photos',
     'home_assistant',
     'cameras',
+    'fitness',
     'settings',
 ]
 
@@ -136,6 +138,8 @@ APP_MODULE_NAV = [
      'menu_default': True, 'feature_key': 'notifications', 'feature_default': True},
     {'id': 'cameras', 'key': 'cameras', 'label': 'Cameras', 'path': '/cameras', 'icon': 'camera',
      'menu_default': True, 'feature_key': 'cameras', 'feature_default': True},
+    {'id': 'fitness', 'key': 'fitness', 'label': 'Fitness', 'path': '/fitness', 'icon': 'fitness',
+     'menu_default': True, 'feature_key': 'fitness', 'feature_default': True},
     {'id': 'settings', 'key': 'settings', 'label': 'Settings', 'path': '/settings', 'icon': 'settings',
      'menu_default': True, 'feature_key': None, 'feature_default': True},
 ]
@@ -334,6 +338,9 @@ def can_access_app_module(module_key: str, member: str | None = None) -> bool:
 
     member_row = FamilyMember.query.filter_by(name=member_name).first()
     role = sanitize_text(getattr(member_row, 'role', '') or '').strip().lower()
+    if key == 'fitness' and normalize_tier(getattr(member_row, 'access_tier', 'immediate') if member_row else 'immediate') != 'extended':
+        # Fitness is personal (everyone only sees their own), so the whole household gets it, kids included.
+        return True
     if role == 'child':
         # Children only get their kid areas unless an admin grants more.
         return key in {'welcome', 'reward_system'}

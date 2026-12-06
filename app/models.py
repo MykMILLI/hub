@@ -1521,3 +1521,137 @@ class MavaeTurn(db.Model):
     sources_json = db.Column(db.Text, default='[]')
     actions_json = db.Column(db.Text, default='[]')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------- Fitness
+class FitnessProfile(db.Model):
+    """A person's health profile: what their calories, plans and meals are built on."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, unique=True, index=True)
+    birth_date = db.Column(db.Date)
+    sex = db.Column(db.String(8))                       # female | male (for the BMR formula)
+    height_cm = db.Column(db.Float)
+    weight_kg = db.Column(db.Float)
+    body_fat = db.Column(db.Float)
+    units = db.Column(db.String(10), default='imperial')
+    activity_level = db.Column(db.String(16), default='light')
+    goal = db.Column(db.String(20), default='health')
+    goal_weight_kg = db.Column(db.Float)
+    goal_date = db.Column(db.Date)
+    sport = db.Column(db.String(80))
+    experience = db.Column(db.String(16), default='some')
+    days_per_week = db.Column(db.Integer, default=3)
+    session_minutes = db.Column(db.Integer, default=45)
+    equipment = db.Column(db.String(300))
+    parq_json = db.Column(db.Text)                      # {"0": false, ...} safety screening answers
+    injuries = db.Column(db.Text)
+    conditions = db.Column(db.Text)
+    diet = db.Column(db.String(20), default='balanced')
+    allergies = db.Column(db.String(300))
+    meals_per_day = db.Column(db.Integer, default=3)
+    step_goal = db.Column(db.Integer, default=8000)
+    wger_url = db.Column(db.String(300))
+    wger_key_enc = db.Column(db.Text)                   # Fernet-encrypted; never sent to the browser
+    sync_token_hash = db.Column(db.String(128), index=True)   # watch app token (sha256)
+    sync_token_hint = db.Column(db.String(12))
+    last_watch_sync = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FitnessWorkout(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    source = db.Column(db.String(12), default='manual')   # watch | wger | manual | coach
+    external_id = db.Column(db.String(120), index=True)   # watch / wger id, so syncing twice adds nothing
+    kind = db.Column(db.String(30), default='other')
+    title = db.Column(db.String(160))
+    started_at = db.Column(db.DateTime, index=True)
+    duration_min = db.Column(db.Integer, default=0)
+    calories = db.Column(db.Float)
+    avg_hr = db.Column(db.Integer)
+    max_hr = db.Column(db.Integer)
+    distance_m = db.Column(db.Float)
+    steps = db.Column(db.Integer)
+    sets_json = db.Column(db.Text)
+    rpe = db.Column(db.Integer)
+    notes = db.Column(db.String(500))
+    wger_session_id = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessDay(db.Model):
+    """Daily totals from the watch (one row per person per day)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    steps = db.Column(db.Integer)
+    active_kcal = db.Column(db.Float)
+    resting_kcal = db.Column(db.Float)
+    active_min = db.Column(db.Integer)
+    resting_hr = db.Column(db.Integer)
+    sleep_min = db.Column(db.Integer)
+    eaten_kcal = db.Column(db.Float)
+    protein_g = db.Column(db.Float)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('member_name', 'day', name='uq_fitness_day'),)
+
+
+class FitnessWeight(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    kg = db.Column(db.Float, nullable=False)
+    body_fat = db.Column(db.Float)
+    source = db.Column(db.String(12), default='manual')
+    __table_args__ = (db.UniqueConstraint('member_name', 'day', 'source', name='uq_fitness_weight'),)
+
+
+class FitnessRoutine(db.Model):
+    """A saved (custom) workout."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), default='strength')
+    days = db.Column(db.String(60))
+    exercises_json = db.Column(db.Text)
+    made_by = db.Column(db.String(12), default='me')     # me | coach
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FitnessPlan(db.Model):
+    """A training or meal plan Coach Mavae built."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)      # training | meals
+    title = db.Column(db.String(160))
+    phase = db.Column(db.String(120))
+    starts_on = db.Column(db.Date)
+    weeks = db.Column(db.Integer, default=4)
+    body_json = db.Column(db.Text)
+    active = db.Column(db.Boolean, default=True, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessGoal(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    kind = db.Column(db.String(16), default='custom')    # weight | run | sport | habit | custom
+    title = db.Column(db.String(160), nullable=False)
+    unit = db.Column(db.String(16))
+    start_value = db.Column(db.Float)
+    current_value = db.Column(db.Float)
+    target_value = db.Column(db.Float)
+    due = db.Column(db.Date)
+    status = db.Column(db.String(80))
+    done = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessPhoto(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    filename = db.Column(db.String(200), nullable=False)
+    caption = db.Column(db.String(120))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

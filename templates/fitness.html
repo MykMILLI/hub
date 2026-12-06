@@ -175,7 +175,9 @@
         <button class="btn go" type="button" data-fx="start">▶ Start today's workout</button>
         <button class="btn hot" type="button" data-fx="coach">💬 Ask Coach Mavae</button>
         <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
-        <button class="btn" type="button" data-fx="weigh">⚖️ Log weight</button>
+        <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
+        <button class="btn" type="button" data-fx="connect">⚙️ Connect</button>
+        <button class="btn" type="button" data-fx="profile">🩺 Profile</button>
         <select class="btn" id="fxWho" aria-label="Whose fitness" hidden></select>
       </div>
     </section>
@@ -209,7 +211,7 @@
   <!-- ======================= progress charts ======================= -->
   <div class="grid g-2e" style="margin-top:1rem">
     <section class="card">
-      <h2>⚖️ Weight trend <small id="weightRange"></small></h2>
+      <h2><span id="weightTitle">⚖️ Weight trend</span> <small id="weightRange"></small></h2>
       <div style="display:flex;gap:1.2rem;align-items:baseline;margin-top:.5rem;flex-wrap:wrap">
         <span class="delta good" id="weightDelta">–</span><span class="muted" id="weightSub"></span>
       </div>
@@ -368,6 +370,38 @@
   </div>
 </div>
 
+<!-- ======================= my workouts ======================= -->
+<div class="fx-scrim" id="routineSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="My workouts">
+    <h3>My workouts</h3>
+    <p class="sub">Your custom workouts and the ones Coach Mavae made for you.</p>
+    <div id="rtList"></div>
+    <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" data-fx="build">＋ New workout</button></div>
+  </div>
+</div>
+
+<!-- ======================= connections ======================= -->
+<div class="fx-scrim" id="connectSheet" hidden>
+  <div class="fx-sheet" role="dialog" aria-label="Connect">
+    <h3>Connect your watch &amp; wger</h3>
+    <p class="sub">Workouts flow in from your Galaxy Watch, and what you log here is copied to your wger account.</p>
+    <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (Mavae Health app)</h3>
+    <div class="info" id="cnWatch"></div>
+    <div id="cnToken"></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
+    <h3 style="font-size:1.05rem">🏋️ wger</h3>
+    <div class="info" id="cnWger"></div>
+    <div class="row">
+      <label>wger address <input id="cnUrl" placeholder="http://192.168.1.36:8000"></label>
+      <label>Your API key <input id="cnKey" type="password" autocomplete="off" placeholder="wger → Settings → API key"></label>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn go" type="button" id="cnLink">Link wger</button><button class="btn" type="button" id="cnUnlink">Unlink</button></div>
+    <h3 style="font-size:1.05rem;margin-top:1rem">👣 Daily step goal</h3>
+    <div class="row"><label>Steps <input id="cnSteps" type="number" min="1000" max="50000" step="500"></label></div>
+    <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="cnSaveSteps">Save step goal</button></div>
+  </div>
+</div>
+
 <div class="fx-toast" id="fxToast"></div>
 
 <script>
@@ -411,6 +445,7 @@
       d.plan?.phase && `<span class="chip">📈 ${esc(d.plan.phase)}</span>`,
       `<span class="chip">🗓️ ${d.workouts_week}/${d.workouts_goal} workouts this week</span>`,
     ].filter(Boolean).join('');
+    $('weighBtn').hidden = !!d.is_child;
     if (d.photos?.length) $('heroPhoto').style.backgroundImage = `url("${d.photos[0].url}")`;
     if (d.members?.length > 1) {
       $('fxWho').hidden = false;
@@ -448,7 +483,24 @@
     paintWeight(); paintCalories(); paintPlan(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach();
   }
 
+  function paintMinutes() {
+    const days = S.data.week || [], svg = $('weightChart');
+    $('weightTitle').textContent = '⏱️ Minutes moving';
+    const total = days.reduce((a, d) => a + (d.minutes || 0), 0);
+    $('weightDelta').textContent = `${total} min`; $('weightDelta').classList.add('good');
+    $('weightSub').textContent = 'this week · aim for 60 minutes of play every day!'; $('weightRange').textContent = '';
+    const W = 600, H = 210, L = 30, R = 10, T = 12, B = 26, max = Math.max(60, ...days.map((d) => d.minutes || 0));
+    const bw = (W - L - R) / days.length, y = (v) => T + (H - T - B) * (1 - v / max);
+    let g = `<line x1="${L}" x2="${W - R}" y1="${y(60)}" y2="${y(60)}" stroke="#a3e635" stroke-dasharray="6 6"/><text x="${W - R}" y="${y(60) - 6}" text-anchor="end" style="fill:#a3e635">60 min</text>`;
+    days.forEach((d, i) => { const x0 = L + i * bw + bw * .2, w = bw * .6;
+      g += `<rect x="${x0}" y="${y(d.minutes || 0)}" width="${w}" height="${y(0) - y(d.minutes || 0)}" rx="6" fill="${(d.minutes || 0) >= 60 ? '#a3e635' : '#22d3ee'}"/>`
+        + `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle">${new Date(d.day + 'T12:00').toLocaleDateString([], { weekday: 'short' })}</text>`; });
+    svg.innerHTML = g;
+  }
+
   function paintWeight() {
+    if (S.data.is_child) { paintMinutes(); return; }
+    $('weightTitle').textContent = '⚖️ Weight trend';
     const d = S.data, pts = d.weights || [], svg = $('weightChart');
     if (pts.length < 2) { svg.innerHTML = '<text x="300" y="110" text-anchor="middle">Log your weight a few times to see your trend.</text>'; $('weightDelta').textContent = ''; $('weightSub').textContent = ''; return; }
     const vals = pts.map((x) => kgTo(x.kg)), goal = kgTo(d.profile.goal_weight_kg);
@@ -701,13 +753,18 @@
       if (t) openLogger(Object.assign({ kind: 'strength' }, t)); else toast('No workout planned today: build one or ask Coach Mavae.');
     } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
-    else if (what === 'routines') askCoach('Show me my saved workouts');
+    else if (what === 'routines') openRoutines();
+    else if (what === 'connect') openConnect();
+    else if (what === 'profile') openProfile();
     else if (what === 'swap') askCoach('Can you make today’s workout a bit easier? I’m feeling tired.');
     else if (what === 'goal') askCoach('Help me set a new goal');
     else if (what === 'weigh') {
       const v = prompt(`Today's weight (${wUnit()})`); if (!v) return;
       try { await api('/api/fitness/weight', { method: 'POST', body: JSON.stringify({ member: S.data.member, kg: toKg(v) }) }); toast('Logged ⚖️'); load(); } catch (err) { toast(err.message); }
     } else if (what === 'addphoto') $('wallFile').click();
+    else if (what === 'rt-start') { const r = (S.data.routines || []).find((x) => x.id === Number(b.dataset.id)); if (r) { $('routineSheet').hidden = true; openLogger({ title: r.name, kind: r.kind, focus: r.days ? `Usually ${r.days}` : '', exercises: r.exercises }); } }
+    else if (what === 'rt-edit') { const r = (S.data.routines || []).find((x) => x.id === Number(b.dataset.id)); if (r) { $('routineSheet').hidden = true; openBuilder(r); } }
+    else if (what === 'rt-del') { if (!confirm('Delete this workout?')) return; try { await api(`/api/fitness/routines/${b.dataset.id}/delete`, { method: 'POST', body: '{}' }); toast('Deleted'); await load(); openRoutines(); } catch (err) { toast(err.message); } }
   });
   $('wallFile').addEventListener('change', async () => {
     const f = $('wallFile').files[0]; if (!f) return;
@@ -715,6 +772,45 @@
     try { await api('/api/fitness/photos', { method: 'POST', body: fd }); toast('Added to your wall'); load(); } catch (err) { toast(err.message); }
     $('wallFile').value = '';
   });
+  // ------------------------------------------------------------------ my workouts
+  function openRoutines() {
+    const list = S.data.routines || [];
+    $('rtList').innerHTML = list.length ? list.map((r) => `<div class="wk"><div class="ic">${ICON[r.kind] || '💪'}</div>
+      <div><b>${esc(r.name)}</b><div class="meta">${r.exercises.length} exercises${r.days ? ` · ${esc(r.days)}` : ''}${r.made_by === 'coach' ? ' · ✨ by Coach Mavae' : ''}</div></div>
+      <div style="display:flex;gap:.3rem"><button class="btn go" type="button" data-fx="rt-start" data-id="${r.id}">▶</button><button class="btn" type="button" data-fx="rt-edit" data-id="${r.id}">✎</button><button class="btn" type="button" data-fx="rt-del" data-id="${r.id}">✕</button></div></div>`).join('')
+      : '<p class="muted">No saved workouts yet. Build one, or ask Coach Mavae to make one for you.</p>';
+    $('routineSheet').hidden = false;
+  }
+
+  // ------------------------------------------------------------------ connections
+  function paintConnect(c) {
+    $('cnWatch').innerHTML = c.watch.linked
+      ? `Connected${c.watch.last_sync ? `, last sync ${esc(new Date(c.watch.last_sync + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : ' (waiting for the first sync)'}. Code ends in …${esc(c.watch.hint)}.`
+      : 'Install the Mavae Health app on your phone, tap <b>Make a sync code</b>, and paste the code into the app. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
+    $('cnWger').textContent = c.wger.linked ? `Linked to ${c.wger.url}. Workouts and weigh-ins you log here are copied to wger.` : 'Paste your wger address and your API key (in wger: your name → Settings → API key).';
+    $('cnUrl').value = c.wger.url || $('cnUrl').value; $('cnSteps').value = c.step_goal || 8000;
+  }
+  async function openConnect() {
+    $('cnToken').innerHTML = ''; $('cnKey').value = '';
+    try { paintConnect(await api('/api/fitness/settings')); } catch (err) { toast(err.message); }
+    $('connectSheet').hidden = false;
+  }
+  async function connectAction(body) {
+    try { const r = await api('/api/fitness/settings', { method: 'POST', body: JSON.stringify(body) }); paintConnect(r); if (r.message) toast(r.message); return r; }
+    catch (err) { toast(err.message); return null; }
+  }
+  $('cnMake').addEventListener('click', async () => {
+    const r = await connectAction({ action: 'watch_token' }); if (!r) return;
+    $('cnToken').innerHTML = `<div class="calc" style="grid-template-columns:1fr"><div><small>Server</small><b style="font-size:1rem;word-break:break-all">${esc(r.sync_url)}</b></div>
+      <div><small>Sync code (shown once)</small><b style="font-size:1rem;word-break:break-all" id="cnCode">${esc(r.token)}</b></div>
+      <div><button class="btn" type="button" id="cnCopy">📋 Copy code</button></div></div>`;
+    $('cnCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.token); toast('Copied'); } catch (_) { toast('Select the code and copy it'); } };
+  });
+  $('cnRevoke').addEventListener('click', () => { if (confirm('Stop syncing from the watch? The app will need a new code.')) connectAction({ action: 'watch_revoke' }); });
+  $('cnLink').addEventListener('click', async () => { const r = await connectAction({ action: 'wger_link', wger_url: $('cnUrl').value.trim(), wger_key: $('cnKey').value.trim() }); if (r) { $('cnKey').value = ''; load(); } });
+  $('cnUnlink').addEventListener('click', () => connectAction({ action: 'wger_unlink' }));
+  $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
+
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });
   window.FitnessPage = { openProfile, openBuilder, openLogger, reload: load };
   load();

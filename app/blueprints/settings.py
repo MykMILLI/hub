@@ -217,6 +217,7 @@ APP_MODULE_LABELS = {
     'photos': 'Family Photos',
     'home_assistant': 'Home Assistant',
     'cameras': 'Cameras',
+    'fitness': 'Fitness',
     'settings': 'Settings',
 }
 
