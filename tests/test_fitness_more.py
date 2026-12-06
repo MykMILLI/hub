@@ -492,10 +492,14 @@ def test_coach_explains_why_it_could_not_answer(app, monkeypatch):
 def test_watch_a_game_finds_every_channel_carrying_it():
     from app.blueprints.tv import match_broadcasts
     chs = [{'key': str(i), 'id': '', 'title': t, 'group': '', 'logo': '', 'source': 'x'} for i, t in enumerate(
-        ['US: ESPN 2 HD', 'ESPN2', 'ESPNews', 'US| ION Television HD', 'Nation TV', 'ABC (WABC) New York', 'Fox Sports 1 HD', 'Abcd Kids'])]
+        ['US: ESPN 2 HD', 'ESPN2', 'ESPNews', 'US| ION Television HD', 'Nation TV', 'ABC (WABC) New York', 'ABC 5 Cleveland (WEWS)',
+         'Fox Sports 1 HD', 'Abcd Kids', 'US: WOIO CBS 19', 'CBS (WCBS) New York', 'US: FOX HD', 'FOX (WNYW) New York'])]
     assert [c['title'] for c in match_broadcasts(chs, ['ESPN2'])] == ['US: ESPN 2 HD', 'ESPN2']
     assert [c['title'] for c in match_broadcasts(chs, ['ION'])] == ['US| ION Television HD']           # not "Nation TV"
-    assert [c['title'] for c in match_broadcasts(chs, ['ABC'])] == ['ABC (WABC) New York']              # not "Abcd Kids"
+    assert [c['title'] for c in match_broadcasts(chs, ['ABC'])] == ['ABC 5 Cleveland (WEWS)']          # Cleveland only, not New York
+    assert [c['title'] for c in match_broadcasts(chs, ['CBS'])] == ['US: WOIO CBS 19']                 # by call sign
+    assert [c['title'] for c in match_broadcasts(chs, ['FOX'])] == ['US: FOX HD']                      # no Cleveland FOX: the national feed only
+    assert [c['title'] for c in match_broadcasts(chs, ['ABC', 'ESPN2'])][0] == 'ABC 5 Cleveland (WEWS)'
     assert match_broadcasts(chs, ['FS1'])[0]['network'] == 'FS1'
 
 
@@ -531,3 +535,48 @@ def test_coach_answers_from_the_background_thread(app, monkeypatch):
     assert sent['member']['name'] == 'Mykal'
     with app.app_context():
         assert FitnessPlan.query.filter_by(member_name='Mykal', title='4-week strength').first()
+
+
+
+def test_movies_shows_and_playlists_from_millitop(app, monkeypatch):
+    from app.blueprints import tv
+    calls = []
+
+    def bridge(member, path, body=None, timeout=60, fetch=None):
+        calls.append(path)
+        if path == '/api/hub/tv/vod':
+            return {'movies': [{'id': '9', 'title': 'Moana', 'group': 'Family', 'poster': 'https://p/m.jpg', 'url': 'https://vod.example/movie/u/p/9.mp4', 'source': 'IPTV', 'sid': 's1'}],
+                    'shows': [{'id': 'm3u-show:bluey|Kids', 'title': 'Bluey', 'group': 'Kids', 'source': 'IPTV', 'sid': 's1',
+                               'seasons': [{'season': 1, 'episodes': [{'id': 'a', 'episode': 1, 'title': 'Magic Xylophone', 'url': 'https://vod.example/s/1.mp4'},
+                                                                      {'id': 'b', 'episode': 2, 'title': 'Hospital', 'url': 'https://vod.example/s/2.mp4'}]}]},
+                              {'id': 'xtream-series:7', 'title': 'The Office', 'group': 'Comedy', 'source': 'IPTV', 'sid': 's1', 'xtream': '7'}],
+                    'sources': [{'id': 's1', 'name': 'IPTV', 'movies': 1, 'shows': 2}]}, ''
+        if path == '/api/hub/tv/series':
+            return {'seasons': [{'season': 2, 'episodes': [{'id': '22', 'episode': 5, 'title': 'Halloween', 'url': 'https://vod.example/series/u/p/22.mkv'}]}]}, ''
+        if path == '/api/hub/tv/playlists':
+            return {'playlists': [{'id': 'p1', 'name': 'Treadmill TV', 'profile': 'Mykal', 'items': [
+                {'type': 'movie', 'title': 'Creed', 'url': 'https://vod.example/movie/u/p/3.mp4', 'source': 'IPTV'},
+                {'type': 'series', 'title': 'Bluey', 'source': 'IPTV'},
+                {'type': 'episode', 'title': 'Gone', 'source': 'IPTV'}]}]}, ''
+        return None, 'nope'
+    monkeypatch.setattr(tv, '_bridge_post', bridge)
+    monkeypatch.setattr(tv, 'load_channels', lambda member, refresh=False, fetch=None: {'channels': [], 'by_key': {}, 'error': '', 'sources': []})
+    tv._VOD.update(at=0.0, movies=[], shows=[], by_key={}, hosts=set())
+    tv._PLAYLISTS.update(at=0.0, lists=[], by_key={}, hosts=set())
+    c = signed_in(app, 'Mykal')
+    m = c.get('/api/tv/vod?kind=movies&q=moana').get_json()
+    assert m['results'][0]['title'] == 'Moana' and 'url' not in m['results'][0]          # addresses stay on the server
+    w = c.get(f"/api/tv/watch/{m['results'][0]['key']}").get_json()
+    assert w['kind'] == 'movie' and w['file'].startswith('/api/tv/s?') and not w['hls']
+    shows = c.get('/api/tv/vod?kind=shows&group=Kids').get_json()['results']
+    bluey = c.get(f"/api/tv/show/{shows[0]['key']}").get_json()
+    assert [e['episode'] for e in bluey['seasons'][0]['episodes']] == [1, 2]
+    ep = c.get(f"/api/tv/watch/{bluey['seasons'][0]['episodes'][1]['key']}").get_json()
+    assert ep['channel']['title'] == 'Bluey · S1 E2 · Hospital'
+    office = [s for s in c.get('/api/tv/vod?kind=shows&q=office').get_json()['results']][0]
+    seasons = c.get(f"/api/tv/show/{office['key']}").get_json()['seasons']
+    assert seasons[0]['season'] == 2 and '/api/hub/tv/series' in calls                  # Xtream episodes fetched on demand
+    lists = c.get('/api/tv/playlists').get_json()['playlists']
+    items = lists[0]['items']
+    assert [i['kind'] for i in items] == ['movie', 'series'] and items[1]['show'] == shows[0]['key']   # the unplayable one is left out
+    assert c.get(f"/api/tv/watch/{items[0]['key']}").get_json()['file']

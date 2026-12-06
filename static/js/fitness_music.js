@@ -80,17 +80,19 @@
   const sheet = document.createElement('div');
   sheet.className = 'fx-scrim'; sheet.id = 'musicSheet'; sheet.hidden = true;
   sheet.innerHTML = `<div class="fx-sheet" role="dialog" aria-label="Workout music"><h3>🎵 Music &amp; 📺 TV</h3><p class="sub" id="muSub">Your own music, picked by Mavae for the workout.</p>
-    <div class="food-tabs" id="muTabs"><button type="button" data-tab="mix">✨ Mavae's mix</button><button type="button" data-tab="mine">📚 My playlists</button><button type="button" data-tab="search">🔎 Search</button><button type="button" data-tab="queue">🎶 Up next <span id="muQCount"></span></button><button type="button" data-tab="tv">📺 Live TV</button></div>
+    <div class="food-tabs" id="muTabs"><button type="button" data-tab="mix">✨ Mavae's mix</button><button type="button" data-tab="mine">📚 My playlists</button><button type="button" data-tab="search">🔎 Search</button><button type="button" data-tab="queue">🎶 Up next <span id="muQCount"></span></button><button type="button" data-tab="tv">📺 TV</button></div>
     <div id="muPane"></div>
     <div class="foot"><button class="btn" type="button" data-close>Close</button><span id="muFoot"></span></div></div>`;
   document.body.appendChild(sheet);
-  sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) { sheet.hidden = true; stopTv(); } });
+  sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) close(); });
+  // Closing the pop-up while something plays docks it on the dashboard (static/js/fitness_tv.js).
+  function close() { sheet.hidden = true; window.FitnessTV?.leave(); }
   $('muTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
 
   async function open(tabName) {
     if (typeof tabName === 'string') st.tab = tabName;
     sheet.hidden = false;
-    if (st.tab === 'tv') { $('muTabs').hidden = false; $('muSub').textContent = 'Every channel from MILLITOP TV, right here.'; return tab('tv'); }
+    if (st.tab === 'tv') { $('muTabs').hidden = false; $('muSub').textContent = 'Live TV, movies, shows and playlists from MILLITOP TV. Close this and it keeps playing on your dashboard.'; return tab('tv'); }
     try { st.status = await api('/api/music/status'); } catch (err) { $('muPane').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
     if (!st.status.linked) return linkForm();
     $('muTabs').hidden = false; $('muSub').textContent = `Signed in as ${st.status.username}. Playlists Mavae saves show up in MILLITOP TV too.`;
@@ -115,11 +117,11 @@
     st.tab = name;
     $('muTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
     $('muFoot').innerHTML = '';
-    if (name !== 'tv') stopTv();
+    if (name !== 'tv') window.FitnessTV?.leave();
     if (name === 'mix') return mixPane();
     if (name === 'mine') return minePane();
     if (name === 'queue') return queuePane();
-    if (name === 'tv') return tvPane();
+    if (name === 'tv') return window.FitnessTV?.pane();
     return searchPane();
   }
 
@@ -246,101 +248,6 @@
     };
   }
 
-  // ---------------------------------------------------------------- Live TV
-  const tv = { data: null, group: '', q: '', hls: null, ts: null, key: null };
-  const loadScript = (src) => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s2 = document.createElement('script'); s2.src = src; s2.onload = ok; s2.onerror = no; document.head.appendChild(s2); });
-  function stopTv() {
-    try { tv.hls?.destroy(); } catch (_) {} try { tv.ts?.destroy(); } catch (_) {}
-    tv.hls = tv.ts = null; const v = $('tvVideo'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
-  }
-  async function tvPane(refresh) {
-    $('muFoot').innerHTML = '';
-    $('muPane').innerHTML = `<div id="tvPlayer"></div><input class="pf-other" id="tvQ" placeholder="Search channels: ESPN, news, cartoons…" style="width:100%" autocomplete="off" value="${esc(tv.q)}">
-      <div class="tv-groups" id="tvGroups"></div><div id="tvList"><p class="muted">Loading channels from MILLITOP TV…</p></div>`;
-    let t = null;
-    $('tvQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { tv.q = $('tvQ').value.trim(); tv.group = ''; loadTv(); }, 300); };
-    $('tvGroups').onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; tv.group = tv.group === b.dataset.g ? '' : b.dataset.g; loadTv(); };
-    $('tvList').onclick = async (e) => {
-      const fav = e.target.closest('[data-fav]'), ch = e.target.closest('[data-ch]');
-      if (fav) { e.stopPropagation(); try { const r = await api('/api/tv/favorite', { method: 'POST', body: JSON.stringify({ key: fav.dataset.fav }) }); toast(r.favorite ? 'Added to favorites ⭐' : 'Removed from favorites'); loadTv(); } catch (err) { toast(err.message); } return; }
-      if (ch) watch(ch.dataset.ch);
-    };
-    if (tv.game) return loadGame();
-    if (tv.key) watch(tv.key, true);
-    loadTv(refresh);
-  }
-  // 🏆 Watch a live game from the Game Day scoreboard: every channel carrying it, best match playing.
-  async function loadGame() {
-    const g = tv.game;
-    $('tvGroups').innerHTML = '';
-    $('tvQ').placeholder = 'Search all channels…';
-    $('tvQ').oninput = () => { tv.game = null; tv.q = $('tvQ').value.trim(); tv.group = ''; loadTv(); };
-    $('tvList').innerHTML = `<p class="muted">Finding ${esc(g.channels.join(' / ') || 'the game')} in your channels…</p>`;
-    let r;
-    try { r = await api(`/api/tv/match?${g.channels.map((n) => `n=${encodeURIComponent(n)}`).join('&')}`); }
-    catch (err) { $('tvList').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
-    const head = `<div class="tv-game"><b>🏆 ${esc(g.title)}</b> <small>${esc(g.league)}${g.channels.length ? ` · on ${esc(g.channels.join(' / '))}` : ''}</small>
-      <button class="linkish" type="button" id="tvAll">All channels ›</button></div>`;
-    if (!r.results.length) {
-      $('tvList').innerHTML = head + `<p class="muted">${esc(r.error || (g.channels.length ? `None of your channels look like ${g.channels.join(' or ')}. It may be on a streaming app, or a local channel with another name. Search above to look yourself.` : "The scoreboard doesn't list a channel for this game. Search above."))}</p>`;
-    } else {
-      const card = (c) => `<div class="ch ${tv.key === c.key ? 'on' : ''}" data-ch="${esc(c.key)}" title="${esc(c.title)}">
-        ${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=ph>📺</div>'">` : '<div class="ph">📺</div>'}<b>${esc(c.title)}</b><small>${esc(c.network)}${c.source ? ` · ${esc(c.source)}` : ''}</small></div>`;
-      $('tvList').innerHTML = head + `<div class="tv-sec">${r.results.length} channel${r.results.length === 1 ? '' : 's'} showing it. Tap another to switch if one won't play.</div><div class="chs">${r.results.map(card).join('')}</div>`;
-      if (!r.results.some((c) => c.key === tv.key)) watch(r.results[0].key);
-    }
-    $('tvAll').onclick = () => { tv.game = null; tv.q = ''; $('tvQ').placeholder = 'Search channels: ESPN, news, cartoons…'; loadTv(); };
-  }
-  async function loadTv(refresh) {
-    const q = new URLSearchParams(); if (tv.q) q.set('q', tv.q); if (tv.group) q.set('group', tv.group); if (refresh) q.set('refresh', '1');
-    try { tv.data = await api(`/api/tv/channels?${q}`); } catch (err) { $('tvList').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
-    const d = tv.data, favKeys = new Set(d.favorites.map((f) => f.key));
-    $('tvGroups').innerHTML = d.groups.slice(0, 24).map((g) => `<button type="button" data-g="${esc(g.name)}" class="${tv.group === g.name ? 'on' : ''}">${esc(g.name)} <small>${g.count}</small></button>`).join('');
-    const card = (c) => `<div class="ch ${tv.key === c.key ? 'on' : ''}" data-ch="${esc(c.key)}" title="${esc(c.title)}"><button type="button" class="fav ${favKeys.has(c.key) ? 'on' : ''}" data-fav="${esc(c.key)}" aria-label="Favorite">⭐</button>
-      ${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=ph>📺</div>'">` : '<div class="ph">📺</div>'}<b>${esc(c.title)}</b><small>${esc(c.group || c.source || '')}</small></div>`;
-    if (!d.count) { $('tvList').innerHTML = `<p class="muted">${esc(d.error || 'No channels yet. Add a Live TV source in MILLITOP TV (Settings → Live TV), then come back.')}</p>`; return; }
-    if (tv.q || tv.group) {
-      $('tvList').innerHTML = d.results.length ? `<div class="tv-sec">${d.results.length}${d.results.length === 60 ? '+' : ''} channels</div><div class="chs">${d.results.map(card).join('')}</div>` : '<p class="muted">No channels match that. Try another word.</p>';
-    } else {
-      $('tvList').innerHTML = (d.favorites.length ? `<div class="tv-sec">⭐ Favorites</div><div class="chs">${d.favorites.map(card).join('')}</div>` : '')
-        + (d.recent.length ? `<div class="tv-sec">🕘 Recently watched</div><div class="chs">${d.recent.map(card).join('')}</div>` : '')
-        + `<p class="muted" style="margin-top:.7rem">${d.count.toLocaleString()} channels. Search above or pick a category.${d.sources?.some((x) => x.error) ? ` (Couldn't load: ${esc(d.sources.filter((x) => x.error).map((x) => x.name).join(', '))}.)` : ''} <button class="linkish" type="button" id="tvRefresh">↻ Refresh list</button></p>`;
-      const rf = $('tvRefresh'); if (rf) rf.onclick = () => loadTv(true);
-    }
-  }
-  async function watch(key, quiet) {
-    let w;
-    try { w = await api(`/api/tv/watch/${encodeURIComponent(key)}`); } catch (err) { if (!quiet) toast(err.message); return; }
-    tv.key = key; st.audio.pause();
-    $('tvPlayer').innerHTML = `<div class="tv-player"><video id="tvVideo" controls playsinline autoplay></video><div class="tv-bar"><b>📺 ${esc(w.channel.title)}</b>
-      <span class="acts"><button class="btn sm" type="button" id="tvFs">⛶ Full screen</button><a class="btn sm" href="${esc(w.open_url)}" target="_blank" rel="noopener" style="text-decoration:none">Open in MILLITOP TV ↗</a><button class="btn sm" type="button" id="tvStop">■ Stop</button></span></div></div>`;
-    $('tvStop').onclick = () => { stopTv(); tv.key = null; $('tvPlayer').innerHTML = ''; };
-    $('tvFs').onclick = () => { const v = $('tvVideo'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); };
-    document.querySelectorAll('.ch.on').forEach((x) => x.classList.remove('on'));
-    document.querySelector(`.ch[data-ch="${CSS.escape(key)}"]`)?.classList.add('on');
-    stopTv(); const v = $('tvVideo');
-    const fallback = async () => {
-      if (!w.ts) { toast("That channel won't play here. Try Open in MILLITOP TV."); return; }
-      try { await loadScript('https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js');
-        if (!window.mpegts?.isSupported()) throw new Error('unsupported');
-        tv.ts = window.mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(w.ts, location.href).href }, { enableWorker: true, liveBufferLatencyChasing: true });
-        tv.ts.attachMediaElement(v); tv.ts.load(); tv.ts.play();
-      } catch (_) { toast("That channel won't play in this browser. Try Open in MILLITOP TV."); }
-    };
-    if (w.hls) {
-      if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = w.hls; v.onerror = () => { v.onerror = null; fallback(); }; v.play().catch(() => {}); return; }
-      try {
-        await loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js');
-        if (window.Hls?.isSupported()) {
-          tv.hls = new window.Hls({ lowLatencyMode: true, backBufferLength: 30 });
-          tv.hls.on(window.Hls.Events.ERROR, (_e, data) => { if (data.fatal) { try { tv.hls.destroy(); } catch (_) {} tv.hls = null; fallback(); } });
-          tv.hls.loadSource(w.hls); tv.hls.attachMedia(v); v.play().catch(() => {}); return;
-        }
-      } catch (_) { /* fall through */ }
-    }
-    fallback();
-  }
-
   // ---------------------------------------------------------------- the player
   const bar = document.createElement('div');
   bar.className = 'mu-player'; bar.hidden = true;
@@ -348,7 +255,7 @@
     <div class="ctl"><button type="button" id="mpPrev" aria-label="Previous">⏮</button><button type="button" id="mpPlay" aria-label="Play or pause">⏸</button><button type="button" id="mpNext" aria-label="Next">⏭</button><button type="button" id="mpOpen" aria-label="Open music">🎵</button><button type="button" id="mpClose" aria-label="Stop">✕</button></div>`;
   document.body.appendChild(bar);
   const a = st.audio; a.preload = 'auto';
-  function play(list, i) { stopTv(); st.queue = list.slice(); go(i); }
+  function play(list, i) { window.FitnessTV?.pause(); st.queue = list.slice(); go(i); }
   function go(i) {
     if (i < 0 || i >= st.queue.length) { a.pause(); $('mpPlay').textContent = '▶'; return; }
     st.i = i; const s = st.queue[i];
@@ -381,8 +288,9 @@
 
   document.addEventListener('fitness:action', (e) => {
     if (e.detail.what === 'music') open(st.tab === 'tv' ? 'mix' : undefined);
-    if (e.detail.what === 'tv') { tv.game = null; open('tv'); }
-    if (e.detail.what === 'watchgame') { tv.game = e.detail.game; open('tv'); }
+    if (e.detail.what === 'tv') { window.FitnessTV?.reset(); open('tv'); }
+    if (e.detail.what === 'watchgame') { window.FitnessTV?.watchGame(e.detail.game); open('tv'); }
   });
+  window.FitnessMusic = { open, close, pause: () => a.pause() };
   if (new URLSearchParams(location.search).get('music')) setTimeout(open, 400);
 })();
