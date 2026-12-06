@@ -404,3 +404,16 @@ This workflow is what made it possible to build a lot quickly without breaking t
   - Shows live games, today's games before start (time + TV channel), and finals up to ~a day old. Women's leagues first: WNBA, NWSL, NCAA women's basketball / volleyball / softball, WSL, UWCL; then NFL, NBA, MLB, NHL, MLS, college football, men's college basketball.
   - Routes: `GET /api/sports/leagues`, `GET /api/sports/teams?league=&q=`, `POST /api/sports/follow {league, team_id, follow}` (40 max), `GET /api/sports/scores?tz=<getTimezoneOffset>`. ⚙ opens the team picker; the row refreshes every minute and only scrolls when it overflows.
   - ESPN's feed is unofficial; if a league's shape changes it just shows no games rather than breaking the page.
+
+## 15. STATUS NOW / OPEN WORK (updated Dec 6, 2026, 12:00 ET) — start here
+
+**Deployed state (as far as we know):**
+- Hub: master `d67a88c` (sections 10–14 plus the profile equipment fix). The owner was re-running the Hub deploy one-liner after one test failure that `d67a88c` fixed.
+- MILLITOP: committed locally on the owner's PC as `f7434d0` on `feat/mavae-drive` (food reader, `hub-tv-routes.mjs`, logos in `live-tv-routes.mjs`, equipment rule in `mavae-coach.mjs`, Mavae Health app changes). **It could not be pushed from the agent's side** (the device VM's proxy blocks GitHub). The owner runs: `cd C:\clones\MILLITOPTV; git push origin feat/mavae-drive; ./tools/web-deploy/deploy-web-app.ps1`. Until that's deployed, Hub Live TV shows "MILLITOP TV needs its latest update" and the coach doesn't know about equipment.
+
+**Owner's open requests (Dec 6, 11:56 ET), in the order being worked:**
+1. **Coach Mavae makes no workouts or plans ("it never loads") and custom workouts don't save.** Highest priority. Trace `/api/fitness/coach*` and plan routes in `app/blueprints/fitness.py` → MILLITOP `mavae-coach.mjs` (`/api/hub/mavae/coach`), and the custom workout save path in `templates/fitness.html` (`lgSave` / custom builder) → `/api/fitness/workouts`. Check the Hub container logs (`docker logs homehub-prod`) and MILLITOP dashboard logs for the real error.
+2. **Scores look like scoreboards, not a second scrolling ticker.** Replace the scrolling 🏆 GAME DAY row with a static row of small scoreboard tiles (swipe/scroll sideways if there are many).
+3. **Tap a live game → watch it.** Open the Music & TV pop-up on the TV tab, search the channel list for the game's broadcast names (`game.tv`, e.g. "ESPN2", "ION") and list every match so the viewer can switch between them.
+
+See the sections below this one as they're added for what got finished.
