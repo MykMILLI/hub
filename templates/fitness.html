@@ -155,6 +155,31 @@
   .fx-sheet .setgrid .done { border-radius: .6rem; border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; height: 2.3rem; cursor: pointer; font-weight: 900; }
   .fx-sheet .setgrid .done.on { background: #a3e635; color: #0b1a05; border-color: #a3e635; }
   .fx-sheet .timer { font-size: 2.4rem; font-weight: 900; text-align: center; color: #a3e635; letter-spacing: .04em; }
+  .fx-scrim [hidden] { display: none !important; }
+  .fx-sheet.pf { width: min(52rem, 100%); }
+  .pf-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+  .pf-count { font-weight: 900; color: #a3e635; white-space: nowrap; }
+  .pf-q { font-weight: 800; margin: 1rem 0 .45rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .pf-q small { color: #94a3b8; font-weight: 600; }
+  .pf-read { margin-left: auto; font-size: 1.25rem; color: #a3e635; font-variant-numeric: tabular-nums; }
+  .pf-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0 1rem; }
+  .pf-date { width: 100%; display: flex; align-items: center; gap: .8rem; text-align: left; border: 1px solid rgba(148,163,184,.25); background: #1b2338; color: #eef2ff; border-radius: 1rem; padding: .85rem 1rem; cursor: pointer; font: inherit; font-weight: 800; font-size: 1.05rem; }
+  .pf-date small { color: #94a3b8; font-weight: 700; font-size: .85rem; }
+  .pf-date b { margin-left: auto; font-size: 1.3rem; }
+  .pf-hidden-date { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .seg { display: flex; flex-wrap: wrap; gap: .3rem; background: #141a2b; border: 1px solid rgba(148,163,184,.2); border-radius: 999px; padding: .25rem; }
+  .seg button { flex: 1 1 auto; border: 0; background: transparent; color: #cbd5e1; border-radius: 999px; padding: .55rem .8rem; font: inherit; font-weight: 800; cursor: pointer; min-width: 2.6rem; }
+  .seg button.on { background: linear-gradient(135deg, #a3e635, #4ade80); color: #0b1a05; }
+  .pf-slide { display: flex; align-items: center; gap: .6rem; }
+  .pf-slide input[type=range] { flex: 1; accent-color: #a3e635; height: 2rem; background: transparent; border: 0; padding: 0; }
+  .pf-slide .step { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; font-size: 1.3rem; font-weight: 900; cursor: pointer; flex: 0 0 auto; }
+  .pf-skip { display: inline-flex !important; grid-auto-flow: column; gap: .35rem; align-items: center; font-weight: 700; color: #94a3b8; margin-left: auto; }
+  .pf-skip input { width: auto; }
+  .fx-sheet .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .fx-sheet .chip { border: 1px solid rgba(148,163,184,.3); background: #1b2338; color: #eef2ff; border-radius: 999px; padding: .45rem .85rem; font: inherit; font-weight: 700; cursor: pointer; }
+  .fx-sheet .chip.on { background: rgba(163,230,53,.18); border-color: #a3e635; color: #d9f99d; }
+  .pf-other { margin-top: .5rem; }
+  .fx-sheet .opt b { font-size: 1rem; }
   .fx-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1e293b; color: #fff; padding: .65rem 1.1rem; border-radius: 999px; font-weight: 700; z-index: 90; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .fx-toast.show { opacity: 1; }
 </style>
@@ -271,65 +296,85 @@
 
 <!-- ======================= health profile ======================= -->
 <div class="fx-scrim" id="profileSheet" hidden>
-  <div class="fx-sheet" role="dialog" aria-label="Health profile">
-    <h3 id="pfTitle">Your health profile</h3>
-    <p class="sub">So your calories, plans and meals are built for <em>your</em> body. Only you and Coach Mavae see this.</p>
+  <div class="fx-sheet pf" role="dialog" aria-label="Health profile">
+    <div class="pf-head">
+      <div><h3 id="pfTitle">Your health profile</h3><p class="sub">Tap to answer. Your calories, plans and meals are built on this. Only you and Coach Mavae see it.</p></div>
+      <div class="pf-count" id="pfCount">1 / 4</div>
+    </div>
     <div class="steps" id="pfSteps"><i></i><i></i><i></i><i></i></div>
 
+    <!-- 1. about you -->
     <div data-step="0">
-      <div class="row">
-        <label>Birthday <input type="date" id="pfBirth"></label>
-        <label>Sex (for calorie math) <select id="pfSex"><option value="">Choose…</option><option value="female">Female</option><option value="male">Male</option></select></label>
-        <label>Units <select id="pfUnits"><option value="imperial">lb · ft/in · mi</option><option value="metric">kg · cm · km</option></select></label>
+      <div class="pf-q">🎂 Birthday</div>
+      <button type="button" class="pf-date" id="pfBirthBtn"><span id="pfBirthText">Pick your birthday</span><small id="pfBirthAge"></small><b>📅</b></button>
+      <input type="date" id="pfBirth" class="pf-hidden-date" tabindex="-1" aria-hidden="true">
+      <div class="pf-two">
+        <div><div class="pf-q">Body <small>(for the calorie formula)</small></div><div class="seg" data-seg="sex"><button type="button" data-v="female">♀ Female</button><button type="button" data-v="male">♂ Male</button></div></div>
+        <div><div class="pf-q">Units</div><div class="seg" data-seg="units"><button type="button" data-v="imperial">lb · ft · mi</button><button type="button" data-v="metric">kg · cm · km</button></div></div>
       </div>
-      <div class="row">
-        <label>Height <span style="display:flex;gap:.4rem"><input type="number" id="pfFt" min="3" max="8" placeholder="ft"><input type="number" id="pfIn" min="0" max="11" placeholder="in"><input type="number" id="pfCm" min="90" max="250" placeholder="cm" hidden></span></label>
-        <label>Weight now <input type="number" id="pfWeight" step="0.1" placeholder="lb"></label>
-        <label>Body fat % <small class="muted">(optional)</small> <input type="number" id="pfBf" step="0.1" min="3" max="60"></label>
-      </div>
-      <label style="margin-bottom:.4rem">How active are you outside workouts?</label>
+      <div class="pf-q">📏 Height <b class="pf-read" id="pfHeightRead"></b></div>
+      <div class="pf-slide"><button type="button" class="step" data-nudge="height" data-by="-1">−</button><input type="range" id="pfHeight" min="120" max="215" step="1"><button type="button" class="step" data-nudge="height" data-by="1">＋</button></div>
+      <div class="pf-q">⚖️ Weight now <b class="pf-read" id="pfWeightRead"></b></div>
+      <div class="pf-slide"><button type="button" class="step" data-nudge="weight" data-by="-1">−</button><input type="range" id="pfWeight" min="30" max="230" step="0.1"><button type="button" class="step" data-nudge="weight" data-by="1">＋</button></div>
+      <div class="pf-q">Body fat <b class="pf-read" id="pfBfRead"></b> <label class="pf-skip"><input type="checkbox" id="pfBfKnown"> I know it</label></div>
+      <div class="pf-slide" id="pfBfRow" hidden><input type="range" id="pfBf" min="5" max="50" step="0.5"></div>
+      <div class="pf-q">🚶 How active is your day (outside workouts)?</div>
       <div class="opts" id="pfActivity"></div>
     </div>
 
+    <!-- 2. goal -->
     <div data-step="1" hidden>
-      <label style="margin-bottom:.4rem">What's your main goal?</label>
+      <div class="pf-q">🎯 Main goal</div>
       <div class="opts" id="pfGoal"></div>
-      <div class="row" id="pfGoalMore">
-        <label>Goal weight <input type="number" id="pfGoalWeight" step="0.1" placeholder="lb"></label>
-        <label>By <input type="date" id="pfGoalDate"></label>
-        <label>Sport (if training for one) <input id="pfSport" placeholder="e.g. soccer, basketball, 5K"></label>
+      <div id="pfGoalWeightBox">
+        <div class="pf-q">Goal weight <b class="pf-read" id="pfGoalWeightRead"></b></div>
+        <div class="pf-slide"><button type="button" class="step" data-nudge="goalweight" data-by="-1">−</button><input type="range" id="pfGoalWeight" min="30" max="230" step="0.5"><button type="button" class="step" data-nudge="goalweight" data-by="1">＋</button></div>
       </div>
-      <div class="row">
-        <label>Experience <select id="pfExp"><option value="new">New to training</option><option value="some">Some experience (under 1 yr)</option><option value="regular">Train regularly (1–3 yrs)</option><option value="advanced">Advanced (3+ yrs)</option></select></label>
-        <label>Days a week you can train <select id="pfDays"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
-        <label>Minutes per session <select id="pfMins"><option>20</option><option>30</option><option selected>45</option><option>60</option><option>75</option><option>90</option></select></label>
+      <div class="pf-q">📅 Target date <small>(optional)</small></div>
+      <button type="button" class="pf-date" id="pfGoalDateBtn"><span id="pfGoalDateText">No date: go at a steady pace</span><small id="pfGoalDateHint"></small><b>📅</b></button>
+      <input type="date" id="pfGoalDate" class="pf-hidden-date" tabindex="-1" aria-hidden="true">
+      <div id="pfSportBox">
+        <div class="pf-q">⚽ Sport or event</div>
+        <div class="chips" data-multi="sport" data-single="1"></div>
+        <input class="pf-other" id="pfSportOther" placeholder="Something else? e.g. hockey, half marathon">
       </div>
-      <div class="row"><label>Equipment you have <input id="pfEquip" placeholder="e.g. dumbbells, bands, pull-up bar, full gym"></label></div>
+      <div class="pf-q">💪 Training experience</div>
+      <div class="seg" data-seg="experience"><button type="button" data-v="new">New</button><button type="button" data-v="some">Under 1 yr</button><button type="button" data-v="regular">1–3 yrs</button><button type="button" data-v="advanced">3+ yrs</button></div>
+      <div class="pf-two">
+        <div><div class="pf-q">Days a week</div><div class="seg dots7" data-seg="days"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="7">7</button></div></div>
+        <div><div class="pf-q">Minutes each time</div><div class="seg" data-seg="minutes"><button type="button" data-v="20">20</button><button type="button" data-v="30">30</button><button type="button" data-v="45">45</button><button type="button" data-v="60">60</button><button type="button" data-v="90">90</button></div></div>
+      </div>
+      <div class="pf-q">🏋️ Equipment you can use</div>
+      <div class="chips" data-multi="equipment"></div>
     </div>
 
+    <!-- 3. safety -->
     <div data-step="2" hidden>
-      <div class="info">A quick safety check, like a trainer does before a first session. If anything is a "yes", Coach Mavae keeps things gentle and suggests checking with your doctor first.</div>
+      <div class="info">A quick safety check, like a trainer does before your first session. Any "yes" means Coach Mavae keeps things gentle and suggests checking with your doctor first.</div>
       <div id="pfParq"></div>
-      <div class="row" style="margin-top:.8rem">
-        <label>Injuries, pain or limits <textarea id="pfInjuries" rows="2" placeholder="e.g. left knee clicks on stairs, lower back tight"></textarea></label>
-        <label>Health conditions or medicines that matter <textarea id="pfConditions" rows="2" placeholder="optional"></textarea></label>
-      </div>
+      <div class="pf-q" style="margin-top:.8rem">🩹 Anything that hurts or needs care?</div>
+      <div class="chips" data-multi="injuries"></div>
+      <input class="pf-other" id="pfInjuryNote" placeholder="Details (optional): e.g. left knee clicks on stairs">
+      <div class="pf-q">💊 Health conditions or medicines that matter <small>(optional)</small></div>
+      <input class="pf-other" id="pfConditions" placeholder="e.g. asthma, blood pressure medicine">
     </div>
 
+    <!-- 4. food -->
     <div data-step="3" hidden>
-      <label style="margin-bottom:.4rem">How do you like to eat?</label>
+      <div class="pf-q">🍽️ How do you like to eat?</div>
       <div class="opts" id="pfDiet"></div>
-      <div class="row">
-        <label>Allergies / foods to avoid <input id="pfAllergies" placeholder="e.g. peanuts, shellfish"></label>
-        <label>Meals a day <select id="pfMeals"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-      </div>
+      <div class="pf-q">🚫 Allergies or foods to avoid</div>
+      <div class="chips" data-multi="allergies"></div>
+      <input class="pf-other" id="pfAllergyOther" placeholder="Anything else to avoid?">
+      <div class="pf-q">Meals a day</div>
+      <div class="seg" data-seg="meals"><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button></div>
       <div class="calc" id="pfCalc"></div>
       <div class="info" id="pfCalcNote"></div>
     </div>
 
     <div class="foot">
-      <button class="btn" type="button" id="pfBack">Back</button>
-      <span><button class="btn" type="button" id="pfLater">Later</button> <button class="btn go" type="button" id="pfNext">Next</button></span>
+      <button class="btn" type="button" id="pfBack">‹ Back</button>
+      <span><button class="btn" type="button" id="pfLater">Later</button> <button class="btn go" type="button" id="pfNext">Next ›</button></span>
     </div>
   </div>
 </div>
@@ -609,67 +654,157 @@
     $('coachPrompts').innerHTML = (c.suggestions || []).map((s) => `<button type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join('');
   }
 
-  // ------------------------------------------------------------------ health profile
-  const ACT = [['sedentary', 'Mostly sitting', 'desk job, little walking'], ['light', 'Lightly active', 'on your feet some, short walks'], ['moderate', 'Moderately active', 'on your feet a lot most days'], ['very', 'Very active', 'physical job or lots of moving']];
-  const GOALS = [['lose_fat', '🔥 Lose weight', 'lose fat, keep muscle'], ['gain_muscle', '💪 Build muscle', 'get stronger & bigger'], ['recomp', '⚖️ Tone up', 'lose fat, add muscle slowly'], ['sport', '⚽ Train for a sport', 'speed, agility, power, endurance'], ['endurance', '🏃 Endurance', '5K, 10K, half marathon…'], ['health', '❤️ Feel better', 'energy, mobility, healthy habits']];
-  const DIET = [['balanced', '🍽️ Anything goes', 'no restrictions'], ['vegetarian', '🥚 Vegetarian', ''], ['vegan', '🌱 Vegan', ''], ['pescatarian', '🐟 Pescatarian', ''], ['low_carb', '🥩 Lower carb', ''], ['halal', '🌙 Halal', '']];
+  // ------------------------------------------------------------------ health profile (all tap: calendar, sliders, chips)
+  const ACT = [['sedentary', '🪑 Mostly sitting', 'desk job, little walking'], ['light', '🚶 Lightly active', 'on your feet some, short walks'], ['moderate', '🏃 On the move', 'on your feet a lot most days'], ['very', '🏗️ Very active', 'physical job or lots of moving']];
+  const GOALS = [['lose_fat', '🔥 Lose weight', 'lose fat, keep muscle'], ['gain_muscle', '💪 Build muscle', 'get stronger & bigger'], ['recomp', '⚖️ Tone up', 'lose fat, add muscle slowly'], ['sport', '⚽ Train for a sport', 'speed, agility, power'], ['endurance', '🏃 Endurance', '5K, 10K, half marathon…'], ['health', '❤️ Feel better', 'energy, mobility, habits']];
+  const DIET = [['balanced', '🍽️ Anything goes', 'no restrictions'], ['vegetarian', '🥚 Vegetarian', 'no meat or fish'], ['vegan', '🌱 Vegan', 'plants only'], ['pescatarian', '🐟 Pescatarian', 'fish, no meat'], ['low_carb', '🥩 Lower carb', 'fewer starches'], ['halal', '🌙 Halal', '']];
+  const CHOICES = {
+    sport: ['Soccer', 'Basketball', 'Football', 'Baseball', 'Running / 5K', 'Swimming', 'Tennis', 'Volleyball', 'Cycling', 'Martial arts', 'Dance', 'Gymnastics'],
+    equipment: ['Just my body', 'Dumbbells', 'Kettlebells', 'Bands', 'Barbell', 'Pull-up bar', 'Bench', 'Jump rope', 'Treadmill / bike', 'Full gym'],
+    injuries: ['Knees', 'Lower back', 'Shoulders', 'Hips', 'Ankles', 'Wrists', 'Neck', 'Elbows'],
+    allergies: ['Peanuts', 'Tree nuts', 'Dairy', 'Eggs', 'Gluten', 'Shellfish', 'Fish', 'Soy', 'Sesame'],
+  };
   const PARQ = ['Has a doctor ever said you have a heart condition or high blood pressure?', 'Do you get chest pain at rest, in daily life, or when you exercise?', 'Do you lose balance from dizziness, or have you passed out in the last 12 months?', 'Have you been diagnosed with another long-term condition (other than heart disease or high blood pressure)?', 'Do you take medicine prescribed for a long-term condition?', 'Do you have a bone, joint or soft-tissue problem that could get worse with more activity?', 'Has a doctor said you should only do medically supervised activity?', 'Are you pregnant or have you had a baby in the last 6 months?'];
-  const pf = { step: 0, activity: 'light', goal: 'lose_fat', diet: 'balanced', parq: {} };
+  const pf = { step: 0, activity: 'light', goal: 'lose_fat', diet: 'balanced', parq: {}, seg: {}, multi: {} };
+  const LB = 2.20462;
+  const isImp = () => (pf.seg.units || 'imperial') === 'imperial';
+  const fmtDate = (v) => v ? new Date(v + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+  const ageOf = (v) => { if (!v) return ''; const b = new Date(v + 'T12:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
   function opts(el, list, key) {
     el.innerHTML = list.map(([v, b, s]) => `<button type="button" class="opt ${pf[key] === v ? 'on' : ''}" data-v="${v}"><b>${b}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('');
-    el.onclick = (e) => { const o = e.target.closest('.opt'); if (!o) return; pf[key] = o.dataset.v; opts(el, list, key); if (key === 'goal') $('pfGoalMore').querySelector('label').hidden = !['lose_fat', 'recomp', 'gain_muscle'].includes(pf.goal); };
+    el.onclick = (e) => { const o = e.target.closest('.opt'); if (!o) return; pf[key] = o.dataset.v; opts(el, list, key); if (key === 'goal') goalBoxes(); };
   }
+  function paintSegs() {
+    document.querySelectorAll('#profileSheet [data-seg]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(pf.seg[g.dataset.seg]) === b.dataset.v)));
+  }
+  document.querySelectorAll('#profileSheet [data-seg]').forEach((g) => g.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    pf.seg[g.dataset.seg] = b.dataset.v; paintSegs();
+    if (g.dataset.seg === 'units') readouts();
+  }));
+  function paintChips() {
+    document.querySelectorAll('#profileSheet [data-multi]').forEach((box) => {
+      const key = box.dataset.multi, picked = pf.multi[key] || [];
+      box.innerHTML = CHOICES[key].map((c) => `<button type="button" class="chip ${picked.includes(c) ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+    });
+  }
+  document.querySelectorAll('#profileSheet [data-multi]').forEach((box) => box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-c]'); if (!b) return;
+    const key = box.dataset.multi, list = pf.multi[key] || (pf.multi[key] = []);
+    const i = list.indexOf(b.dataset.c);
+    if (box.dataset.single) pf.multi[key] = i >= 0 ? [] : [b.dataset.c];
+    else if (i >= 0) list.splice(i, 1); else list.push(b.dataset.c);
+    paintChips();
+  }));
+  // dates: tapping the big button opens the phone's / browser's calendar
+  function datePick(btnId, inputId, paint) {
+    const input = $(inputId);
+    $(btnId).addEventListener('click', () => { try { input.showPicker(); } catch (_) { input.focus(); input.click(); } });
+    input.addEventListener('change', paint);
+  }
+  const paintBirth = () => { const v = $('pfBirth').value; $('pfBirthText').textContent = v ? fmtDate(v) : 'Pick your birthday'; $('pfBirthAge').textContent = v ? `${ageOf(v)} years old` : ''; };
+  const paintGoalDate = () => {
+    const v = $('pfGoalDate').value;
+    $('pfGoalDateText').textContent = v ? fmtDate(v) : 'No date: go at a steady pace';
+    const weeks = v ? Math.round((new Date(v + 'T12:00') - new Date()) / (7 * 864e5)) : 0;
+    $('pfGoalDateHint').textContent = v ? (weeks > 0 ? `${weeks} weeks away` : 'that date has passed') : '';
+  };
+  datePick('pfBirthBtn', 'pfBirth', paintBirth);
+  datePick('pfGoalDateBtn', 'pfGoalDate', paintGoalDate);
+  // height & weight: slider + nudge buttons, shown in the person's units (stored in cm / kg)
+  function readouts() {
+    const h = Number($('pfHeight').value), w = Number($('pfWeight').value), gw = Number($('pfGoalWeight').value);
+    const inch = h / 2.54;
+    $('pfHeightRead').textContent = isImp() ? `${Math.floor(Math.round(inch) / 12)}′ ${Math.round(inch) % 12}″` : `${h} cm`;
+    $('pfWeightRead').textContent = isImp() ? `${(w * LB).toFixed(1)} lb` : `${w.toFixed(1)} kg`;
+    $('pfGoalWeightRead').textContent = isImp() ? `${Math.round(gw * LB)} lb` : `${gw.toFixed(1)} kg`;
+    $('pfBfRead').textContent = $('pfBfKnown').checked ? `${$('pfBf').value}%` : '';
+    $('pfBfRow').hidden = !$('pfBfKnown').checked;
+  }
+  ['pfHeight', 'pfWeight', 'pfGoalWeight', 'pfBf'].forEach((id) => $(id).addEventListener('input', readouts));
+  $('pfBfKnown').addEventListener('change', readouts);
+  document.querySelectorAll('#profileSheet [data-nudge]').forEach((b) => b.addEventListener('click', () => {
+    const id = { height: 'pfHeight', weight: 'pfWeight', goalweight: 'pfGoalWeight' }[b.dataset.nudge];
+    const el = $(id), by = Number(b.dataset.by);
+    const step = b.dataset.nudge === 'height' ? (isImp() ? 2.54 : 1) : (isImp() ? 1 / LB : 0.5);
+    el.value = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + by * step));
+    readouts();
+  }));
+  function goalBoxes() {
+    $('pfGoalWeightBox').hidden = !['lose_fat', 'gain_muscle', 'recomp'].includes(pf.goal) || S.data.is_child;
+    $('pfSportBox').hidden = !['sport', 'endurance'].includes(pf.goal);
+  }
+  const splitList = (text, known) => {
+    const parts = String(text || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+    return { picked: parts.filter((x) => known.some((k) => k.toLowerCase() === x.toLowerCase())).map((x) => known.find((k) => k.toLowerCase() === x.toLowerCase())),
+      other: parts.filter((x) => !known.some((k) => k.toLowerCase() === x.toLowerCase())).join(', ') };
+  };
   function openProfile() {
     const p = S.data.profile || {};
-    pf.step = 0; pf.activity = p.activity_level || 'light'; pf.goal = p.goal || 'lose_fat'; pf.diet = p.diet || 'balanced'; pf.parq = Object.assign({}, p.parq || {});
+    pf.step = 0; pf.activity = p.activity_level || 'light'; pf.goal = p.goal || (S.data.is_child ? 'sport' : 'lose_fat'); pf.diet = p.diet || 'balanced'; pf.parq = Object.assign({}, p.parq || {});
+    pf.seg = { sex: p.sex || '', units: p.units || 'imperial', experience: p.experience || 'some', days: String(p.days_per_week || 3), minutes: String(p.session_minutes || 45), meals: String(p.meals_per_day || 3) };
+    const eq = splitList(p.equipment, CHOICES.equipment), al = splitList(p.allergies, CHOICES.allergies), inj = splitList((p.injuries || '').split(' · ')[0], CHOICES.injuries);
+    const sp = splitList(p.sport, CHOICES.sport);
+    pf.multi = { equipment: eq.picked, allergies: al.picked, injuries: inj.picked, sport: sp.picked };
+    $('pfAllergyOther').value = al.other; $('pfSportOther').value = sp.picked.length ? '' : (p.sport || '');
+    $('pfInjuryNote').value = (p.injuries || '').includes(' · ') ? p.injuries.split(' · ').slice(1).join(' · ') : (inj.picked.length ? '' : (p.injuries || ''));
+    $('pfConditions').value = p.conditions || '';
     $('pfTitle').textContent = S.data.member === S.data.viewer ? 'Your health profile' : `${S.data.member}'s health profile`;
-    $('pfBirth').value = p.birth_date || ''; $('pfSex').value = p.sex || ''; $('pfUnits').value = p.units || 'imperial';
-    if (p.height_cm) { const inch = p.height_cm / 2.54; $('pfFt').value = Math.floor(inch / 12); $('pfIn').value = Math.round(inch % 12); $('pfCm').value = Math.round(p.height_cm); }
-    $('pfWeight').value = p.weight_kg ? kgTo(p.weight_kg).toFixed(1) : ''; $('pfBf').value = p.body_fat || '';
-    $('pfGoalWeight').value = p.goal_weight_kg ? kgTo(p.goal_weight_kg).toFixed(1) : ''; $('pfGoalDate').value = p.goal_date || ''; $('pfSport').value = p.sport || '';
-    $('pfExp').value = p.experience || 'some'; $('pfDays').value = p.days_per_week || 3; $('pfMins').value = p.session_minutes || 45; $('pfEquip').value = p.equipment || '';
-    $('pfInjuries').value = p.injuries || ''; $('pfConditions').value = p.conditions || ''; $('pfAllergies').value = p.allergies || ''; $('pfMeals').value = p.meals_per_day || 3;
+    $('pfBirth').value = p.birth_date || ''; paintBirth();
+    $('pfHeight').value = p.height_cm || 170; $('pfWeight').value = p.weight_kg || 75;
+    $('pfGoalWeight').value = p.goal_weight_kg || Math.max(30, (p.weight_kg || 75) - 5);
+    $('pfBfKnown').checked = !!p.body_fat; $('pfBf').value = p.body_fat || 25;
+    $('pfGoalDate').value = p.goal_date || ''; paintGoalDate();
     opts($('pfActivity'), ACT, 'activity'); opts($('pfGoal'), S.data.is_child ? GOALS.filter((g) => ['sport', 'endurance', 'health'].includes(g[0])) : GOALS, 'goal'); opts($('pfDiet'), DIET, 'diet');
-    paintParq(); units(); showStep(); $('profileSheet').hidden = false;
+    paintSegs(); paintChips(); paintParq(); readouts(); goalBoxes(); showStep(); $('profileSheet').hidden = false;
   }
   function paintParq() {
     $('pfParq').innerHTML = PARQ.map((q, i) => `<div class="yn"><span>${q}</span><div><button type="button" data-q="${i}" data-a="1" class="${pf.parq[i] === true ? 'on' : ''}">Yes</button><button type="button" data-q="${i}" data-a="0" class="no ${pf.parq[i] === false ? 'on' : ''}">No</button></div></div>`).join('')
-      + (Object.values(pf.parq).some(Boolean) ? '<div class="warn" style="margin-top:.7rem">Thanks for telling me. Please check with your doctor before starting anything hard. Until then, Coach Mavae will keep your plans gentle and low-impact.</div>' : '');
+      + `<div class="row" style="margin-top:.5rem"><button type="button" class="btn" id="pfAllNo">All no ✓</button></div>`
+      + (Object.values(pf.parq).some(Boolean) ? '<div class="warn" style="margin-top:.7rem">Thanks for telling me. Please check with your doctor before anything hard. Until then, Coach Mavae keeps your plans gentle and low-impact.</div>' : '');
   }
-  $('pfParq').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (!b) return; pf.parq[b.dataset.q] = b.dataset.a === '1'; paintParq(); });
-  function units() {
-    const imp = $('pfUnits').value === 'imperial';
-    $('pfFt').hidden = $('pfIn').hidden = !imp; $('pfCm').hidden = imp;
-    $('pfWeight').placeholder = $('pfGoalWeight').placeholder = imp ? 'lb' : 'kg';
-  }
-  $('pfUnits').addEventListener('change', units);
+  $('pfParq').addEventListener('click', (e) => {
+    if (e.target.id === 'pfAllNo') { PARQ.forEach((_, i) => { pf.parq[i] = false; }); paintParq(); return; }
+    const b = e.target.closest('[data-q]'); if (!b) return; pf.parq[b.dataset.q] = b.dataset.a === '1'; paintParq();
+  });
   function profileBody() {
-    const imp = $('pfUnits').value === 'imperial', conv = (v) => v === '' ? null : imp ? Number(v) / 2.20462 : Number(v);
-    const height = imp ? (Number($('pfFt').value || 0) * 12 + Number($('pfIn').value || 0)) * 2.54 : Number($('pfCm').value || 0);
-    return { birth_date: $('pfBirth').value || null, sex: $('pfSex').value || null, units: $('pfUnits').value, height_cm: height || null,
-      weight_kg: conv($('pfWeight').value), body_fat: $('pfBf').value ? Number($('pfBf').value) : null, activity_level: pf.activity, goal: pf.goal,
-      goal_weight_kg: conv($('pfGoalWeight').value), goal_date: $('pfGoalDate').value || null, sport: $('pfSport').value.trim(), experience: $('pfExp').value,
-      days_per_week: Number($('pfDays').value), session_minutes: Number($('pfMins').value), equipment: $('pfEquip').value.trim(),
-      parq: pf.parq, injuries: $('pfInjuries').value.trim(), conditions: $('pfConditions').value.trim(), diet: pf.diet, allergies: $('pfAllergies').value.trim(), meals_per_day: Number($('pfMeals').value) };
+    const sport = (pf.multi.sport || [])[0] || $('pfSportOther').value.trim();
+    const injuries = [(pf.multi.injuries || []).join(', '), $('pfInjuryNote').value.trim()].filter(Boolean).join(' · ');
+    return { birth_date: $('pfBirth').value || null, sex: pf.seg.sex || null, units: pf.seg.units, height_cm: Number($('pfHeight').value),
+      weight_kg: Number($('pfWeight').value), body_fat: $('pfBfKnown').checked ? Number($('pfBf').value) : null, activity_level: pf.activity, goal: pf.goal,
+      goal_weight_kg: $('pfGoalWeightBox').hidden ? null : Number($('pfGoalWeight').value), goal_date: $('pfGoalDate').value || null, sport: ['sport', 'endurance'].includes(pf.goal) ? sport : '',
+      experience: pf.seg.experience, days_per_week: Number(pf.seg.days), session_minutes: Number(pf.seg.minutes), equipment: (pf.multi.equipment || []).join(', '),
+      parq: pf.parq, injuries, conditions: $('pfConditions').value.trim(), diet: pf.diet,
+      allergies: [...(pf.multi.allergies || []), $('pfAllergyOther').value.trim()].filter(Boolean).join(', '), meals_per_day: Number(pf.seg.meals) };
   }
   async function preview() {
     try {
       const r = await api('/api/fitness/profile/preview', { method: 'POST', body: JSON.stringify(Object.assign({ member: S.data.member }, profileBody())) });
       const c = r.numbers;
-      $('pfCalc').innerHTML = [['Resting burn (BMR)', c.bmr], ['Daily burn (TDEE)', c.tdee], ['Your daily target', c.target_kcal], ['Protein', `${c.protein_g} g`]].map(([k, v]) => `<div><b>${typeof v === 'number' ? fmt(v) : v}</b><small>${k}</small></div>`).join('');
+      $('pfCalc').innerHTML = (S.data.is_child ? [['Resting burn', c.bmr], ['Daily burn', c.tdee]] : [['Resting burn (BMR)', c.bmr], ['Daily burn (TDEE)', c.tdee], ['Your daily target', c.target_kcal], ['Protein', `${c.protein_g} g`]])
+        .map(([k, v]) => `<div><b>${typeof v === 'number' ? fmt(v) : (v ?? '–')}</b><small>${k}</small></div>`).join('');
       $('pfCalcNote').textContent = c.explain;
     } catch (err) { $('pfCalc').innerHTML = ''; $('pfCalcNote').textContent = err.message; }
+  }
+  function missing() {
+    if (pf.step === 0 && !$('pfBirth').value) return 'Pick your birthday first (tap the calendar).';
+    if (pf.step === 0 && !pf.seg.sex) return 'Choose Female or Male. The calorie formula needs it.';
+    if (pf.step === 2 && PARQ.some((_, i) => pf.parq[i] === undefined)) return 'Answer each safety question (or tap "All no").';
+    return '';
   }
   function showStep() {
     document.querySelectorAll('#profileSheet [data-step]').forEach((s) => { s.hidden = Number(s.dataset.step) !== pf.step; });
     document.querySelectorAll('#pfSteps i').forEach((i, n) => i.classList.toggle('on', n <= pf.step));
+    $('pfCount').textContent = `${pf.step + 1} / 4`;
     $('pfBack').style.visibility = pf.step ? 'visible' : 'hidden';
-    $('pfNext').textContent = pf.step === 3 ? 'Save profile' : 'Next';
+    $('pfNext').textContent = pf.step === 3 ? '✓ Save profile' : 'Next ›';
+    document.querySelector('#profileSheet .fx-sheet').scrollTop = 0;
     if (pf.step === 3) preview();
   }
   $('pfBack').addEventListener('click', () => { pf.step = Math.max(0, pf.step - 1); showStep(); });
   $('pfLater').addEventListener('click', () => { sessionStorage.setItem('fxProfileLater', '1'); $('profileSheet').hidden = true; });
   $('pfNext').addEventListener('click', async () => {
+    const why = missing(); if (why) { toast(why); return; }
     if (pf.step < 3) { pf.step += 1; showStep(); return; }
     try { await api('/api/fitness/profile', { method: 'POST', body: JSON.stringify(Object.assign({ member: S.data.member }, profileBody())) }); $('profileSheet').hidden = true; toast('Profile saved 💪'); load(); }
     catch (err) { toast(err.message); }
