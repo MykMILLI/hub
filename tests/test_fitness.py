@@ -217,3 +217,18 @@ def test_admin_connects_the_whole_family_to_wger(app, monkeypatch):
     assert s['wger']['linked'] and s['wger']['username'] == 'rachel' and s['is_admin'] is True
     again = mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).get_json()
     assert again['message'].startswith('Everyone was already connected')
+
+
+def test_android_app_upload_and_download(app):
+    rachel, melody = signed_in(app, 'Rachel'), signed_in(app, 'Melody')
+    assert melody.get('/api/mavae/android').get_json()['available'] is False
+    assert melody.get('/download/mavae-android').status_code == 404
+    apk = b'PK\x03\x04' + b'x' * 2000
+    assert melody.post('/api/mavae/android', data={'apk': (io.BytesIO(apk), 'Mavae.apk')}, content_type='multipart/form-data').status_code == 403
+    assert rachel.post('/api/mavae/android', data={'apk': (io.BytesIO(b'not an app'), 'Mavae.apk')}, content_type='multipart/form-data').status_code == 400
+    up = rachel.post('/api/mavae/android', data={'apk': (io.BytesIO(apk), 'MavaeHealth.apk')}, content_type='multipart/form-data').get_json()
+    assert up['available'] and up['url'] == '/download/mavae-android'
+    got = melody.get('/download/mavae-android')
+    assert got.status_code == 200 and got.data == apk and got.mimetype == 'application/vnd.android.package-archive'
+    assert app.test_client().get('/download/mavae-android').status_code in (302, 401)
+    assert melody.get('/download/mavae-android/qr.png').data[:4] == b'\x89PNG'

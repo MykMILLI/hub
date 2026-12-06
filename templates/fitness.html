@@ -156,6 +156,9 @@
   .fx-sheet .setgrid .done.on { background: #a3e635; color: #0b1a05; border-color: #a3e635; }
   .fx-sheet .timer { font-size: 2.4rem; font-weight: 900; text-align: center; color: #a3e635; letter-spacing: .04em; }
   .fx-scrim [hidden] { display: none !important; }
+  .apkrow { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; background: #141a2b; border: 1px solid rgba(148,163,184,.2); border-radius: 1rem; padding: .8rem; }
+  .apkrow img { background: #fff; border-radius: .6rem; padding: .3rem; }
+  .apkrow > div { flex: 1; min-width: 14rem; }
   .fx-sheet.pf { width: min(52rem, 100%); }
   .pf-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
   .pf-count { font-weight: 900; color: #a3e635; white-space: nowrap; }
@@ -430,7 +433,9 @@
   <div class="fx-sheet" role="dialog" aria-label="Connect">
     <h3>Connect your watch &amp; wger</h3>
     <p class="sub">Workouts flow in from your Galaxy Watch, and what you log here is copied to your wger account.</p>
-    <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (Mavae Health app)</h3>
+    <h3 style="font-size:1.05rem;margin-top:.6rem">📱 The Mavae app for Android</h3>
+    <div class="apkbox" id="cnApk"><div class="muted">Checking…</div></div>
+    <h3 style="font-size:1.05rem;margin-top:.6rem">⌚ Galaxy Watch (in the Mavae app)</h3>
     <div class="info" id="cnWatch"></div>
     <div id="cnToken"></div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
@@ -935,8 +940,27 @@
     $('cnFamily').hidden = !c.is_admin; $('cnSteps').value = c.step_goal || 8000;
     if (c.is_admin) loadFamily();
   }
+  async function paintApk() {
+    let a;
+    try { a = await api('/api/mavae/android'); } catch (_) { $('cnApk').innerHTML = ''; return; }
+    $('cnApk').innerHTML = (a.available
+      ? `<div class="apkrow"><img src="/download/mavae-android/qr.png" alt="QR code to download the app" width="128" height="128">
+          <div><b>Mavae for Android</b><div class="muted">${a.size_mb} MB · updated ${esc(new Date(a.uploaded_at).toLocaleDateString())}</div>
+          <p class="muted" style="margin:.4rem 0">Scan with your phone's camera, or open this page on the phone and tap Download. Android asks once to allow installs from your browser.</p>
+          <a class="btn go sm" href="/download/mavae-android" style="text-decoration:none;display:inline-block">⬇ Download</a></div></div>`
+      : `<div class="muted">The app hasn't been uploaded to Home Hub yet.${a.can_upload ? ' Build it on the PC (tools\\build-mavae-health.ps1), then upload MavaeHealth.apk from your Desktop here.' : ' Ask an admin to upload it.'}</div>`)
+      + (a.can_upload ? `<label class="btn sm" style="display:inline-block;margin-top:.5rem;cursor:pointer">⬆ ${a.available ? 'Upload a new version' : 'Upload the app'}<input type="file" accept=".apk" id="cnApkFile" hidden></label>` : '');
+    const f = $('cnApkFile');
+    if (f) f.addEventListener('change', async () => {
+      if (!f.files[0]) return;
+      const fd = new FormData(); fd.append('apk', f.files[0]);
+      toast('Uploading…');
+      try { await api('/api/mavae/android', { method: 'POST', body: fd }); toast('App uploaded ✓'); } catch (err) { toast(err.message); }
+      paintApk();
+    });
+  }
   async function openConnect() {
-    $('cnToken').innerHTML = ''; $('cnKey').value = '';
+    $('cnToken').innerHTML = ''; $('cnKey').value = ''; paintApk();
     try { paintConnect(await api('/api/fitness/settings')); } catch (err) { toast(err.message); }
     $('connectSheet').hidden = false;
   }
