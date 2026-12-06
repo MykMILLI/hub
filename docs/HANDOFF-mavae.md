@@ -292,3 +292,33 @@ This workflow is what made it possible to build a lot quickly without breaking t
   - The scene scrolls instead of overflowing. Clocks size to their card (container query units).
   - On phones, cameras stack one per row.
 - **Tests:** `tests/test_mavae_devices.py` (new). The `register()` helper in `tests/test_mavae.py` now drops the device cookie, so each call is a new screen. **Not run in the sandbox** (no Flask-SQLAlchemy), so they run in the owner's deploy one-liner. Screens were checked in the harness: `/tmp/harness/mvmock.py` on port 5058.
+
+---
+
+## 9. Family wger, modern health profile, Mavae for Android (Dec 5–6, 2026)
+
+- **Family wger**: an admin sets it up once and nobody else connects anything.
+  - Model `FitnessHousehold` (address and encrypted admin key). `GET/POST /api/fitness/family-wger` takes `{action: save | connect_all | link_member | unlink_member}`.
+  - `connect_all` creates each household member's wger account with `wger_client.register_user` (POST `/api/v2/register/` with the admin's key, which needs wger's "can add users via the API" flag) and stores each person's own key.
+  - Usernames are the first name in lower case (`melody`, then `melody.hub` if taken).
+  - Emails are the person's Hub email, or `<name>@homehub.local` if they have none.
+  - Passwords are random and never shown; an admin can reset them in wger.
+  - If wger returns no key, the Hub signs in once (`/api/v2/login/`) to get one.
+  - UI: the Fitness page's ⚙️ Connect sheet, "👪 Family wger" (admins only).
+  - `tools\setup-wger-family.ps1 -WgerUser <admin>` (MILLITOP repo) runs `manage.py add-user-rest` in the wger container.
+  - **Still waiting:** the owner's `tools\diagnose-wger.ps1` output, to fix the unhealthy container and learn wger's port.
+- **Health profile**: tap only.
+  - Birthday and target date open the device calendar (`showPicker()` on a big button).
+  - Height and weight use sliders with −/+ and live ft/in / lb readouts (stored as cm and kg).
+  - Segmented choices for sex, units, experience, days and minutes.
+  - Chips for equipment, sports, injuries and allergies, plus a free-text "other" box.
+  - Safety questions have an "All no" button. The same fields are still saved to `/api/fitness/profile`.
+- **Android app download**: an admin uploads `Mavae.apk` on the Fitness page (Connect sheet) via `POST /api/mavae/android`; it's stored in `uploads/apps/`, so no redeploy is needed.
+  - Anyone signed in downloads it from `/download/mavae-android`; there's a QR code at `/download/mavae-android/qr.png`.
+  - The Mavae app's menu has a "Get the Android app" link.
+- **Mavae for Android** (MILLITOP `mavae_health/`; the app label is "Mavae"):
+  - Two tabs. **Mavae** is a WebView of `/mavae/app` with a `MavaeAndroid` JavaScript channel. **Health** is the Health Connect sync.
+  - Native code is in `mavae_health/android_src/MainActivity.kt`, copied in by the build script with the package name filled in. Its `mavae/device` MethodChannel handles: alarm, timer, call, sms (pre-filled; the person taps send), navigate, open_app, open_url, torch, volume, media, dnd, ring, battery, panel, and listen (Android speech recognition).
+  - Hub side: `app/services/mavae_phone.py` parses phone commands when the chat `surface` is `android` and returns `{do: {kind: 'phone', action, …, say}}` with no model call. `mavae_app.html` passes that to `window.MavaeAndroid` and shows the phone's result.
+  - Tests: `tests/test_mavae_phone.py` (36 cases, passing in the sandbox) and the android case in `tests/test_mavae_devices.py`.
+  - **Not compiled yet**: no Flutter or Kotlin here. The owner's build output decides.
