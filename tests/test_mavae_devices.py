@@ -145,3 +145,14 @@ def test_layouts_and_pages_are_saved_per_person_and_cleaned(app):
     assert me['layouts'] == {'bedtime': [{'id': 'clock', 'w': 3, 'h': 1}, {'id': 'sounds', 'w': 1, 'h': 2}]}
     assert me['hidden_pages'] == ['cameras'] and me['cam_autoplay'] is False
     assert screen(app, 'Rachel').get('/api/mavae/me').get_json()['me']['prefs']['layouts'] == {}
+
+
+def test_on_android_phone_commands_become_phone_plans(app, monkeypatch):
+    import requests
+    monkeypatch.setattr(requests, 'post', lambda *a, **k: (_ for _ in ()).throw(AssertionError('no model call needed')))
+    c = screen(app, 'Mykal')
+    r = c.post('/api/mavae/chat', json={'message': 'set a timer for 10 minutes', 'surface': 'android'}).get_json()
+    assert r['do'] == {'kind': 'phone', 'action': 'timer', 'seconds': 600, 'label': '', 'say': r['text']}
+    assert 'Timer set' in r['text'] and r['conversation_id']           # saved like any other chat
+    call = c.post('/api/mavae/chat', json={'message': 'call Rachel', 'surface': 'android'}).get_json()
+    assert call['do']['action'] == 'call' and call['do']['to'] == 'Rachel'

@@ -16,6 +16,8 @@
     :root { --bg: #0b0716; --panel: #151029; --panel2: #1d1638; --line: rgba(167,139,250,.18); --text: #ede9fe; --muted: #a59ccf; --purple: #8b5cf6; --pink: #ec4899; --cyan: #22d3ee; }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     [hidden] { display: none !important; }
+    .android-only { display: none !important; }
+    html.android .android-only { display: block !important; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; }
     body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden;
       background: radial-gradient(circle at 20% -10%, rgba(139,92,246,.25), transparent 45%), radial-gradient(circle at 110% 110%, rgba(236,72,153,.16), transparent 45%), var(--bg); }
@@ -110,6 +112,8 @@
         <button type="button" data-suggest="What's the weather going to be like tomorrow?">🌤️ Tomorrow's weather<small>I'll look it up</small></button>
         <button type="button" data-suggest="Add milk and eggs to the grocery list">🛒 Add to the grocery list<small>"Add milk and eggs"</small></button>
         <button type="button" data-suggest="Pick up where we left off">🕘 Pick up where we left off<small>Our last conversation</small></button>
+        <button type="button" class="android-only" data-suggest="Set a timer for 10 minutes">⏱️ Timer 10 minutes<small>On this phone</small></button>
+        <button type="button" class="android-only" data-suggest="Set an alarm for 6:30 am">⏰ Alarm 6:30 AM<small>On this phone</small></button>
         <button type="button" data-suggest="Help me get ready for my IT priorities meeting">💼 Prep a work meeting<small>Priorities, questions, follow-ups</small></button>
         <button type="button" data-suggest="I need to work out a budget. Ask me what you need to know.">🧮 Work out a budget<small>Costs, totals, three-year view</small></button>
       </div>
@@ -176,6 +180,18 @@
       document.addEventListener('pointerdown', () => window.parent.postMessage({ type: 'mavae-activity' }, location.origin), { passive: true });
       window.addEventListener('mavae:changed', () => window.parent.postMessage({ type: 'mavae-app-changed' }, location.origin));
     }
+    // Inside the Mavae Android app, the page can ask the phone to do things (alarms, calls, apps…).
+    const ANDROID = !!window.MavaeAndroid;
+    const phoneCalls = {}; let phoneSeq = 0;
+    window.__mavaeAndroidReply = (id, result) => { const done = phoneCalls[id]; if (done) { delete phoneCalls[id]; done(result || {}); } };
+    function phone(request, waitMs = 20000) {
+      return new Promise((resolve) => {
+        const id = ++phoneSeq; phoneCalls[id] = resolve;
+        try { window.MavaeAndroid.postMessage(JSON.stringify(Object.assign({ id }, request))); } catch (err) { delete phoneCalls[id]; resolve({ ok: false, message: String(err) }); return; }
+        setTimeout(() => { if (phoneCalls[id]) { delete phoneCalls[id]; resolve({ ok: false, message: 'The phone did not answer.' }); } }, waitMs);
+      });
+    }
+    if (ANDROID) document.documentElement.classList.add('android');
     const state = { stop: null, id: Number(new URLSearchParams(location.search).get('c')) || null, history: [], pending: null, busy: false,
       voice: store.get('mavaeAppVoice', '1') === '1', convos: [], sending: '' };
     // Her face: a plasma globe with a cube at its heart. It always moves, and follows what she is doing.
@@ -249,7 +265,7 @@
       let data;
       let spoken = false;
       const payload = { message: text, history: state.history.slice(-10), page: '/mavae/app', pending: state.pending, speaker: speaker || null,
-        conversation_id: state.id, surface: 'app' };
+        conversation_id: state.id, surface: ANDROID ? 'android' : 'app' };
       const view = el.querySelector('.body');
       let shownSomething = false;
       try {
@@ -272,7 +288,17 @@
       if (data.conversation_id && data.conversation_id !== state.id) { state.id = data.conversation_id; history.replaceState(null, '', appUrl(state.id)); loadConvos(); }
       if (data.resume && data.resume.turns) { renderConversation(data.resume.turns); }
       state.history.push({ role: 'user', text });
-      if (data['do'] && window.Mavae && window.Mavae.run) {
+      if (data['do'] && data['do'].kind === 'phone') {
+        // Mavae's hands on this phone
+        if (ANDROID) {
+          fillTurn(el, { text: 'On it…' });
+          const r = await phone(data['do']);
+          data = Object.assign({}, data, { text: r.ok ? (r.message || data.text) : `I couldn't do that on this phone: ${r.message || 'something went wrong'}` });
+        } else {
+          data = Object.assign({}, data, { text: 'That one works in the Mavae app on your Android phone. 📱' });
+        }
+        fillTurn(el, data);
+      } else if (data['do'] && window.Mavae && window.Mavae.run) {
         fillTurn(el, { text: 'On it…' });
         try {
           const steps = await window.Mavae.run(data['do'], data.as);
@@ -388,6 +414,15 @@
       if (player) player.pause();
       if (state.stop) state.stop();
       let heard = null;
+      if (ANDROID) {   // the phone's own speech recognition
+        setLive(true, 'Listening… just talk');
+        const r = await phone({ action: 'listen' }, 30000);
+        if (session.cancelled) return;
+        stopTalking();
+        if (r.ok && r.text) ask(r.text.replace(/^\W*(hey|hi|ok(ay)?)?[\s,]*ma\s?v\w*[,!.\s]*/i, ''));
+        else setLive(false, r.message || 'I didn’t catch that. Tap 🎙️ and try again.');
+        return;
+      }
       try { heard = await talkWithEars(session); }
       catch (_) {
         if (session.cancelled) return;

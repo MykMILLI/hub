@@ -58,7 +58,7 @@ def open_conversation(who: str, conversation_id=None, surface=None) -> MavaeConv
     existing = _owned(conversation_id, who) if conversation_id else None
     if existing:
         return existing
-    started = surface if surface in ('app', 'device', 'hub') else 'hub'
+    started = 'app' if surface == 'android' else surface if surface in ('app', 'device', 'hub') else 'hub'
     return MavaeConversation(member_name=who, title='', started_on=started)
 
 

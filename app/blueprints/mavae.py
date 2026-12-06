@@ -294,6 +294,12 @@ def _mavae_chat_core(stream_ctx=None):
     pending = data.get('pending') if isinstance(data.get('pending'), dict) else None
 
     from ..services import mavae_actions
+    if data.get('surface') == 'android':
+        # Mavae installed on a phone: alarms, timers, calls, texts, directions, apps... done on that phone.
+        from ..services import mavae_phone
+        phone = mavae_phone.parse(message)
+        if phone:
+            return jsonify({'ok': True, 'text': phone['say'], 'do': phone, 'as': member, 'actions': [], 'choices': [], 'pending': None})
     url, key = _bridge()
     who = _who(member)
     if key:
@@ -323,13 +329,13 @@ def _mavae_chat_core(stream_ctx=None):
         return jsonify({'ok': True, 'text': "I'm not set up in Home Hub yet. Ask your admin to add the MILLITOP bridge key.", 'actions': []})
     if stream_ctx is not None:
         stream_ctx.update(message=message, history=history, page=page, url=url, key=key, who=who, member=member,
-                          surface='app' if data.get('surface') == 'app' else 'voice', home=_safe_context(mavae_actions, member))
+                          surface='app' if data.get('surface') in ('app', 'android') else 'voice', home=_safe_context(mavae_actions, member))
         return None
     try:
         response = requests.post(
             f"{url}/api/hub/mavae",
             json={'message': message, 'history': history, 'page': page, **who,
-                  'surface': 'app' if data.get('surface') == 'app' else 'voice',
+                  'surface': 'app' if data.get('surface') in ('app', 'android') else 'voice',
                   'home': _safe_context(mavae_actions, member)},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=55,
