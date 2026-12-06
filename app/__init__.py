@@ -595,6 +595,10 @@ def create_app(test_config: dict | None = None):
             return None
         if path.startswith('/api/supabase/auth/') or path.startswith('/api/supabase/client-config'):
             return None
+        # The Mavae phone app syncs with its own code (checked in the endpoint), and a scanned
+        # pairing QR code opens this page before anyone is signed in on the phone's browser.
+        if path in ('/api/health-sync', '/api/health-sync/report', '/connect/mavae-phone'):
+            return None
 
         if current_app.config.get('TESTING') and not path.startswith('/api/app-modules') and not session.get('kid_kiosk_mode'):
             return None

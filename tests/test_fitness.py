@@ -227,6 +227,26 @@ def test_phone_sync_gets_through_when_sign_in_is_required(app):
     assert c.get('/fitness/connect-phone').status_code == 200
 
 
+def test_phone_sync_gets_past_every_sign_in_check(app, monkeypatch):
+    """Tests normally skip the module-permission check; turn it on like the real Hub."""
+    from app.blueprints import auth as auth_bp
+    cfg = app.config['HOMEHUB_CONFIG']
+    cfg['supabase'] = {'auth_enabled': True}
+    c = signed_in(app, 'Mykal')
+    token = c.post('/api/fitness/settings', json={'action': 'watch_token', 'origin': 'http://localhost'}).get_json()['token']
+    monkeypatch.setattr(auth_bp, 'load_config', lambda: cfg)
+    app.config['TESTING'] = False
+    try:
+        phone = app.test_client()
+        ok = phone.post('/api/health-sync', json={'days': []}, headers={'Authorization': f'Bearer {token}'})
+        assert ok.status_code == 200, ok.get_data(as_text=True)
+        assert phone.post('/api/health-sync/report', json={'stage': 'x', 'message': 'y'}).status_code == 200
+        assert phone.get('/connect/mavae-phone?code=' + token).status_code == 200
+        assert phone.get('/api/fitness/sync-log').status_code == 401          # everything else still needs sign-in
+    finally:
+        app.config['TESTING'] = True
+
+
 def test_coach_saves_the_plan_she_makes(app, monkeypatch):
     c = signed_in(app, 'Mykal')
     c.post('/api/fitness/profile', json=PROFILE)
