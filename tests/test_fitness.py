@@ -138,7 +138,7 @@ def test_wger_link_checks_the_key_and_never_shows_it(app, monkeypatch):
     c = signed_in(app, 'Mykal')
     assert c.post('/api/fitness/settings', json={'action': 'wger_link', 'wger_url': 'http://192.168.1.36:8000', 'wger_key': 'bad'}).status_code == 400
     ok = c.post('/api/fitness/settings', json={'action': 'wger_link', 'wger_url': 'http://192.168.1.36:8000/', 'wger_key': 'good'}).get_json()
-    assert ok['wger'] == {'linked': True, 'url': 'http://192.168.1.36:8000'} and 'good' not in str(ok)
+    assert ok['wger']['linked'] and ok['wger']['url'] == 'http://192.168.1.36:8000' and 'good' not in str(ok)
     with app.app_context():
         assert 'good' not in (FitnessProfile.query.filter_by(member_name='Mykal').first().wger_key_enc or 'good')
     pushed = []
@@ -185,3 +185,35 @@ def test_motivation_wall_photos(app):
     photo = c.get('/api/fitness/summary').get_json()['photos'][0]
     assert photo['caption'] == 'Race day' and c.get(photo['url']).status_code == 200
     assert app.test_client().get(photo['url']).status_code in (302, 401, 404)
+
+
+def test_admin_connects_the_whole_family_to_wger(app, monkeypatch):
+    from app.services import wger_client
+    made = []
+    monkeypatch.setattr(wger_client, 'check', lambda url, key: {'ok': key in {'admin-key', 'melody-key'}, 'username': 'mykal', 'error': 'bad key'})
+
+    def register(url, admin_key, username, email, password):
+        if username == 'melody':
+            return {'ok': False, 'taken': True, 'error': 'taken'}
+        made.append((username, email))
+        return {'ok': True, 'token': f'tok-{username}'}
+    monkeypatch.setattr(wger_client, 'register_user', register)
+    assert signed_in(app, 'Melody').get('/api/fitness/family-wger').status_code == 403
+    mykal = signed_in(app, 'Mykal')
+    assert mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).status_code == 400   # not set up yet
+    saved = mykal.post('/api/fitness/family-wger', json={'action': 'save', 'wger_url': 'http://192.168.1.36:8000/', 'admin_key': 'admin-key'}).get_json()
+    assert saved['ready'] and saved['url'] == 'http://192.168.1.36:8000'
+    r = mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).get_json()
+    people = {p['name']: p for p in r['people']}
+    assert people['Mykal']['linked'] and people['Rachel']['linked'] and people['Avery']['linked'] and people['Melody']['linked']
+    assert people['Melody']['username'] == 'melody.hub'          # "melody" was taken in wger, so the next free name
+    assert ('rachel', 'rachel@homehub.local') in made
+    # Rachel never connected anything, but her weigh-ins now reach wger with her own key
+    pushed = []
+    monkeypatch.setattr(wger_client, 'push_weight', lambda url, key, day, kg: pushed.append(key) or True)
+    signed_in(app, 'Rachel').post('/api/fitness/weight', json={'kg': 60.0})
+    assert pushed == ['tok-rachel']
+    s = signed_in(app, 'Rachel').get('/api/fitness/settings').get_json()
+    assert s['wger']['linked'] and s['wger']['username'] == 'rachel' and s['is_admin'] is True
+    again = mykal.post('/api/fitness/family-wger', json={'action': 'connect_all'}).get_json()
+    assert again['message'].startswith('Everyone was already connected')

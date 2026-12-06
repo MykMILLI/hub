@@ -436,11 +436,15 @@
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem"><button class="btn go" type="button" id="cnMake">Make a sync code</button><button class="btn" type="button" id="cnRevoke">Turn off sync</button></div>
     <h3 style="font-size:1.05rem">🏋️ wger</h3>
     <div class="info" id="cnWger"></div>
-    <div class="row">
-      <label>wger address <input id="cnUrl" placeholder="http://192.168.1.36:8000"></label>
-      <label>Your API key <input id="cnKey" type="password" autocomplete="off" placeholder="wger → Settings → API key"></label>
+    <div id="cnFamily" hidden>
+      <h3 style="font-size:1rem;margin-top:.4rem">👪 Family wger <small style="color:#94a3b8;font-weight:600">(admins: set up once for everyone)</small></h3>
+      <div class="row">
+        <label>wger address <input id="cnUrl" placeholder="http://192.168.1.36:8000"></label>
+        <label>Admin API key <input id="cnKey" type="password" autocomplete="off" placeholder="wger → your name → API key"></label>
+      </div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" type="button" id="cnSaveFamily">Save</button><button class="btn go" type="button" id="cnConnectAll">👪 Connect everyone</button></div>
+      <div id="cnPeople" style="margin-top:.7rem"></div>
     </div>
-    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn go" type="button" id="cnLink">Link wger</button><button class="btn" type="button" id="cnUnlink">Unlink</button></div>
     <h3 style="font-size:1.05rem;margin-top:1rem">👣 Daily step goal</h3>
     <div class="row"><label>Steps <input id="cnSteps" type="number" min="1000" max="50000" step="500"></label></div>
     <div class="foot"><button class="btn" type="button" data-close>Close</button><button class="btn go" type="button" id="cnSaveSteps">Save step goal</button></div>
@@ -925,8 +929,11 @@
     $('cnWatch').innerHTML = c.watch.linked
       ? `Connected${c.watch.last_sync ? `, last sync ${esc(new Date(c.watch.last_sync + 'Z').toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : ' (waiting for the first sync)'}. Code ends in …${esc(c.watch.hint)}.`
       : 'Install the Mavae Health app on your phone, tap <b>Make a sync code</b>, and paste the code into the app. Samsung Health shares your watch data with Health Connect, and the app sends it here every hour.';
-    $('cnWger').textContent = c.wger.linked ? `Linked to ${c.wger.url}. Workouts and weigh-ins you log here are copied to wger.` : 'Paste your wger address and your API key (in wger: your name → Settings → API key).';
-    $('cnUrl').value = c.wger.url || $('cnUrl').value; $('cnSteps').value = c.step_goal || 8000;
+    $('cnWger').textContent = c.wger.linked
+      ? `✅ Connected${c.wger.username ? ` as ${c.wger.username}` : ''}. Workouts and weigh-ins you log here are copied to wger.`
+      : c.wger.family ? 'Not connected yet. An admin taps "Connect everyone" and you\'re set.' : 'An admin sets up the family wger here once, and everyone is connected.';
+    $('cnFamily').hidden = !c.is_admin; $('cnSteps').value = c.step_goal || 8000;
+    if (c.is_admin) loadFamily();
   }
   async function openConnect() {
     $('cnToken').innerHTML = ''; $('cnKey').value = '';
@@ -945,8 +952,26 @@
     $('cnCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.token); toast('Copied'); } catch (_) { toast('Select the code and copy it'); } };
   });
   $('cnRevoke').addEventListener('click', () => { if (confirm('Stop syncing from the watch? The app will need a new code.')) connectAction({ action: 'watch_revoke' }); });
-  $('cnLink').addEventListener('click', async () => { const r = await connectAction({ action: 'wger_link', wger_url: $('cnUrl').value.trim(), wger_key: $('cnKey').value.trim() }); if (r) { $('cnKey').value = ''; load(); } });
-  $('cnUnlink').addEventListener('click', () => connectAction({ action: 'wger_unlink' }));
+  // family wger (admins)
+  function paintFamily(f) {
+    if (f.url && !$('cnUrl').value) $('cnUrl').value = f.url;
+    $('cnKey').placeholder = f.ready ? `saved${f.admin_username ? ` (${f.admin_username})` : ''}: leave empty to keep` : 'wger → your name → API key';
+    $('cnPeople').innerHTML = f.people.map((p) => `<div class="wk" style="grid-template-columns:1fr auto"><div><b>${p.linked ? '✅' : '⚪'} ${esc(p.name)}</b>
+        <div class="meta">${p.linked ? `wger: ${esc(p.username || 'linked')}` : 'not connected'}</div></div>
+        <div>${p.linked ? `<button class="btn sm" type="button" data-unlink="${esc(p.name)}">Unlink</button>` : `<button class="btn sm" type="button" data-paste="${esc(p.name)}">Paste key</button>`}</div></div>`).join('');
+  }
+  async function loadFamily() { try { paintFamily(await api('/api/fitness/family-wger')); } catch (_) {} }
+  async function familyAction(body) {
+    try { const r = await api('/api/fitness/family-wger', { method: 'POST', body: JSON.stringify(body) }); paintFamily(r); if (r.message) toast(r.message); return r; }
+    catch (err) { toast(err.message); return null; }
+  }
+  $('cnSaveFamily').addEventListener('click', async () => { if (await familyAction({ action: 'save', wger_url: $('cnUrl').value.trim(), admin_key: $('cnKey').value.trim() })) { $('cnKey').value = ''; openConnect(); } });
+  $('cnConnectAll').addEventListener('click', async () => { $('cnConnectAll').disabled = true; await familyAction({ action: 'connect_all' }); $('cnConnectAll').disabled = false; openConnect(); load(); });
+  $('cnPeople').addEventListener('click', async (e) => {
+    const paste = e.target.closest('[data-paste]'), un = e.target.closest('[data-unlink]');
+    if (paste) { const key = prompt(`${paste.dataset.paste}'s wger API key`); if (key) await familyAction({ action: 'link_member', member: paste.dataset.paste, key }); }
+    if (un && confirm(`Unlink ${un.dataset.unlink} from wger?`)) await familyAction({ action: 'unlink_member', member: un.dataset.unlink });
+  });
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });

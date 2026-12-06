@@ -219,6 +219,7 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'fingerprint', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_device', 'agent', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
+                ensure_column('fitness_profile', 'wger_username', 'TEXT', None)
                 ensure_column('web_push_subscription', 'mavae_device_key', 'TEXT', None)
                 ensure_column('plaid_account', 'plaid_item_id', 'TEXT', None)
                 ensure_column('plaid_account', 'item_account_key', 'TEXT', None)

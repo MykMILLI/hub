@@ -1565,10 +1565,22 @@ class FitnessProfile(db.Model):
     step_goal = db.Column(db.Integer, default=8000)
     wger_url = db.Column(db.String(300))
     wger_key_enc = db.Column(db.Text)                   # Fernet-encrypted; never sent to the browser
+    wger_username = db.Column(db.String(150))
     sync_token_hash = db.Column(db.String(128), index=True)   # watch app token (sha256)
     sync_token_hint = db.Column(db.String(12))
     last_watch_sync = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FitnessHousehold(db.Model):
+    """The family's wger, set up once by an admin. The Hub uses its admin key to create
+    and link everyone else's wger account, so nobody else has to connect anything."""
+    id = db.Column(db.Integer, primary_key=True)
+    wger_url = db.Column(db.String(300))
+    admin_key_enc = db.Column(db.Text)
+    admin_username = db.Column(db.String(150))
+    updated_by = db.Column(db.String(128))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 

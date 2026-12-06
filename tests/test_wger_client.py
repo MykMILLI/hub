@@ -37,3 +37,19 @@ def test_push_workout_sends_session_and_logs(monkeypatch):
 def test_pull_weights(monkeypatch):
     monkeypatch.setattr(requests, 'get', lambda *a, **k: R(200, {'results': [{'date': '2026-12-01', 'weight': '98.5'}]}))
     assert wc.pull_weights('http://w:8000', 'k') == [(date(2026, 12, 1), 98.5)]
+
+
+def test_register_user(monkeypatch):
+    calls = []
+    def post(url, json=None, headers=None, timeout=None):
+        calls.append(url)
+        if url.endswith('/register/'):
+            return R(201, {'message': 'ok'})          # no token in this version
+        return R(200, {'token': 'from-login'})
+    monkeypatch.setattr(requests, 'post', post)
+    r = wc.register_user('http://w:8000', 'adm', 'avery', 'a@x', 'pw')
+    assert r == {'ok': True, 'token': 'from-login', 'error': ''} and calls[-1].endswith('/api/v2/login/')
+    monkeypatch.setattr(requests, 'post', lambda *a, **k: R(400, {'username': ['A user with that username already exists.']}))
+    assert wc.register_user('http://w:8000', 'adm', 'avery', 'a@x', 'pw')['taken'] is True
+    monkeypatch.setattr(requests, 'post', lambda *a, **k: R(403, {}))
+    assert 'setup-wger-family' in wc.register_user('http://w:8000', 'adm', 'avery', 'a@x', 'pw')['error']

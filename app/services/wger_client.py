@@ -68,6 +68,41 @@ def check(url: str, key: str) -> dict:
     return {'ok': True, 'username': name or ''}
 
 
+def register_user(url: str, admin_key: str, username: str, email: str, password: str) -> dict:
+    """Creates a wger account with the family admin's key (that wger user needs
+    "can add users via the API": `python3 manage.py add-user-rest <admin>` in the wger
+    container). Returns {'ok', 'token'} or {'ok': False, 'error', 'taken'}."""
+    try:
+        r = requests.post(f'{_base(url)}/api/v2/register/', json={'username': username, 'email': email, 'password': password},
+                          headers=_headers(admin_key), timeout=TIMEOUT)
+    except ValueError as err:
+        return {'ok': False, 'error': str(err)}
+    except requests.RequestException:
+        return {'ok': False, 'error': "Couldn't reach wger."}
+    try:
+        data = r.json()
+    except ValueError:
+        data = {}
+    if r.status_code in (200, 201):
+        token = data.get('token') if isinstance(data, dict) else None
+        if not token:   # some versions don't hand back the key: sign in once to get it
+            token = login_token(url, username, password)
+        return {'ok': bool(token), 'token': token, 'error': '' if token else 'wger made the account but gave no key.'}
+    if r.status_code == 403:
+        return {'ok': False, 'error': 'wger won\'t let this key add people. Run tools\\setup-wger-family.ps1 (it turns on "can add users via the API").'}
+    text = str(data).lower()
+    taken = 'username' in text and ('exist' in text or 'taken' in text or 'unique' in text)
+    return {'ok': False, 'taken': taken, 'error': 'That wger username is taken.' if taken else f'wger said no ({r.status_code}): {str(data)[:160]}'}
+
+
+def login_token(url: str, username: str, password: str) -> str | None:
+    try:
+        r = requests.post(f'{_base(url)}/api/v2/login/', json={'username': username, 'password': password}, timeout=TIMEOUT)
+        return (r.json() or {}).get('token') if r.ok else None
+    except (requests.RequestException, ValueError, AttributeError):
+        return None
+
+
 def search_exercises(term: str, url: str | None = None, key: str | None = None, limit: int = 12) -> list[dict]:
     term = (term or '').strip()[:60]
     if len(term) < 2:
