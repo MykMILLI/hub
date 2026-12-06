@@ -791,4 +791,21 @@ def create_app(test_config: dict | None = None):
         except (ValueError, TypeError):
             return []
 
+    # Fitness, scores, TV and music APIs answer a crash with JSON the page can show (and log the
+    # cause with a reference), instead of an HTML page the browser can only call "Something went wrong".
+    @app.errorhandler(500)
+    def _fitness_api_error(e):
+        from flask import jsonify as _jsonify, request as _request
+        if not _request.path.startswith(('/api/fitness', '/api/sports', '/api/tv', '/api/music', '/api/health-sync')):
+            return e
+        import secrets as _secrets
+        ref = _secrets.token_hex(3)
+        app.logger.error('Fitness API error ref=%s %s %s: %r', ref, _request.method, _request.path,
+                         getattr(e, 'original_exception', e), exc_info=getattr(e, 'original_exception', None))
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+        return _jsonify({'ok': False, 'error': f'Home Hub hit an error doing that (ref {ref}). It is in the server log.'}), 500
+
     return app

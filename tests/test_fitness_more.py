@@ -464,3 +464,36 @@ def test_scoreboard_keeps_todays_games_live_and_recent_finals():
     sports._CACHE.clear()
     out = sports.games_for([{'league': 'wnba', 'team_id': 'a'}], now=datetime(2026, 7, 10, 16, tzinfo=timezone.utc), tz_offset_min=240, http=Http())
     assert [g['id'] for g in out] == ['1', '3'] and out[0]['tv'] == ['ION'] and out[0]['teams'][0]['mine']
+
+
+def test_coach_explains_why_it_could_not_answer(app, monkeypatch):
+    import requests as rq
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+
+    class R:
+        status_code = 404
+        content = b'{}'
+
+        def json(self):
+            return {'error': 'API route not found.'}
+    monkeypatch.setattr(rq, 'post', lambda *a, **k: R())
+    c = signed_in(app, 'Mykal')
+    r = c.post('/api/fitness/coach', json={'message': 'Build me a 4 week plan'}).get_json()
+    assert 'Deploy MILLITOP' in r['text'] and not r.get('pending')
+
+    def slow(*a, **k):
+        raise rq.Timeout('slow')
+    monkeypatch.setattr(rq, 'post', slow)
+    r = c.post('/api/fitness/coach', json={'message': 'Build me a 4 week plan'}).get_json()
+    assert 'longer than' in r['text']
+    assert c.get('/api/fitness/coach/job/nope').status_code == 404
+
+
+def test_watch_a_game_finds_every_channel_carrying_it():
+    from app.blueprints.tv import match_broadcasts
+    chs = [{'key': str(i), 'id': '', 'title': t, 'group': '', 'logo': '', 'source': 'x'} for i, t in enumerate(
+        ['US: ESPN 2 HD', 'ESPN2', 'ESPNews', 'US| ION Television HD', 'Nation TV', 'ABC (WABC) New York', 'Fox Sports 1 HD', 'Abcd Kids'])]
+    assert [c['title'] for c in match_broadcasts(chs, ['ESPN2'])] == ['US: ESPN 2 HD', 'ESPN2']
+    assert [c['title'] for c in match_broadcasts(chs, ['ION'])] == ['US| ION Television HD']           # not "Nation TV"
+    assert [c['title'] for c in match_broadcasts(chs, ['ABC'])] == ['ABC (WABC) New York']              # not "Abcd Kids"
+    assert match_broadcasts(chs, ['FS1'])[0]['network'] == 'FS1'

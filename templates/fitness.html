@@ -222,6 +222,10 @@
   .fx .stat.tap .k::after, .fx .vital.tap .k::after { content: '›'; margin-left: auto; color: #64748b; font-size: 1rem; line-height: 0; }
   .howtos { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .3rem; }
   .howto-btn { background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.35); color: #67e8f9; border-radius: 999px; padding: .1rem .55rem; cursor: pointer; font: inherit; font-size: .72rem; font-weight: 700; }
+  .myw { margin-top: .9rem; border-top: 1px dashed var(--line); padding-top: .6rem; }
+  .myw.main { border-top: 0; margin-top: .2rem; padding-top: 0; }
+  .myw-h { font-size: .8rem; font-weight: 800; color: #a3e635; margin-bottom: .35rem; }
+  .myw-r { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
   .howto-btn:hover { background: rgba(34,211,238,.22); }
   .vitals { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .6rem; margin-top: .7rem; }
   .vital { background: #141a2b; border-radius: .9rem; padding: .65rem .75rem; border: 1px solid transparent; }
@@ -241,11 +245,10 @@
     <div class="tk-view" id="tkView"><div class="tk-track" id="tkTrack"></div></div>
     <button type="button" class="tk-add" id="tkAdd" title="Add your own motivation" aria-label="Add your own motivation">＋</button>
   </div>
-  <!-- live scores for the teams you follow (static/js/fitness_sports.js) -->
-  <div class="ticker scores" id="scores" aria-label="Scores">
-    <div class="tk-badge"><span>🏆</span> GAME <b>DAY</b></div>
-    <div class="tk-view" id="scView"><div class="tk-track" id="scTrack"></div></div>
-    <button type="button" class="tk-add" id="scPick" title="Pick your teams" aria-label="Pick your teams">⚙</button>
+  <!-- scoreboards for the teams you follow (static/js/fitness_sports.js) -->
+  <div class="sboard" id="scores" aria-label="Game day scores">
+    <div class="sb-head"><span>🏆 GAME <b>DAY</b></span><button type="button" class="sb-pick" id="scPick" title="Pick your teams">⚙ Teams</button></div>
+    <div class="sb-strip" id="scTrack"></div>
   </div>
 
   <!-- ======================= hero + today's burn ======================= -->
@@ -543,7 +546,7 @@
     const o = Object.assign({ credentials: 'same-origin' }, opts || {});
     if (o.body && !(o.body instanceof FormData)) o.headers = { 'Content-Type': 'application/json' };
     const r = await fetch(url, o); const b = await r.json().catch(() => ({}));
-    if (!r.ok || b.ok === false) throw new Error(b.error || 'Something went wrong');
+    if (!r.ok || b.ok === false) throw new Error(b.error || (r.status === 401 ? 'Please sign in again.' : r.status >= 500 ? `Home Hub had a problem (error ${r.status}). It's in the server log.` : r.status === 403 ? "You don't have access to that." : 'Something went wrong'));
     return b;
   }
   const S = { data: null, who: new URLSearchParams(location.search).get('member') || '' };
@@ -766,14 +769,22 @@
     if (!pl || !pl.today) {
       $('planPhase').textContent = '';
       $('planSub').textContent = pl && pl.rest_day ? '🛌 Rest & recover today: an easy walk or 10 minutes of stretching keeps you fresh.' : 'No plan yet. Ask Coach Mavae to build one around your goal, or make your own.';
-      $('planList').innerHTML = ''; return;
+      $('planList').innerHTML = myWorkouts(true); return;
     }
     $('planPhase').textContent = `${pl.title} · week ${pl.week} of ${pl.of_weeks}`;
     $('planSub').innerHTML = `<b>${esc(pl.today.title)}</b> · ${esc(pl.today.focus || '')} · about ${pl.today.minutes || 45} min`;
     $('planList').innerHTML = (pl.today.exercises || []).map((e, i) => `<div class="ex"><div class="n">${i + 1}</div>
       <div><b>${esc(e.name)}</b><small>${[e.tempo && `tempo ${esc(e.tempo)}`, e.rest_s != null && `rest ${e.rest_s}s`, e.note && esc(e.note)].filter(Boolean).join(' · ')}</small>
         <span class="howtos">${howtoButtons(e.name)}</span></div>
-      <div class="sets">${e.sets} × ${esc(e.reps)}${e.load ? ` <small class="muted">${esc(e.load)}</small>` : ''}</div></div>`).join('');
+      <div class="sets">${e.sets} × ${esc(e.reps)}${e.load ? ` <small class="muted">${esc(e.load)}</small>` : ''}</div></div>`).join('') + myWorkouts(false);
+  }
+  // Saved custom workouts (yours and Coach Mavae's) right on the plan card, one tap to start.
+  function myWorkouts(main) {
+    const list = S.data.routines || [];
+    if (!list.length) return '';
+    return `<div class="myw ${main ? 'main' : ''}"><div class="myw-h">${main ? '📋 Your saved workouts: pick one to do today' : '📋 Or do one of your saved workouts'}</div>
+      ${list.slice(0, main ? 6 : 4).map((r) => `<div class="myw-r"><span><b>${esc(r.name)}</b><small class="muted"> · ${r.exercises.length} exercises${r.made_by === 'coach' ? ' · ✨ Coach Mavae' : ''}</small></span>
+        <button class="btn go sm" type="button" data-fx="rt-start" data-id="${r.id}">▶ Start</button></div>`).join('')}</div>`;
   }
 
   function paintWorkouts() {
@@ -1019,7 +1030,12 @@
   $('bdFound').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (!b) return; const x = JSON.parse(b.dataset.add); bd.rows.push({ name: x.name, ex_id: x.id || null, muscles: x.muscles || '', sets: 3, reps: '10', rest_s: 60 }); paintRows(); $('bdSearch').value = ''; $('bdFound').innerHTML = ''; });
   $('bdSave').addEventListener('click', async () => {
     const body = { id: bd.id, member: S.data.member, name: $('bdName').value.trim(), kind: $('bdKind').value, days: $('bdDays').value.trim(), exercises: bd.rows };
-    try { await api('/api/fitness/routines', { method: 'POST', body: JSON.stringify(body) }); $('buildSheet').hidden = true; toast('Workout saved'); load(); } catch (err) { toast(err.message); }
+    if (!body.name) { toast('Give your workout a name.'); $('bdName').focus(); return; }
+    if (!body.exercises.length) { toast('Add at least one exercise: search above, or type a name and tap “＋ Add”.'); $('bdSearch').focus(); return; }
+    $('bdSave').disabled = true;
+    try { const r = await api('/api/fitness/routines', { method: 'POST', body: JSON.stringify(body) }); $('buildSheet').hidden = true; toast(`Saved “${r.routine?.name || body.name}”. It’s on your plan card and in 📋 My workouts.`); await load(); }
+    catch (err) { toast(`Couldn’t save: ${err.message}`); }
+    finally { $('bdSave').disabled = false; }
   });
   $('bdCoach').addEventListener('click', () => { $('buildSheet').hidden = true; askCoach(`Build me a ${$('bdKind').value} workout${$('bdName').value ? ` called "${$('bdName').value}"` : ''} for my goal and equipment.`); });
 
@@ -1059,15 +1075,28 @@
   // ------------------------------------------------------------------ coach
   async function askCoach(text) {
     text = String(text || '').trim(); if (!text) return;
-    $('coachSay').textContent = '…'; $('coachInput').value = '';
+    if (coachBusy) { toast('Coach Mavae is still working on your last question.'); return; }
+    coachBusy = true; $('coachInput').value = '';
+    const big = /\b(plan|program|week|meal|workout|routine|build|make|create)\b/i.test(text);
+    const t0 = Date.now();
+    const working = () => { const sec = Math.round((Date.now() - t0) / 1000);
+      $('coachSay').textContent = `✨ ${big ? 'Building that for you' : 'Thinking'}… ${sec}s${big && sec > 15 ? '\nA full plan can take a couple of minutes. You can keep using the page; I’ll put it on your dashboard when it’s ready.' : ''}`; };
+    working(); const tick = setInterval(working, 1000);
     $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' });
     try {
-      const r = await api('/api/fitness/coach', { method: 'POST', body: JSON.stringify({ member: S.data.member, message: text }) });
+      let r = await api('/api/fitness/coach', { method: 'POST', body: JSON.stringify({ member: S.data.member, message: text }) });
+      for (let misses = 0; r.pending && Date.now() - t0 < 7 * 60000;) {
+        try { r = await api(`/api/fitness/coach/job/${encodeURIComponent(r.job)}`); misses = 0; }
+        catch (err) { if (++misses > 3 || /gone/.test(err.message)) throw err; await new Promise((ok) => setTimeout(ok, 3000)); }
+      }
+      if (r.pending) throw new Error('Coach Mavae is taking too long. Please try again in a minute.');
       $('coachSay').textContent = r.text;
       $('coachPrompts').innerHTML = (r.choices || []).map((s) => `<button type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join('');
       if (r.saved) { toast(r.saved); load(); }
     } catch (err) { $('coachSay').textContent = err.message; }
+    finally { clearInterval(tick); coachBusy = false; }
   }
+  let coachBusy = false;
   $('coachForm').addEventListener('submit', (e) => { e.preventDefault(); askCoach($('coachInput').value); });
   $('coachPrompts').addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) askCoach(b.dataset.ask); });
 
@@ -1079,7 +1108,9 @@
     const what = b.dataset.fx;
     if (what === 'start') {
       const t = S.data.plan?.today;
-      if (t) openLogger(Object.assign({ kind: 'strength' }, t)); else toast('No workout planned today: build one or ask Coach Mavae.');
+      if (t) openLogger(Object.assign({ kind: 'strength' }, t));
+      else if ((S.data.routines || []).length) openRoutines();
+      else toast('No workout planned today: tap “＋ Custom workout” or ask Coach Mavae to build one.');
     } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
     else if (['food', 'music', 'tv', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));

@@ -92,6 +92,59 @@ def search(channels: list[dict], q: str, group: str = '', limit: int = 60) -> li
     return [c for _, _, c in out[:limit]]
 
 
+# ---------------------------------------------------------------- "watch this game"
+_ALIASES = {'espn+': ['espn'], 'prime video': ['primevideo', 'prime'], 'amazon prime video': ['primevideo', 'prime'],
+            'paramount+': ['paramount', 'cbssportsnetwork'], 'peacock': ['peacock', 'nbc'], 'max': ['tnt', 'trutv'],
+            'abc': ['abc'], 'fs1': ['fs1', 'foxsports1'], 'fs2': ['fs2', 'foxsports2'], 'cbssn': ['cbssportsnetwork', 'cbssn'],
+            'nbcsn': ['nbcsports'], 'usa net': ['usanetwork'], 'usa network': ['usanetwork'], 'ion': ['ion', 'iontelevision'],
+            'nba tv': ['nbatv'], 'nfl network': ['nflnetwork'], 'mlb network': ['mlbnetwork'], 'nhl network': ['nhlnetwork'],
+            'big ten network': ['bigtennetwork', 'btn'], 'btn': ['btn', 'bigtennetwork'], 'secn': ['secnetwork'], 'sec network': ['secnetwork'],
+            'acc network': ['accnetwork'], 'accn': ['accnetwork'], 'tsn': ['tsn'], 'cbc': ['cbc']}
+_CUT_FRONT = re.compile(r'^(?:(?:us|usa|uk|ca|en|4k|hd|fhd|uhd|vip|live)[\s:|\-\]\[)(]+)+', re.I)
+_CUT_BACK = re.compile(r'(?:[\s\-(\[]+(?:hd|fhd|uhd|sd|4k|hevc|h265|east|west|e|w|backup|\d{3,4}p))+[\s)\]]*$', re.I)
+
+
+def _compact(text: str) -> str:
+    return re.sub(r'[^a-z0-9+]', '', text.lower())
+
+
+def broadcast_keys(name: str) -> list[str]:
+    """'ESPN2' → ['espn2'], 'Prime Video' → ['primevideo', 'prime']: compact keys a channel title is matched on."""
+    low = (name or '').strip().lower()
+    keys = _ALIASES.get(low) or [_compact(low).replace('+', 'plus') if low.endswith('+') and len(low) > 5 else _compact(low).rstrip('+')]
+    return [k for k in dict.fromkeys(keys) if k]
+
+
+def match_broadcasts(channels: list[dict], names: list[str], limit: int = 24) -> list[dict]:
+    """Every channel that carries one of the game's broadcasters, best first: exact name, then
+    the name with a quality/region tag (ESPN 2 HD, US: ESPN2), then longer titles that start with it."""
+    scored = []
+    for ch in channels:
+        front = _CUT_FRONT.sub('', ch['title'].strip())
+        core = _compact(_CUT_BACK.sub('', front))
+        spaced = re.sub(r'[^a-z0-9+]+', ' ', front.lower()).strip()
+        whole = _compact(ch['title'])
+        for order, name in enumerate(names):
+            for k in broadcast_keys(name):
+                if core == k:
+                    rank = 0
+                elif core.startswith(k) and (len(k) >= 4 or not core[len(k):len(k) + 1].isalpha()):
+                    rank = 1
+                elif len(k) < 4 and spaced.startswith(k + ' '):     # 'ABC (WABC) New York', 'ION Television'
+                    rank = 1
+                elif len(k) >= 5 and k in whole:
+                    rank = 2
+                else:
+                    continue
+                scored.append((order, rank, len(core), ch, name))
+                break
+            else:
+                continue
+            break
+    scored.sort(key=lambda x: (x[1], x[0], x[2]))
+    return [dict(public(ch), network=name) for _o, _r, _l, ch, name in scored[:limit]]
+
+
 # ---------------------------------------------------------------- the stream relay
 def _sign(url: str) -> str:
     secret = str(current_app.config.get('SECRET_KEY') or 'homehub').encode()
@@ -173,6 +226,19 @@ def api_tv_channels():
                     'results': [public(c) for c in found], 'groups': [{'name': g, 'count': n} for g, n in sorted(groups.items(), key=lambda kv: -kv[1])[:80]],
                     'favorites': [_pick_json(p) for p in picks if p.kind == 'fav'], 'recent': [_pick_json(p) for p in picks if p.kind == 'recent'][:12],
                     'sources': data['sources']})
+
+
+@main_bp.route('/api/tv/match')
+def api_tv_match():
+    """Channels showing a game: /api/tv/match?n=ESPN2&n=ION (the broadcasters from the scoreboard)."""
+    viewer, denied = _signed_in()
+    if denied:
+        return denied
+    names = [sanitize_text(n)[:60] for n in request.args.getlist('n') if n and n.strip()][:6]
+    data = load_channels(viewer)
+    found = match_broadcasts(data['channels'], names) if names else []
+    return jsonify({'ok': True, 'names': names, 'results': found, 'count': len(data['channels']),
+                    'error': data['error'] if not data['channels'] else ''})
 
 
 @main_bp.route('/api/tv/favorite', methods=['POST'])

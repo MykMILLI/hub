@@ -1,29 +1,35 @@
-/* Fitness → 🏆 Scores: a second ticker row with today's games for the teams you follow.
-   Before the game: matchup, start time and channel. During: live score. After: the final.
-   ⚙ picks teams (women's leagues first). Refreshes every minute. */
+/* Fitness → 🏆 Game Day: scoreboard tiles (not a ticker) for today's games of the teams you follow.
+   Before the game: matchup, start time and channel. During: live score; tap to watch it on Live TV
+   (every channel carrying it is listed so you can switch). After: the final.
+   ⚙ Teams picks teams (women's leagues first). Refreshes every minute. */
 (() => {
   const F = window.FitnessPage; if (!F) return;
   const $ = (id) => document.getElementById(id);
   const { api, toast, esc } = F;
-  const st = { data: null, leagues: null, league: null, x: 0, last: 0, run: false, timer: null };
+  const st = { data: null, leagues: null, league: null, timer: null };
 
   const css = document.createElement('style');
   css.textContent = `
-  .ticker.scores { margin-top: -.6rem; height: 2.9rem; box-shadow: inset 0 -3px 0 #2563eb; border-color: rgba(96,165,250,.35); }
-  .ticker.scores .tk-badge { background: linear-gradient(180deg, #1d4ed8, #1e3a8a); }
-  .ticker.scores .tk-badge b { color: #93c5fd; }
-  .sc { display: inline-flex; align-items: center; gap: .45rem; color: #e2e8f0; font-weight: 800; font-size: .88rem; padding: 0 .2rem; }
-  .sc .lg { color: #93c5fd; font-size: .72rem; letter-spacing: .05em; }
-  .sc img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
-  .sc .tm { display: inline-flex; align-items: center; gap: .3rem; }
-  .sc .tm.mine { color: #facc15; }
-  .sc .tm.win b { color: #fff; }
-  .sc .tm.lose { opacity: .7; }
-  .sc .pts { font-variant-numeric: tabular-nums; min-width: 1.2rem; text-align: right; }
-  .sc .st { font-size: .75rem; padding: .12rem .45rem; border-radius: .3rem; background: #1e293b; color: #cbd5e1; letter-spacing: .03em; }
-  .sc .st.live { background: #dc2626; color: #fff; }
-  .sc .st.final { background: #334155; color: #fff; }
-  .sc .tv { color: #93c5fd; font-size: .78rem; }
+  .sboard { margin: -.4rem 0 1rem; background: #0b1020; border: 1px solid rgba(96,165,250,.3); border-radius: 1rem; padding: .55rem .6rem .6rem; }
+  .sb-head { display: flex; justify-content: space-between; align-items: center; margin: 0 .2rem .45rem; font-weight: 900; font-size: .8rem; letter-spacing: .08em; color: #e2e8f0; }
+  .sb-head b { color: #93c5fd; }
+  .sb-pick { background: #141a2b; border: 1px solid rgba(148,163,184,.25); color: #cbd5e1; border-radius: 999px; padding: .2rem .65rem; font: inherit; font-size: .75rem; cursor: pointer; letter-spacing: 0; }
+  .sb-strip { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .2rem; scrollbar-width: thin; }
+  .sbt { flex: 0 0 12.5rem; scroll-snap-align: start; background: linear-gradient(180deg, #141a2b, #0f1424); border: 1px solid rgba(148,163,184,.18); border-radius: .75rem; padding: .45rem .6rem .5rem; color: #e2e8f0; text-align: left; font: inherit; }
+  button.sbt { cursor: pointer; }
+  .sbt.live { border-color: #dc2626; box-shadow: 0 0 0 1px rgba(220,38,38,.35), 0 0 18px rgba(220,38,38,.18); }
+  .sbt .lg { display: flex; justify-content: space-between; font-size: .68rem; font-weight: 800; letter-spacing: .05em; color: #93c5fd; margin-bottom: .25rem; }
+  .sbt .row { display: grid; grid-template-columns: 1.5rem 1fr auto; align-items: center; gap: .4rem; padding: .12rem 0; font-weight: 800; }
+  .sbt .row img, .sbt .row .ph { width: 1.5rem; height: 1.5rem; object-fit: contain; }
+  .sbt .row.mine .nm { color: #facc15; }
+  .sbt .row.lose { opacity: .6; }
+  .sbt .pts { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+  .sbt .foot { display: flex; justify-content: space-between; align-items: center; gap: .3rem; margin-top: .3rem; font-size: .72rem; color: #94a3b8; }
+  .sbt .st { padding: .08rem .4rem; border-radius: .3rem; background: #1e293b; color: #cbd5e1; font-weight: 800; white-space: nowrap; }
+  .sbt .st.live { background: #dc2626; color: #fff; }
+  .sbt .st.final { background: #334155; color: #fff; }
+  .sbt .tv { color: #93c5fd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sbt .watch { color: #fca5a5; font-weight: 800; }
   .sc-empty { color: #94a3b8; font-weight: 700; font-size: .88rem; padding: 0 .6rem; }
   .sc-empty button { background: #facc15; color: #111827; border: 0; border-radius: .35rem; font-weight: 900; padding: .15rem .5rem; cursor: pointer; margin-left: .4rem; }
   .lg-row { display: flex; gap: .3rem; flex-wrap: wrap; margin: .5rem 0; }
@@ -42,15 +48,15 @@
   document.head.appendChild(css);
 
   const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  function chip(g) {
-    const [a, h] = g.teams, post = g.state === 'post', live = g.state === 'in';
-    const side = (t) => {
-      const cls = ['tm', t.mine ? 'mine' : '', post && t.winner ? 'win' : '', post && !t.winner ? 'lose' : ''].join(' ');
-      return `<span class="${cls}">${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}<b>${esc(t.abbr || t.name)}</b>${g.state !== 'pre' ? `<span class="pts">${esc(t.score)}</span>` : ''}</span>`;
-    };
-    const status = live ? `<span class="st live">● ${esc(g.detail)}</span>` : post ? `<span class="st final">${esc(g.detail || 'FINAL').toUpperCase()}</span>`
-      : `<span class="st">${new Date(g.start).toDateString() === new Date().toDateString() ? 'TODAY' : new Date(g.start).toLocaleDateString([], { weekday: 'short' }).toUpperCase()} ${esc(time(g.start))}</span>`;
-    return `<span class="sc"><span class="lg">${g.emoji} ${esc(g.label)}</span>${side(a)}<span>${g.state === 'pre' ? '@' : '–'}</span>${side(h)}${status}${g.tv?.length && g.state !== 'post' ? `<span class="tv">📺 ${esc(g.tv.join(' / '))}</span>` : ''}</span>`;
+  const dayWord = (iso) => new Date(iso).toDateString() === new Date().toDateString() ? 'Today' : new Date(iso).toLocaleDateString([], { weekday: 'short' });
+  function tile(g, i) {
+    const post = g.state === 'post', live = g.state === 'in';
+    const row = (t) => `<div class="row ${t.mine ? 'mine' : ''} ${post && !t.winner ? 'lose' : ''}">${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<span class="ph"></span>'}<span class="nm">${esc(t.abbr || t.name)}</span><span class="pts">${g.state !== 'pre' ? esc(t.score) : ''}</span></div>`;
+    const status = live ? `<span class="st live">● ${esc(g.detail || 'LIVE')}</span>` : post ? `<span class="st final">${esc((g.detail || 'Final').toUpperCase())}</span>`
+      : `<span class="st">${esc(dayWord(g.start))} ${esc(time(g.start))}</span>`;
+    const tv = g.tv?.length && !post ? `<span class="${live ? 'watch' : 'tv'}">${live ? '▶ Watch' : '📺 ' + esc(g.tv.join(' / '))}</span>` : '';
+    const inner = `<div class="lg"><span>${g.emoji} ${esc(g.label)}</span>${live && g.tv?.length ? `<span>📺 ${esc(g.tv[0])}</span>` : ''}</div>${row(g.teams[0])}${row(g.teams[1])}<div class="foot">${status}${tv}</div>`;
+    return live ? `<button type="button" class="sbt live" data-game="${i}" title="Watch on Live TV">${inner}</button>` : `<div class="sbt">${inner}</div>`;
   }
 
   async function load() {
@@ -58,37 +64,22 @@
     const d = st.data, track = $('scTrack');
     if (!d.follows.length) {
       track.innerHTML = '<span class="sc-empty">Follow your teams to see their scores here: WNBA, NWSL, college volleyball, softball and more<button type="button" id="scStart">Pick teams</button></span>';
-      $('scStart').onclick = openPicker; track.style.transform = ''; st.x = 0; return;
+      $('scStart').onclick = openPicker; return;
     }
     if (!d.games.length) {
       track.innerHTML = `<span class="sc-empty">No games today for ${esc(d.follows.slice(0, 4).map((f) => f.abbr || f.name).join(', '))}${d.follows.length > 4 ? '…' : ''}. Check back on game day!</span>`;
-      track.style.transform = ''; st.x = 0; return;
+      return;
     }
-    const html = d.games.map(chip).join('<span class="tk-dot">◆</span>') + '<span class="tk-dot">◆</span>';
-    track.innerHTML = `<div class="tk-run">${html}</div>`;
-    requestAnimationFrame(() => {
-      const wide = track.firstElementChild.offsetWidth > $('scView').offsetWidth;
-      if (wide) { track.innerHTML += `<div class="tk-run" aria-hidden="true">${html}</div>`; roll(); } else { track.style.transform = ''; st.x = 0; }
-    });
+    const x = track.scrollLeft;
+    track.innerHTML = d.games.map(tile).join('');
+    track.scrollLeft = x;
   }
-
-  // Scrolls only when the games don't fit; pauses on hover or a tap.
-  function roll() {
-    if (st.run) return;
-    st.run = true;
-    const step = (now) => {
-      const track = $('scTrack'), box = $('scores');
-      const dt = st.last ? Math.min(0.1, (now - st.last) / 1000) : 0; st.last = now;
-      const runs = track.children, half = runs.length > 1 ? runs[0].offsetWidth : 0;
-      if (half && !box.matches(':hover') && !box.classList.contains('paused') && !document.hidden) {
-        st.x -= 55 * dt; if (-st.x >= half) st.x += half;
-        track.style.transform = `translate3d(${st.x}px, 0, 0)`;
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-  $('scView').addEventListener('click', () => $('scores').classList.toggle('paused'));
+  $('scTrack').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-game]'); if (!b) return;
+    const g = st.data?.games?.[Number(b.dataset.game)]; if (!g) return;
+    const [a, h] = g.teams;
+    document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what: 'watchgame', game: { title: `${a.abbr || a.name} @ ${h.abbr || h.name}`, league: g.label, channels: g.tv || [] } } }));
+  });
 
   // ---------------------------------------------------------------- team picker
   const sheet = document.createElement('div');

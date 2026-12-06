@@ -11,6 +11,8 @@ import io
 import json
 import os
 import secrets
+import threading
+import time
 import uuid
 from urllib.parse import urlencode
 from datetime import date, datetime, timedelta
@@ -1193,10 +1195,79 @@ def _save_coach_output(member: str, reply: dict) -> list[str]:
     return saved
 
 
+# Coach replies can take minutes (a whole plan from the local model), longer than a web proxy
+# will hold a request open. So the model call runs in a background thread: the POST waits up to
+# COACH_WAIT seconds and otherwise returns a job id the page polls at /api/fitness/coach/job/<id>.
+COACH_TIMEOUT = 330
+COACH_WAIT = 20
+_COACH_JOBS: dict[str, dict] = {}
+_COACH_LOCK = threading.Lock()
+
+
+def _coach_call(app, job: dict, member: str, message: str, conv_id, context: dict, history: list, url: str, key: str) -> None:
+    from . import mavae_conversations as convo
+    from .mavae import _who
+    started = time.time()
+    with app.app_context():
+        try:
+            try:
+                r = requests.post(f'{url}/api/hub/mavae/coach', json={**_who(member), 'context': context, 'message': message, 'history': history},
+                                  headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Fitness/1'}, timeout=COACH_TIMEOUT)
+                reply = r.json() if r.content else {}
+            except requests.Timeout:
+                app.logger.warning('Coach Mavae: no answer from MILLITOP after %ss', COACH_TIMEOUT)
+                reply, r = {'error': 'timeout'}, None
+            except (requests.RequestException, ValueError) as exc:
+                app.logger.warning('Coach Mavae: MILLITOP call failed: %s', exc)
+                reply, r = {'error': str(exc)}, None
+            if not isinstance(reply, dict) or not reply.get('text'):
+                said = str((reply or {}).get('error') or '') if isinstance(reply, dict) else ''
+                status = r.status_code if r is not None else 0
+                app.logger.warning('Coach Mavae: no reply text (HTTP %s, %.0fs): %s', status, time.time() - started, said[:300])
+                if status == 404:
+                    text = 'My coaching brain on MILLITOP needs its latest update before I can build plans. Deploy MILLITOP, then ask me again.'
+                elif status in (401, 503):
+                    text = 'Home Hub and MILLITOP aren’t connected for Coach Mavae (the bridge key doesn’t match). An admin can fix it in Mavae settings.'
+                elif said == 'timeout':
+                    text = f'That took longer than {COACH_TIMEOUT // 60} minutes, so I stopped. MILLITOP’s AI may be busy. Try again in a minute, or ask for something smaller (“one workout for today”).'
+                else:
+                    text = "I couldn't think that through just now. Give me a second and ask again?"
+                job.update(done=True, result={'ok': True, 'text': text, 'choices': ['Build me one workout for today'], 'saved': '', 'failed': True})
+                return
+            text = str(reply['text'])[:4000]
+            saved = _save_coach_output(member, reply)
+            result = {'ok': True, 'text': text, 'choices': [str(c)[:60] for c in (reply.get('choices') or [])][:5],
+                      'saved': ' · '.join(saved), 'mood': reply.get('mood')}
+            conversation = convo.open_conversation(member, conv_id, 'hub')
+            if conversation is not None:
+                convo.save_exchange(conversation, member, message, {'text': text, 'mood': reply.get('mood')})
+                result['conversation_id'] = conversation.id
+            app.logger.info('Coach Mavae answered %s in %.0fs%s', member, time.time() - started, f" ({result['saved']})" if saved else '')
+            job.update(done=True, result=result)
+        except Exception:                                     # never leave the page waiting forever
+            app.logger.exception('Coach Mavae job failed')
+            db.session.rollback()
+            job.update(done=True, result={'ok': True, 'text': "Something went wrong on my side. Please ask again.", 'choices': [], 'saved': '', 'failed': True})
+        finally:
+            db.session.remove()
+            job['event'].set()
+
+
+def _coach_answer(job: dict, wait: float):
+    """The finished reply (and remembers the conversation), or a still-working note."""
+    job['event'].wait(wait)
+    if not job.get('done'):
+        return jsonify({'ok': True, 'pending': True, 'job': job['id'], 'seconds': int(time.time() - job['started'])})
+    result = dict(job['result'])
+    if result.get('conversation_id'):
+        session[f"fx_coach_{job['member']}"] = result.pop('conversation_id')
+    return jsonify(result)
+
+
 @main_bp.route('/api/fitness/coach', methods=['POST'])
 def api_fitness_coach():
     from . import mavae_conversations as convo
-    from .mavae import _bridge, _who
+    from .mavae import _bridge
     data = request.get_json(silent=True) or {}
     member, denied = _whose(data.get('member'))
     if denied:
@@ -1204,26 +1275,29 @@ def api_fitness_coach():
     message = sanitize_text(str(data.get('message') or '')).strip()[:800]
     if not message:
         return jsonify({'ok': False, 'error': 'Ask me something!'}), 400
-    key_name = f'fx_coach_{member}'
-    conversation = convo.open_conversation(member, session.get(key_name), 'hub')
-    history = convo.history_for(conversation) if conversation is not None else []
     url, key = _bridge()
     if not url or not key:
         return jsonify({'ok': True, 'text': "My coaching brain (MILLITOP) isn't connected right now. Your dashboard still works, so try me again soon!", 'choices': []})
-    try:
-        r = requests.post(f'{url}/api/hub/mavae/coach', json={**_who(member), 'context': _coach_context(member),
-                                                               'message': message, 'history': history[-12:]},
-                          headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Fitness/1'}, timeout=150)
-        reply = r.json() if r.content else {}
-    except (requests.RequestException, ValueError):
-        reply = {}
-    if not isinstance(reply, dict) or not reply.get('text'):
-        return jsonify({'ok': True, 'text': "I couldn't think that through just now. Give me a second and ask again?", 'choices': []})
-    text = str(reply['text'])[:4000]
-    saved = _save_coach_output(member, reply)
-    payload = {'ok': True, 'text': text, 'choices': [str(c)[:60] for c in (reply.get('choices') or [])][:5],
-               'saved': ' · '.join(saved), 'mood': reply.get('mood')}
-    if conversation is not None:
-        convo.save_exchange(conversation, member, message, {'text': text, 'mood': reply.get('mood')})
-        session[key_name] = conversation.id
-    return jsonify(payload)
+    conv_id = session.get(f'fx_coach_{member}')
+    conversation = convo.open_conversation(member, conv_id, 'hub')
+    history = convo.history_for(conversation) if conversation is not None else []
+    job = {'id': secrets.token_urlsafe(12), 'member': member, 'viewer': _viewer(), 'started': time.time(), 'done': False, 'event': threading.Event()}
+    with _COACH_LOCK:
+        for k in [k for k, j in _COACH_JOBS.items() if time.time() - j['started'] > 1800]:
+            _COACH_JOBS.pop(k, None)
+        _COACH_JOBS[job['id']] = job
+    args = (current_app._get_current_object(), job, member, message, conversation.id if conversation is not None else None,
+            _coach_context(member), history[-12:], url, key)
+    if current_app.testing and not current_app.config.get('COACH_THREADS'):
+        _coach_call(*args)                                  # tests share one in-memory database
+    else:
+        threading.Thread(target=_coach_call, args=args, daemon=True, name='coach-mavae').start()
+    return _coach_answer(job, COACH_WAIT)
+
+
+@main_bp.route('/api/fitness/coach/job/<job_id>')
+def api_fitness_coach_job(job_id: str):
+    job = _COACH_JOBS.get(job_id)
+    if not job or job.get('viewer') != _viewer():
+        return jsonify({'ok': False, 'error': 'That answer is gone. Please ask again.'}), 404
+    return _coach_answer(job, COACH_WAIT)

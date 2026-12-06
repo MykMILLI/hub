@@ -52,6 +52,9 @@
   .ch small { color: #94a3b8; font-size: .7rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ch .fav { position: absolute; top: .25rem; right: .3rem; background: none; border: 0; cursor: pointer; font-size: .95rem; opacity: .55; }
   .ch .fav.on { opacity: 1; }
+  .tv-game { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; background: rgba(220,38,38,.12); border: 1px solid rgba(220,38,38,.45); border-radius: .7rem; padding: .5rem .7rem; margin: .5rem 0; }
+  .tv-game small { color: #cbd5e1; }
+  .tv-game .linkish { margin-left: auto; }
   .tv-sec { margin-top: .7rem; font-size: .85rem; color: #94a3b8; font-weight: 700; }
   .pls { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .6rem; margin-top: .6rem; }
   .pl { background: #141a2b; border-radius: .9rem; padding: .5rem; cursor: pointer; border: 1px solid transparent; }
@@ -262,8 +265,31 @@
       if (fav) { e.stopPropagation(); try { const r = await api('/api/tv/favorite', { method: 'POST', body: JSON.stringify({ key: fav.dataset.fav }) }); toast(r.favorite ? 'Added to favorites ⭐' : 'Removed from favorites'); loadTv(); } catch (err) { toast(err.message); } return; }
       if (ch) watch(ch.dataset.ch);
     };
+    if (tv.game) return loadGame();
     if (tv.key) watch(tv.key, true);
     loadTv(refresh);
+  }
+  // 🏆 Watch a live game from the Game Day scoreboard: every channel carrying it, best match playing.
+  async function loadGame() {
+    const g = tv.game;
+    $('tvGroups').innerHTML = '';
+    $('tvQ').placeholder = 'Search all channels…';
+    $('tvQ').oninput = () => { tv.game = null; tv.q = $('tvQ').value.trim(); tv.group = ''; loadTv(); };
+    $('tvList').innerHTML = `<p class="muted">Finding ${esc(g.channels.join(' / ') || 'the game')} in your channels…</p>`;
+    let r;
+    try { r = await api(`/api/tv/match?${g.channels.map((n) => `n=${encodeURIComponent(n)}`).join('&')}`); }
+    catch (err) { $('tvList').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    const head = `<div class="tv-game"><b>🏆 ${esc(g.title)}</b> <small>${esc(g.league)}${g.channels.length ? ` · on ${esc(g.channels.join(' / '))}` : ''}</small>
+      <button class="linkish" type="button" id="tvAll">All channels ›</button></div>`;
+    if (!r.results.length) {
+      $('tvList').innerHTML = head + `<p class="muted">${esc(r.error || (g.channels.length ? `None of your channels look like ${g.channels.join(' or ')}. It may be on a streaming app, or a local channel with another name. Search above to look yourself.` : "The scoreboard doesn't list a channel for this game. Search above."))}</p>`;
+    } else {
+      const card = (c) => `<div class="ch ${tv.key === c.key ? 'on' : ''}" data-ch="${esc(c.key)}" title="${esc(c.title)}">
+        ${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=ph>📺</div>'">` : '<div class="ph">📺</div>'}<b>${esc(c.title)}</b><small>${esc(c.network)}${c.source ? ` · ${esc(c.source)}` : ''}</small></div>`;
+      $('tvList').innerHTML = head + `<div class="tv-sec">${r.results.length} channel${r.results.length === 1 ? '' : 's'} showing it. Tap another to switch if one won't play.</div><div class="chs">${r.results.map(card).join('')}</div>`;
+      if (!r.results.some((c) => c.key === tv.key)) watch(r.results[0].key);
+    }
+    $('tvAll').onclick = () => { tv.game = null; tv.q = ''; $('tvQ').placeholder = 'Search channels: ESPN, news, cartoons…'; loadTv(); };
   }
   async function loadTv(refresh) {
     const q = new URLSearchParams(); if (tv.q) q.set('q', tv.q); if (tv.group) q.set('group', tv.group); if (refresh) q.set('refresh', '1');
@@ -353,6 +379,10 @@
   const lg = $('lgTitle');
   if (lg) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = '🎵 Music'; b.style.marginLeft = '.6rem'; b.onclick = open; lg.after(b); }
 
-  document.addEventListener('fitness:action', (e) => { if (e.detail.what === 'music') open(st.tab === 'tv' ? 'mix' : undefined); if (e.detail.what === 'tv') open('tv'); });
+  document.addEventListener('fitness:action', (e) => {
+    if (e.detail.what === 'music') open(st.tab === 'tv' ? 'mix' : undefined);
+    if (e.detail.what === 'tv') { tv.game = null; open('tv'); }
+    if (e.detail.what === 'watchgame') { tv.game = e.detail.game; open('tv'); }
+  });
   if (new URLSearchParams(location.search).get('music')) setTimeout(open, 400);
 })();
