@@ -205,9 +205,21 @@
     .star-kid button { margin-top: .4rem; width: 100%; border: 0; border-radius: .7rem; background: #f59e0b; color: #fff; font-weight: 800; padding: .5rem; cursor: pointer; }
 
     /* modal (centered with safe viewport padding; content scrolls) */
-    .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: clamp(1rem, 4vw, 2.5rem); background: rgba(30, 16, 56, .45); backdrop-filter: blur(3px); }
+    .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-top)) max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-right)) max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-bottom)) max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-left)); background: rgba(30, 16, 56, .45); backdrop-filter: blur(3px); }
     .modal.open { display: flex; }
-    .sheet { width: 100%; max-width: 640px; max-height: calc(100dvh - 2 * clamp(1rem, 4vw, 2.5rem)); overflow-y: auto; background: #fff; border-radius: 1.5rem; padding: clamp(1rem, 2.5vw, 1.8rem); box-shadow: 0 30px 60px rgba(30, 16, 56, .3); }
+    .sheet { width: 100%; max-width: 640px; max-height: calc(100dvh - max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-top)) - max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-bottom))); overflow-y: auto; background: #fff; border-radius: 1.5rem; padding: clamp(1rem, 2.5vw, 1.8rem); box-shadow: 0 30px 60px rgba(30, 16, 56, .3); }
+    .focus-backdrop { display: none; position: fixed; inset: 0; z-index: 39; background: rgba(30, 16, 56, .55); }
+    body.card-focused .focus-backdrop { display: block; }
+    .grid > .card-focus {
+      position: fixed; z-index: 40; inset: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+      width: auto; height: auto; max-height: none; overflow: auto; font-size: clamp(1rem, 1.4vw, 1.35rem);
+    }
+    .grid > .card-focus:not(.photos) { padding-top: 3.5rem; }
+    .grid > .photos.card-focus { min-height: 0; }
+    .card-close { display: none; position: fixed; z-index: 41; top: max(1.4rem, calc(env(safe-area-inset-top) + .4rem)); right: max(1.4rem, calc(env(safe-area-inset-right) + .4rem)); width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: #fff; color: #2e1065; font-size: 1.4rem; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.2); }
+    body.card-focused .card-close { display: block; }
+    .card-focus .chart { min-width: 40rem; }
+    .grid > [data-expand] { cursor: pointer; }
     .sheet h3 { margin: 0 0 .8rem; font-size: 1.35em; display: flex; align-items: center; gap: .5rem; }
     .field { margin-top: .8rem; }
     .field > label { display: block; font-weight: 700; font-size: .85em; color: var(--muted); margin-bottom: .35rem; }
@@ -230,6 +242,7 @@
 
     .dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s ease; z-index: 40; }
     body.night .dim { opacity: .55; pointer-events: auto; }
+    body.card-focused.night .dim { opacity: 0; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
     /* Inside a Mavae Home device: the device shell shows the clock and buttons */
     body.embedded .top { display: none; }
@@ -259,9 +272,9 @@
     </section>
 
     <section class="grid">
-      <div class="panel photos a-photos" id="photos"></div>
+      <div class="panel photos a-photos" id="photos" data-expand="photos" tabindex="0" aria-label="Open family album"></div>
 
-      <div class="panel a-agenda hidden-by-access" data-access="shared_calendar">
+      <div class="panel a-agenda hidden-by-access" data-access="shared_calendar" data-expand="agenda" tabindex="0" aria-label="Open coming up">
         <h2>Coming up <a href="/calendar">Calendar ›</a></h2>
         <div id="agenda" class="scroll"><div class="empty">Loading…</div></div>
       </div>
@@ -275,23 +288,23 @@
         <button class="icon-btn" type="button" data-open="inspire" id="inspAddBtn">＋ Add verse or quote</button>
       </div>
 
-      <div class="panel a-lists hidden-by-access" data-access="shopping_list">
+      <div class="panel a-lists hidden-by-access" data-access="shopping_list" data-expand="lists" tabindex="0" aria-label="Choose a shopping list">
         <h2><span>🛒 <span id="groceryListName">Groceries</span></span> <a href="/shopping">All lists ›</a></h2>
         <div id="groceries" class="scroll"><div class="empty">Loading…</div></div>
       </div>
 
-      <div class="panel a-todos hidden-by-access" data-access="chores">
+      <div class="panel a-todos hidden-by-access" data-access="chores" data-expand="todos" tabindex="0" aria-label="Open to-dos and chores">
         <h2><span class="tabs" role="tablist"><button type="button" data-task-tab="todo" id="tabTodo">✅ To-dos</button><button type="button" data-task-tab="chore" id="tabChore">🧹 Chores</button></span>
           <span><button type="button" class="chart-link" data-open-chores>Chore chart ›</button> <a href="/chores">All ›</a></span></h2>
         <div id="todos" class="scroll"><div class="empty">Loading…</div></div>
       </div>
 
-      <div class="panel a-memos">
+      <div class="panel a-memos" data-expand="memos" tabindex="0" aria-label="Open memos">
         <h2>📝 Memos</h2>
         <div class="scroll"><div id="memos" class="memos"><div class="empty">Loading…</div></div></div>
       </div>
 
-      <div class="poster a-stars hidden-by-access" data-access="reward_system" id="poster">
+      <div class="poster a-stars hidden-by-access" data-access="reward_system" id="poster" data-expand="stars" tabindex="0" aria-label="Open star chart">
         <h2><span>⭐ Our Star Chart <small id="posterWeek"></small></span><button type="button" class="pm-btn" id="pmBtn">🔒 Parent</button></h2>
         <div class="chart" id="chart"></div>
         <p class="poster-note" id="posterNote"></p>
@@ -299,6 +312,8 @@
     </section>
   </div>
 
+  <div class="focus-backdrop"></div>
+  <button class="card-close" id="cardClose" type="button" aria-label="Close expanded card">×</button>
   <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <form class="sheet" id="sheet" autocomplete="off"></form>
   </div>
@@ -437,7 +452,8 @@
       $('groceryListName').textContent = current ? current.name : 'Groceries';
       const body = await api(`/api/shopping/items${state.groceryListId ? `?list_id=${state.groceryListId}` : ''}`);
       state.groceryListId = body.list_id;
-      const items = (body.items || []).filter((i) => !i.checked).slice(0, 14);
+      const items = (body.items || []).filter((i) => !i.checked);
+      if (!document.querySelector('.a-lists.card-focus')) items.splice(14);
       $('groceries').innerHTML = items.map((i) => `
         <button type="button" class="check" data-grocery="${i.id}">
           <span class="box">✓</span><span class="label">${esc(i.item)}${i.quantity && i.quantity > 1 ? ` ×${esc(i.quantity)}` : ''}<small>${esc(i.creator || '')}</small></span>
@@ -727,6 +743,66 @@
     const modal = $('modal');
     const sheet = $('sheet');
     let mode = null;
+    let focusedCard = null;
+
+    function expandCard(card) {
+      focusedCard = card;
+      card.classList.add('card-focus');
+      document.body.classList.add('card-focused');
+      $('cardClose').focus();
+    }
+    function closeCard() {
+      if (!focusedCard) return;
+      const card = focusedCard;
+      focusedCard = null;
+      card.classList.remove('card-focus');
+      document.body.classList.remove('card-focused');
+      card.focus();
+      if (card.dataset.expand === 'lists') loadGroceries().catch((err) => toast(err.message));
+    }
+    async function chooseList() {
+      mode = 'choose-list';
+      sheet.classList.remove('wide');
+      sheet.innerHTML = '<h3 id="modalTitle">Choose a shopping list</h3><p>Loading lists…</p><div class="actions"><button type="button" class="secondary" data-close>Cancel</button></div>';
+      modal.classList.add('open');
+      try {
+        const body = await api('/api/shopping/lists');
+        if (mode !== 'choose-list') return;
+        state.lists = body.lists || [];
+        sheet.innerHTML = `<h3 id="modalTitle">Choose a shopping list</h3><div class="chips">${state.lists.map((list) =>
+          `<button type="button" class="chip" data-choose-list="${Number(list.id)}">${esc(list.name)}</button>`).join('') || '<p>No shopping lists yet. Create one in Shopping.</p>'}</div>
+          <div class="actions"><button type="button" class="secondary" data-close>Cancel</button></div>`;
+      } catch (err) {
+        if (mode === 'choose-list') sheet.innerHTML = `<h3 id="modalTitle">Choose a shopping list</h3><p class="err">${esc(err.message)}</p><div class="actions"><button type="button" class="secondary" data-close>Close</button></div>`;
+      }
+    }
+    function activateCard(card) {
+      if (card.dataset.expand === 'lists') chooseList();
+      else expandCard(card);
+    }
+    document.querySelector('.grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-expand]');
+      if (!card || focusedCard || modal.classList.contains('open')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activateCard(card);
+    }, true);
+    document.querySelector('.grid').addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-expand]') && !focusedCard) {
+        e.preventDefault();
+        activateCard(e.target);
+      }
+    });
+    $('cardClose').addEventListener('click', closeCard);
+    sheet.addEventListener('click', (e) => {
+      const list = e.target.closest('[data-choose-list]');
+      if (!list || mode !== 'choose-list') return;
+      state.groceryListId = Number(list.dataset.chooseList);
+      store.set('homeScreenGroceryList', String(state.groceryListId));
+      close();
+      expandCard(document.querySelector('.a-lists'));
+      loadGroceries().catch((err) => toast(err.message));
+    });
 
     function peopleChips(name, { multi = true, preselect = [] } = {}) {
       return `<div class="chips" data-chips="${name}" data-multi="${multi ? 1 : 0}">${state.people.map((p) =>
@@ -740,7 +816,7 @@
       return Array.from(sheet.querySelectorAll(`[data-chips="${name}"] .chip.on`)).map((c) => c.dataset.value);
     }
     sheet.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
+      const chip = e.target.closest('[data-chips] .chip');
       if (!chip) return;
       const group = chip.closest('[data-chips]');
       if (group.dataset.multi !== '1') group.querySelectorAll('.chip').forEach((c) => c.classList.remove('on'));
@@ -990,7 +1066,11 @@
     function close() { modal.classList.remove('open'); sheet.innerHTML = ''; mode = null; }
     document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => open(b.dataset.open)));
     modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-close]')) close(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (modal.classList.contains('open')) close();
+      else closeCard();
+    });
 
     sheet.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1213,7 +1293,7 @@
       document.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
       document.addEventListener('touchend', (e) => {
         const t = e.changedTouches[0]; const dx = t.clientX - sx; const dy = t.clientY - sy;
-        if (Math.abs(dx) > 90 && Math.abs(dy) < 70 && Date.now() - st < 700 && !modal.classList.contains('open')) {
+        if (Math.abs(dx) > 90 && Math.abs(dy) < 70 && Date.now() - st < 700 && !modal.classList.contains('open') && !focusedCard) {
           window.parent.postMessage({ type: 'mavae-swipe', dir: dx < 0 ? 'next' : 'prev' }, location.origin);
         }
       }, { passive: true });

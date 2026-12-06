@@ -93,16 +93,25 @@ def _home_command(url: str, key: str, who: dict, member: str, text: str, confirm
     from ..services import mavae_family
     kind = mavae_family.about(member).get('kind', 'adult')
     try:
-        reply = requests.post(
+        response = requests.post(
             f"{url}/api/hub/home/command",
             json={'text': text, 'confirm': confirm, 'member': {**who['member'], 'kind': kind}},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=20,
-        ).json()
+        )
+        if response.status_code >= 400:
+            current_app.logger.warning('Mavae house command: MILLITOP returned HTTP %s.', response.status_code)
+            return {'ok': True, 'text': "I couldn't connect to the house bridge. Check the House tab for details.", 'actions': [],
+                    'choices': [], 'pending': None, 'do': None}
+        reply = response.json()
     except (requests.RequestException, ValueError):
         return {'ok': True, 'text': "I couldn't reach the house controls just now. Try again in a moment?", 'actions': [],
                 'choices': [], 'pending': None, 'do': None}
-    if not isinstance(reply, dict) or not reply.get('text'):
+    if isinstance(reply, dict) and reply.get('handled') is False:
         return None
+    if not isinstance(reply, dict) or not reply.get('text'):
+        current_app.logger.warning('Mavae house command: MILLITOP returned an invalid response.')
+        return {'ok': True, 'text': "The house bridge gave me an invalid response. Check the House tab for details.", 'actions': [],
+                'choices': [], 'pending': None, 'do': None}
     asking = reply.get('confirm') is True
     return {'ok': True, 'text': str(reply['text'])[:600], 'actions': [], 'do': None,
             'choices': ['Yes', 'No'] if asking else [],

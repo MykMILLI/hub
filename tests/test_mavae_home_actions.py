@@ -375,6 +375,24 @@ def test_ordinary_chat_does_not_touch_the_house(client, millitop):
     assert not any(url.endswith('/api/hub/home/command') for url, _ in millitop.calls)
 
 
+def test_voice_house_bridge_http_error_is_not_treated_as_chat(client, millitop, monkeypatch):
+    import app.blueprints.mavae as mavae
+    original = millitop.__call__
+
+    def post(url, **kwargs):
+        if url.endswith('/api/hub/home/command'):
+            class Response:
+                status_code = 404
+            return Response()
+        return original(url, **kwargs)
+
+    monkeypatch.setattr(mavae.requests, 'post', post)
+    as_member(client, 'Rachel')
+    reply = chat(client, 'turn on the kids room light')
+    assert 'house bridge' in reply['text']
+    assert not any(url.endswith('/api/hub/mavae') for url, _ in millitop.calls)
+
+
 def test_voice_profiles_page_and_who_may_record(client, millitop):
     as_member(client, 'Rachel')
     page = client.get('/mavae/voice').data.decode()

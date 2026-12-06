@@ -23,7 +23,7 @@ import secrets
 import time
 from datetime import date, datetime, timedelta
 
-from flask import current_app, jsonify, render_template, request, send_from_directory, session
+from flask import current_app, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
 from . import main_bp
 from .. import db
@@ -197,6 +197,8 @@ def _deny_extended():
 
 @main_bp.route('/mavae', methods=['GET'])
 def mavae_screen():
+    if is_extended_member(_actor()):
+        return redirect(url_for('main.home_screen'))
     return render_template(
         'mavae.html',
         actor_name=_actor(),
@@ -281,7 +283,7 @@ def api_mavae_update_device(key: str):
             current['scene_cameras'] = [sanitize_text(str(c)).strip()[:64] for c in incoming['scene_cameras'] if sanitize_text(str(c)).strip()][:8]
         if 'screen_lock' in incoming:
             page = str(incoming.get('screen_lock') or '')
-            current['screen_lock'] = page if page in PAGES + ('now', 'homescreen', 'house') else ''
+            current['screen_lock'] = page if page in PAGES + ('now', 'homescreen', 'mavaeapp', 'house') else ''
         for k in ('camera_id', 'start_page', 'big_camera'):
             if k in incoming:
                 current[k] = sanitize_text(str(incoming.get(k) or '')).strip()[:64]
@@ -538,13 +540,23 @@ def _house_call(path: str, body: dict, timeout: int = 12):
     from .mavae import _bridge
     url, key = _bridge()
     if not key:
-        return {'connected': False, 'error': "The house controls go through MILLITOP, and Home Hub isn't connected to it yet."}, 200
+        return {'connected': False, 'error': "Home Hub's MILLITOP bridge key is missing or invalid. Ask an administrator to set up the bridge."}, 503
     try:
         resp = requests.post(f"{url}{path}", json=body, headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'}, timeout=timeout)
+        if resp.status_code in (401, 403):
+            return {'connected': False, 'error': "MILLITOP rejected the bridge connection. Ask an administrator to check the bridge key."}, resp.status_code
+        if resp.status_code == 404:
+            return {'connected': False, 'error': "The MILLITOP dashboard does not have the house bridge endpoint. Update the dashboard."}, 502
         data = resp.json() if resp.content else {}
-    except (requests.RequestException, ValueError):
-        return {'connected': False, 'error': "Couldn't reach the house controls just now."}, 200
-    return (data if isinstance(data, dict) else {}), resp.status_code
+    except requests.RequestException:
+        current_app.logger.warning("Mavae house: MILLITOP bridge could not be reached.")
+        return {'connected': False, 'error': "Couldn't reach the MILLITOP house bridge. Check that the dashboard is running and reachable."}, 503
+    except ValueError:
+        current_app.logger.warning("Mavae house: MILLITOP bridge returned invalid JSON.")
+        return {'connected': False, 'error': "The MILLITOP house bridge returned an invalid response."}, 502
+    if not isinstance(data, dict):
+        return {'connected': False, 'error': "The MILLITOP house bridge returned an invalid response."}, 502
+    return data, resp.status_code
 
 
 @main_bp.route('/api/mavae/house', methods=['GET'])
@@ -553,9 +565,11 @@ def api_mavae_house():
         return jsonify({'ok': False, 'error': 'Please sign in.'}), 401
     member = _house_member()
     data, status = _house_call('/api/hub/home/devices', {'member': member})
-    if status >= 400:
+    if status >= 400 or data.get('ok') is False:
         return jsonify({'ok': False, 'connected': False, 'error': data.get('error') or 'Home Assistant did not answer.', 'devices': []})
-    return jsonify({'ok': True, 'connected': data.get('connected', True), 'error': data.get('error', ''),
+    if data.get('connected') is not True:
+        return jsonify({'ok': True, 'connected': False, 'error': data.get('error') or 'The house bridge returned an invalid response.', 'devices': []})
+    return jsonify({'ok': True, 'connected': True, 'error': data.get('error', ''),
                     'devices': data.get('devices') or [], 'as': member.get('name'), 'grownup': member.get('kind') != 'child'})
 
 
@@ -569,8 +583,8 @@ def api_mavae_house_action():
     body = {'member': _house_member(), 'entity_id': str(data.get('entity_id') or '')[:120],
             'action': str(data.get('action') or '')[:20], 'value': data.get('value'), 'confirm': data.get('confirm') is True}
     out, status = _house_call('/api/hub/home/action', body)
-    if status >= 400 or out.get('error'):
-        return jsonify({'ok': False, 'error': out.get('error') or 'That did not work.', 'confirm': bool(out.get('confirm'))}), (409 if out.get('confirm') else 403 if status in (401, 403) else 400)
+    if status >= 400 or out.get('error') or out.get('connected') is False or out.get('ok') is not True:
+        return jsonify({'ok': False, 'error': out.get('error') or 'That did not work.', 'confirm': bool(out.get('confirm'))}), (409 if out.get('confirm') else 403 if status in (401, 403) else 503 if status >= 500 or out.get('connected') is False else 400)
     return jsonify({'ok': True, **out})
 
 

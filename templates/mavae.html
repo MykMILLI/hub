@@ -53,9 +53,10 @@
     .page { flex: 0 0 100%; width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; position: relative; }
     .page-inner { height: 100%; overflow-y: auto; padding: var(--gap); }
     .page iframe.full { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
-    .dots { display: flex; justify-content: center; gap: .4rem; padding: .4rem; background: var(--bar); border-top: 1px solid var(--border); }
-    .dot { border: 0; background: transparent; border-radius: 999px; padding: .4em .9em; font-weight: 800; color: var(--muted); cursor: pointer; }
+    .dots { display: flex; justify-content: center; gap: .4rem; padding: .4rem; background: var(--bar); border-top: 1px solid var(--border); overflow-x: auto; }
+    .dot { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; border-radius: 999px; padding: .4em .9em; font-weight: 800; color: var(--muted); cursor: pointer; }
     .dot.on { background: var(--purple); color: #fff; }
+    @media (max-width: 1000px) { .dots { justify-content: flex-start; } }
 
     .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(.7rem, 1.1vw, 1.1rem); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
     .panel > h2 { margin: 0 0 .55rem; font-size: 1.05em; display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
@@ -350,6 +351,7 @@
     <main class="pages" id="pages">
       <section class="page" data-page="now"><div class="scene day" id="scene"></div></section>
       <section class="page" data-page="homescreen"><iframe class="full" id="homeFrame" title="Home screen" data-src="/home-screen?embed=1"></iframe></section>
+      <section class="page" data-page="mavaeapp"><iframe class="full" id="mavaeAppFrame" title="Mavae App" data-src="/mavae/app?embed=1" allow="microphone; autoplay"></iframe></section>
       <section class="page" data-page="house"><div class="house" id="house">
         <div class="house-head"><div><h2>🎛️ House</h2><small id="houseStatus">Connecting…</small></div>
           <div class="hfilters" id="houseFilters"></div></div>
@@ -392,6 +394,7 @@
     <nav class="dots" id="dots">
       <button class="dot" data-goto="now" id="nowDot">🏠 Daytime</button>
       <button class="dot" data-goto="homescreen">🧩 Home Screen</button>
+      <button class="dot" data-goto="mavaeapp">💬 Mavae App</button>
       <button class="dot" data-goto="house">🎛️ House</button>
       <button class="dot" data-goto="routines">✅ Routines</button>
       <button class="dot" data-goto="album">📷 Album</button>
@@ -523,7 +526,7 @@
     const MOODIST = {{ (moodist_url or '')|tojson }};
     const TV_URL = {{ (millitoptv_url or '')|tojson }};
     const ME = {{ (actor_name or '')|tojson }};
-    const PAGES = ['now', 'homescreen', 'house', 'routines', 'album', 'cameras', 'messages'];
+    const PAGES = ['now', 'homescreen', 'mavaeapp', 'house', 'routines', 'album', 'cameras', 'messages'];
     const MODE_LABEL = { morning: '☀️ Morning', day: '🏠 Daytime', bedtime: '🌙 Bedtime', night: '🌑 Night' };
     const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const state = {
@@ -607,8 +610,11 @@
     document.addEventListener('pointerdown', () => { state.lastTouch = Date.now(); }, { passive: true, capture: true });
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data) return;
-      if (e.data.type === 'mavae-swipe') goto(PAGES[Math.max(0, Math.min(PAGES.length - 1, PAGES.indexOf(state.page) + (e.data.dir === 'next' ? 1 : -1)))]);
+      if (e.data.type === 'mavae-swipe' && ((state.page === 'homescreen' && e.source === $('homeFrame').contentWindow) || (state.page === 'mavaeapp' && e.source === $('mavaeAppFrame').contentWindow))) {
+        goto(PAGES[Math.max(0, Math.min(PAGES.length - 1, PAGES.indexOf(state.page) + (e.data.dir === 'next' ? 1 : -1)))]);
+      }
       if (e.data.type === 'mavae-activity') { state.lastTouch = Date.now(); lightsOut(false); }
+      if (e.data.type === 'mavae-app-changed' && e.source === $('mavaeAppFrame').contentWindow) refreshAll();
     });
 
     // ================================================================ pages
@@ -624,6 +630,8 @@
       state.page = name;
       document.querySelectorAll('.dot').forEach((d) => d.classList.toggle('on', d.dataset.goto === name));
       if (name === 'homescreen') { const f = $('homeFrame'); if (!f.src) f.src = f.dataset.src; }
+      if (name === 'mavaeapp') { const f = $('mavaeAppFrame'); if (!f.src) f.src = f.dataset.src; }
+      if (was === 'mavaeapp' && name !== 'mavaeapp') $('mavaeAppFrame').contentWindow.postMessage({ type: 'mavae-app-hidden' }, location.origin);
       if (name === 'cameras') startCams(); else if (was === 'cameras') stopCams();
       if (name === 'album') startAlbum(); else stopAlbum();
       if (name === 'routines') loadRoutine();
@@ -1614,7 +1622,11 @@
       const changed = me.name !== state.me.name;
       state.me = me;
       $('whoName').textContent = /^(administrator|admin)$/i.test(me.name || '') ? '🏠 Family' : (me.name || 'Sign in');
-      if (switched && changed) { renderScene(); renderSendForm(); refreshAll(); goto('now'); }
+      if (switched && changed) {
+        const appFrame = $('mavaeAppFrame');
+        if (appFrame.getAttribute('src')) appFrame.src = appFrame.dataset.src;
+        renderScene(); renderSendForm(); refreshAll(); goto('now');
+      }
       else { FILL.tv(); }
     }
     async function savePrefs(patch) {
@@ -1663,7 +1675,7 @@
     });
 
     // ================================================================ locks & grown-up mode
-    const PAGE_LABEL = { now: 'the mode screen', homescreen: 'the Home Screen', house: 'House', routines: 'Routines', album: 'the Album', cameras: 'Cameras', messages: 'Messages' };
+    const PAGE_LABEL = { now: 'the mode screen', homescreen: 'the Home Screen', mavaeapp: 'Mavae App', house: 'House', routines: 'Routines', album: 'the Album', cameras: 'Cameras', messages: 'Messages' };
     state.grown = { name: '', until: '', parents: [] };
     state.routineRules = { locked: false, stars: ['morning'] };
     let afterGrownup = null;

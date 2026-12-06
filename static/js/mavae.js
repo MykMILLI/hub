@@ -604,6 +604,7 @@
   var listeningBubble = null;
   var listenOn = false;
   try { listenOn = localStorage.getItem('mavae.listen') === 'on'; } catch (_) {}
+  if (document.body.dataset.mavaeEmbedded === 'true' && window.parent !== window) listenOn = false;
 
   function earsReady() { return !!(ears && ears.readyState === 1 && stopEarMic); }
 

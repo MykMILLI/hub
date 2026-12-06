@@ -1,5 +1,33 @@
 # Make Home Assistant look like the Home Hub Home Screen
 
+## Connect Mavae's House tab and voice controls
+
+The Home Assistant URL in Home Hub settings only opens the Home Assistant UI;
+it does not connect Mavae to devices. The House tab and Mavae's voice commands
+use the MILLITOP dashboard bridge, which needs its own Home Assistant URL and
+long-lived access token. AiDot lights must first appear as light entities in
+Home Assistant.
+
+On the machine with the MILLITOP repository, run
+`tools\setup-home-assistant.ps1` from that repository and follow its secure
+token prompt. Use `-HaUrl` if Home Assistant is not on the dashboard host.
+The script checks connectivity and lists discovered device counts. Never paste
+the token into chat or commit it. The Home Hub and MILLITOP bridge must also
+share a valid bridge key. The House tab reports bridge and connection errors;
+if it says the endpoint is missing, update the MILLITOP dashboard.
+Use the port exposed by the Home Assistant host, which may differ from 8123
+when Home Assistant runs in a container.
+
+Once connected, open **House** on the Mavae Screen or ask Mavae to turn a light
+on or off by its Home Assistant name. Existing bridge permissions and
+confirmations still apply.
+
+SmartThings devices can also be added through Home Assistant's
+[SmartThings integration](https://www.home-assistant.io/integrations/smartthings/).
+Follow its setup requirements, then expose supported entities through the
+MILLITOP bridge. Availability and controls depend on the bridge's supported
+entity types and permission settings.
+
 Two pieces:
 
 - **`themes/home_hub.yaml`**: the "Home Hub" theme (same pastel background, purple accents, rounded

@@ -8,6 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Mavae" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  {% if request.args.get('embed') %}<base target="_blank">{% endif %}
   <link rel="manifest" href="/mavae/app/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <title>Mavae</title>
@@ -91,7 +92,7 @@
     .toast.show { opacity: 1; }
   </style>
 </head>
-<body>
+<body data-mavae-embedded="{{ 'true' if request.args.get('embed') else 'false' }}">
   <header>
     <button class="ibtn" type="button" id="menuBtn" aria-label="Conversations">☰</button>
     <h1><span class="orbc" id="faceSm" aria-hidden="true"></span> Mavae</h1>
@@ -154,6 +155,26 @@
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
     if (!ME) { location.href = '/login?next=/mavae/app'; return; }
+    const embedded = document.body.dataset.mavaeEmbedded === 'true' && window.parent !== window;
+    const appUrl = (id) => `/mavae/app${embedded ? '?embed=1' : ''}${id ? `${embedded ? '&' : '?'}c=${id}` : ''}`;
+    if (embedded) {
+      let touch = null;
+      document.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1 || e.target.closest('button, a, input, textarea, select, [contenteditable], .srcs') || String(window.getSelection())) { touch = null; return; }
+        touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() };
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (!touch || !e.changedTouches.length || !$('scrim').hidden) { touch = null; return; }
+        const dx = e.changedTouches[0].clientX - touch.x;
+        const dy = e.changedTouches[0].clientY - touch.y;
+        if (Math.abs(dx) > 90 && Math.abs(dy) < 70 && Date.now() - touch.at < 700) {
+          window.parent.postMessage({ type: 'mavae-swipe', dir: dx < 0 ? 'next' : 'prev' }, location.origin);
+        }
+        touch = null;
+      }, { passive: true });
+      document.addEventListener('pointerdown', () => window.parent.postMessage({ type: 'mavae-activity' }, location.origin), { passive: true });
+      window.addEventListener('mavae:changed', () => window.parent.postMessage({ type: 'mavae-app-changed' }, location.origin));
+    }
     const state = { stop: null, id: Number(new URLSearchParams(location.search).get('c')) || null, history: [], pending: null, busy: false,
       voice: store.get('mavaeAppVoice', '1') === '1', convos: [], sending: '' };
     // Her face: a plasma globe with a cube at its heart. It always moves, and follows what she is doing.
@@ -247,7 +268,7 @@
         } catch (err2) { data = { error: err2.message }; }
       }
       state.pending = data.pending || null;
-      if (data.conversation_id && data.conversation_id !== state.id) { state.id = data.conversation_id; history.replaceState(null, '', `/mavae/app?c=${state.id}`); loadConvos(); }
+      if (data.conversation_id && data.conversation_id !== state.id) { state.id = data.conversation_id; history.replaceState(null, '', appUrl(state.id)); loadConvos(); }
       if (data.resume && data.resume.turns) { renderConversation(data.resume.turns); }
       state.history.push({ role: 'user', text });
       if (data['do'] && window.Mavae && window.Mavae.run) {
@@ -305,56 +326,73 @@
     paintVoice();
 
     // ---------------------------------------------------------------- talking (Mavae's ears, push to talk)
-    const mic = { ws: null, stop: null, live: false, rec: null };
+    const mic = { ws: null, stop: null, live: false, rec: null, cancel: null, session: null };
     function setLive(on, hint) { face(on ? 'listening' : 'idle'); mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
     function stopTalking() {
       if (mic.stop) { mic.stop(); mic.stop = null; }
       if (mic.ws) { try { mic.ws.close(); } catch (_) {} mic.ws = null; }
       if (mic.rec) { try { mic.rec.stop(); } catch (_) {} mic.rec = null; }
+      if (mic.cancel) { const cancel = mic.cancel; mic.cancel = null; cancel(); }
       setLive(false);
     }
-    async function talkWithEars() {
+    if (embedded) window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== 'mavae-app-hidden') return;
+      if (mic.session) mic.session.cancelled = true;
+      stopTalking();
+    });
+    async function talkWithEars(session) {
       const t = await api('/api/mavae/ears/ticket', { method: 'POST', body: '{}' });
+      if (session.cancelled) return null;
       if (!t.url || !window.MavaeMic) throw new Error('no ears');
       return new Promise((resolve, reject) => {
         const ws = new WebSocket(t.url);
+        let active = true;
         ws.binaryType = 'arraybuffer';
         mic.ws = ws;
-        const timer = setTimeout(() => { stopTalking(); reject(new Error('timeout')); }, 20000);
+        const timer = setTimeout(() => { active = false; mic.cancel = null; stopTalking(); reject(new Error('timeout')); }, 20000);
+        mic.cancel = () => { active = false; clearTimeout(timer); resolve(null); };
         ws.onopen = () => {
+          if (!active || session.cancelled) return;
           window.MavaeMic.start((chunk) => { if (ws.readyState === 1) ws.send(chunk.buffer); }).then((stop) => {
+            if (!active || session.cancelled) { stop(); return; }
             mic.stop = stop; ws.send(JSON.stringify({ type: 'ptt' })); setLive(true, 'Listening… just talk');
-          }).catch((err) => { clearTimeout(timer); stopTalking(); reject(err); });
+          }).catch((err) => { if (!active || session.cancelled) return; active = false; clearTimeout(timer); mic.cancel = null; stopTalking(); reject(err); });
         };
         ws.onmessage = (e) => {
-          if (typeof e.data !== 'string') return;
+          if (!active || typeof e.data !== 'string') return;
           let ev = {}; try { ev = JSON.parse(e.data); } catch (_) { return; }
-          if (ev.type === 'heard' && ev.text) { clearTimeout(timer); stopTalking(); resolve({ text: ev.text, speaker: ev.speaker }); }
-          if (ev.type === 'timeout') { clearTimeout(timer); stopTalking(); resolve(null); }
+          if (ev.type === 'heard' && ev.text) { active = false; clearTimeout(timer); mic.cancel = null; stopTalking(); resolve({ text: ev.text, speaker: ev.speaker }); }
+          if (ev.type === 'timeout') { active = false; clearTimeout(timer); mic.cancel = null; stopTalking(); resolve(null); }
         };
-        ws.onerror = () => { clearTimeout(timer); stopTalking(); reject(new Error('ears')); };
+        ws.onerror = () => { if (!active || session.cancelled) return; active = false; clearTimeout(timer); mic.cancel = null; stopTalking(); reject(new Error('ears')); };
       });
     }
-    function talkWithBrowser() {
+    function talkWithBrowser(session) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return Promise.reject(new Error("This phone can't take voice here. Type instead?"));
       return new Promise((resolve, reject) => {
         const r = new SR(); mic.rec = r; r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 1;
-        r.onresult = (e) => { const text = e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ''; stopTalking(); resolve(text ? { text } : null); };
-        r.onerror = (e) => { stopTalking(); reject(new Error(e.error === 'not-allowed' ? 'Allow the microphone for this site.' : 'I didn’t catch that.')); };
-        r.onend = () => { if (mic.live) { stopTalking(); resolve(null); } };
+        mic.cancel = () => resolve(null);
+        r.onresult = (e) => { if (session.cancelled) return; const text = e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ''; mic.cancel = null; stopTalking(); resolve(text ? { text } : null); };
+        r.onerror = (e) => { if (session.cancelled) return; mic.cancel = null; stopTalking(); reject(new Error(e.error === 'not-allowed' ? 'Allow the microphone for this site.' : 'I didn’t catch that.')); };
+        r.onend = () => { if (!session.cancelled && mic.live) { mic.cancel = null; stopTalking(); resolve(null); } };
         r.start(); setLive(true, 'Listening… just talk');
       });
     }
     $('micBtn').addEventListener('click', async () => {
-      if (mic.live) { stopTalking(); return; }
+      if (mic.live) { if (mic.session) mic.session.cancelled = true; stopTalking(); return; }
+      const session = { cancelled: false };
+      mic.session = session;
+      setLive(true, 'Connecting…');
       if (player) player.pause();
       if (state.stop) state.stop();
       let heard = null;
-      try { heard = await talkWithEars(); }
+      try { heard = await talkWithEars(session); }
       catch (_) {
-        try { heard = await talkWithBrowser(); } catch (err) { setLive(false, err.message); return; }
+        if (session.cancelled) return;
+        try { heard = await talkWithBrowser(session); } catch (err) { if (!session.cancelled) { stopTalking(); setLive(false, err.message); } return; }
       }
+      if (session.cancelled) return;
       if (heard && heard.text) ask(heard.text.replace(/^\W*(hey|hi|ok(ay)?)?[\s,]*ma\s?v\w*[,!.\s]*/i, ''), heard.speaker);
       else setLive(false, 'I didn’t catch that. Tap 🎙️ and try again.');
     });
@@ -378,14 +416,14 @@
       try {
         const c = await api(`/api/mavae/conversations/${id}`);
         state.id = c.id; state.pending = null;
-        history.replaceState(null, '', `/mavae/app?c=${c.id}`);
+        history.replaceState(null, '', appUrl(c.id));
         renderConversation(c.turns || []);
         closeDrawer(); paintConvos();
       } catch (err) { toast(err.message); }
     }
     function newChat() {
       state.id = null; state.history = []; state.pending = null;
-      history.replaceState(null, '', '/mavae/app');
+      history.replaceState(null, '', appUrl(null));
       thread.querySelectorAll('.turn').forEach((t) => t.remove());
       $('hello').hidden = false; closeDrawer(); paintConvos(); $('input').focus();
     }
@@ -464,7 +502,7 @@
     // It is sent once, then removed from the address so a refresh doesn't ask again.
     const preset = new URLSearchParams(location.search).get('ask');
     if (preset && preset.trim()) {
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null, '', appUrl(null));
       setTimeout(() => ask(preset.trim().slice(0, 12000)), 500);
     }
   })();

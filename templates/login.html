@@ -78,7 +78,7 @@
                         localStorage.setItem('username', payload.member_name);
                     }
                     const next = new URLSearchParams(location.search).get('next') || '';
-                    window.location.href = /^\/[A-Za-z0-9\/_-]{0,80}$/.test(next) && !next.startsWith('//') ? next : '/';
+                    window.location.href = /^\/[A-Za-z0-9\/_-]{0,80}$/.test(next) && !next.startsWith('//') ? next : '/mavae';
                 } catch (err) {
                     showError(String(err));
                 } finally {

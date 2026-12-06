@@ -314,6 +314,16 @@ def test_screen_lock_needs_a_grown_up_to_undo(app):
     assert c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': ''}}).get_json()['device']['settings']['screen_lock'] == ''
 
 
+def test_screen_lock_supports_mavae_app(app):
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    key = register(c, 'Kitchen')['device']['key']
+    device = c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': 'mavaeapp'}}).get_json()['device']
+    assert device['settings']['screen_lock'] == 'mavaeapp'
+    assert c.get(f'/api/mavae/devices/{key}/poll').get_json()['device']['settings']['screen_lock'] == 'mavaeapp'
+    assert c.put(f'/api/mavae/devices/{key}', json={'settings': {'screen_lock': ''}}).status_code == 403
+
+
 def test_mavae_checks_routines_by_who_is_speaking(app):
     from app.services import mavae_routines
     c = app.test_client()
@@ -450,6 +460,53 @@ def test_house_controller_goes_through_millitop_with_the_right_reach(app, monkey
     assert seen[-1][1]['member']['is_admin'] is True
     r = c.post('/api/mavae/house/action', json={'entity_id': 'light.kids', 'action': 'toggle'}).get_json()
     assert r['ok'] and seen[-1][0] == 'https://tv.example/api/hub/home/action' and seen[-1][1]['action'] == 'toggle'
+
+
+def test_house_bridge_failures_never_report_success(app, monkeypatch):
+    import requests
+    from app.blueprints import mavae as assistant
+
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', ''))
+    assert c.get('/api/mavae/house').get_json()['connected'] is False
+    action = c.post('/api/mavae/house/action', json={'entity_id': 'light.kids', 'action': 'toggle'})
+    assert action.status_code == 503
+    assert action.get_json()['ok'] is False
+
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    def offline(*args, **kwargs):
+        raise requests.ConnectionError('offline')
+    monkeypatch.setattr(requests, 'post', offline)
+    action = c.post('/api/mavae/house/action', json={'entity_id': 'light.kids', 'action': 'toggle'})
+    assert action.status_code == 503
+    assert action.get_json()['ok'] is False
+
+    class MissingEndpoint:
+        status_code = 404
+        content = b'not JSON'
+
+    monkeypatch.setattr(requests, 'post', lambda *args, **kwargs: MissingEndpoint())
+    result = c.get('/api/mavae/house').get_json()
+    assert result['connected'] is False and 'endpoint' in result['error']
+
+
+def test_password_login_with_member_opens_mavae(app):
+    import hashlib
+    app.config['HOMEHUB_CONFIG']['password_hash'] = hashlib.sha256(b'password').hexdigest()
+    c = app.test_client()
+    as_member(c, 'Rachel')
+    response = c.post('/login', data={'password': 'password'})
+    assert response.status_code == 302
+    assert response.headers['Location'].endswith('/mavae')
+
+
+def test_extended_family_keeps_restricted_home_screen(app):
+    c = app.test_client()
+    as_member(c, 'Grandma')
+    response = c.get('/mavae')
+    assert response.status_code == 302
+    assert response.headers['Location'].endswith('/home-screen')
 
 
 def test_mavae_tells_millitop_every_household_email_admins_first(app):

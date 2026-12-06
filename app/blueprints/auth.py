@@ -103,7 +103,7 @@ def reload_config_and_auth():
 
     if supabase_auth:
         if endpoint == 'main.login' and session.get('current_member'):
-            return redirect(url_for('main.index'))
+            return redirect(url_for('main.mavae_screen'))
         if not session.get('current_member') and not endpoint.startswith('static') and endpoint not in public_endpoints:
             # Come back here after signing in (e.g. /mavae on a Mavae Home device).
             path = request.path or ''
@@ -125,7 +125,7 @@ def login():
     config = current_app.config['HOMEHUB_CONFIG']
     if _supabase_auth_enabled(config):
         if session.get('current_member'):
-            return redirect(url_for('main.index'))
+            return redirect(url_for('main.mavae_screen'))
         return render_template('login.html', config=config, hide_user_ui=True, supabase_auth_enabled=True)
 
     if not config.get('password_hash'):
@@ -136,7 +136,7 @@ def login():
             session['authed'] = True
             session.permanent = True
             flash('Logged in successfully.', 'success')
-            return redirect(url_for('main.index'))
+            return redirect(url_for('main.mavae_screen' if session.get('current_member') else 'main.index'))
         flash('Invalid password', 'error')
     return render_template('login.html', config=config, hide_user_ui=True, supabase_auth_enabled=False)
 
