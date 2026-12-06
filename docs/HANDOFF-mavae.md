@@ -164,3 +164,66 @@ This workflow is what made it possible to build a lot quickly without breaking t
 - **Settings changes need a commit:** `gs.set_setting` only stages a change, so call `db.session.commit()` after it.
 - **Config values can be blank:** the weather latitude and longitude in config may be `''`, so parse them with `_num()`.
 - **`admin_name` in config can be a real person:** the home-device account must always be the built-in Administrator.
+
+---
+
+## 7. Fitness + Coach Mavae (started Dec 5, 2026)
+
+**The owner's request:** connect their self-hosted **wger** (on `millitop-host`, 192.168.1.36), bring workouts over from a **Galaxy Watch**, and build a modern, motivating fitness dashboard in the Hub. It should cover:
+- calories, including resting burn (so everyone needs a health profile);
+- logging workouts and building custom ones;
+- progress graphs and goals: sport training, weight loss and so on;
+- motivational quotes and a photo wall;
+- **Coach Mavae**, who trains, coaches, plans and motivates. Her training is built on the **NASM-CPT** (OPT model) and **ACE-CPT** (IFT model) methods. Her meal plans are built on **NASM-CNC** and **Precision Nutrition Level 1** practices.
+
+### Decisions already made (with the owner)
+- **wger:** every family member links their **own** wger account by pasting their API key in Settings → Fitness. The Hub talks to wger from the server; the key is stored server-side and never sent to the browser.
+- **Galaxy Watch:** a **small Android app** ("Mavae Health", Flutter, lives in the MILLITOP repo) reads **Health Connect**, which Samsung Health already writes to. Every hour it sends workouts, steps, active and resting calories, heart rate, sleep and weight to the Hub at `POST /api/fitness/health-sync`. It authenticates with a per-person sync token created in Settings → Fitness.
+- **Photos:** don't pull photos of real athletes or models from the web. The Motivation wall shows photos the family uploads (stored by the Hub). Quotes are original, written by us.
+- **Coach claims:** Mavae says she *uses* NASM, ACE, NASM-CNC and PN methods. She never claims to *hold* the certifications.
+- **Safety:**
+  - Use a PAR-Q+-style screening (written in our own words). A "yes" means gentle, low-impact plans and "check with your doctor".
+  - Weight loss is capped at about 0.5–1% of body weight a week.
+  - Calorie targets never go below the larger of BMR and 1,200 (women) / 1,500 (men).
+  - Pregnancy, eating-disorder signs or medical conditions get a referral to a doctor or registered dietitian.
+  - **Minors (Avery, Harley):** no calorie targets, no weight-loss goals, no body-weight charts. Show play, sports, skills and streaks instead.
+- **Units:** imperial by default (the family is in the US). Everything is stored metric (kg, cm, m).
+- **Look:** a dark, energetic dashboard (`templates/fitness.html`). The approved mockup screenshots were made with `/tmp/harness/fitmock.py`: a sample-data Flask app, rendered with `python3 /tmp/harness/shot.py <url> <png> w h "<js>"`.
+
+### Calorie maths
+- Resting burn (BMR) uses **Mifflin-St Jeor**. With a known body-fat %, use **Katch-McArdle** instead.
+- **Resting calories so far today** = BMR × fraction of the day passed. If the watch sends a basal number, use that instead.
+- **Active calories** = the watch's active calories if synced; otherwise logged workouts. Logged strength work is estimated with MET values × weight × hours.
+- **TDEE** = BMR × activity factor: sedentary 1.2, light 1.375, moderate 1.55, very active 1.725. Once 14+ days of watch data exist, use BMR + the average active calories instead.
+- **Daily target:**
+  - Fat loss: TDEE − deficit. The deficit gives about 0.5–1% of body weight a week (around 500 kcal for most adults) and respects the floors above.
+  - Muscle gain: TDEE + 250. Recomp: TDEE − 200. Everything else: TDEE.
+- **Protein:** 1.6–2.2 g per kg of goal weight. Adults default to 0.8 g per lb of goal weight for fat loss or muscle gain, and 0.6 g/lb for general health.
+- **PN hand portions per meal:** men 2 palms protein, 2 fists veg, 2 cupped hands carbs, 2 thumbs fats; women 1 of each. Adjust by goal.
+
+### Hub API (contract the page and the watch app use)
+| Endpoint | What it does |
+|---|---|
+| `GET /api/fitness/summary?member=` | Everything the dashboard draws. See the mock in `/tmp/harness/fitmock.py` for the exact shape: profile, today, week, weights, workouts, plan, goals, meals, quote, wall_quotes, photos, coach, watch, wger, members, streak, workouts_week, workouts_goal. |
+| `GET/POST /api/fitness/profile`, `POST /api/fitness/profile/preview` | Save or preview the health profile; returns `numbers` (bmr, tdee, target_kcal, protein_g, explain). |
+| `POST /api/fitness/weight` | `{member, kg}` |
+| `GET/POST /api/fitness/workouts`, `POST /api/fitness/workouts/<id>/delete` | Logged workouts (`sets` list). Pushed to wger when the person has linked it. |
+| `GET/POST /api/fitness/routines`, `POST /api/fitness/routines/<id>/delete` | Custom workouts. |
+| `GET /api/fitness/exercises?q=` | Search wger's exercise library (cached). Falls back to a built-in list. |
+| `GET/POST /api/fitness/goals` | Goals. |
+| `POST /api/fitness/photos`, `POST /api/fitness/photos/<id>/delete` | Motivation wall. |
+| `POST /api/fitness/coach` | `{member, message}` → `{text, choices, saved}`. Sent to MILLITOP `/api/hub/mavae/coach` with the person's profile and recent data. A plan she makes is saved as a `FitnessPlan`. |
+| `POST /api/fitness/health-sync` | Called by the watch app. `Authorization: Bearer <sync token>`. Body: `{workouts:[…], days:[…], weights:[…]}`. Idempotent: matched on `external_id`. |
+| `GET/POST /api/fitness/settings` | Link/unlink wger (`{wger_url, wger_key}`); create or revoke a watch sync token (shown once). |
+
+**Permissions:** a person sees their own data. Admins and grown-ups can also open a child's page. A child can never see an adult's page. Module key: `fitness`.
+
+### Status (update this as you go)
+- [x] Mockup approved for building (screens in the chat; template `templates/fitness.html`)
+- [ ] Hub backend: models (`FitnessProfile`, `FitnessWorkout`, `FitnessDay`, `FitnessWeight`, `FitnessRoutine`, `FitnessPlan`, `FitnessGoal`, `FitnessPhoto`), `app/services/fitness_math.py`, `app/blueprints/fitness.py`, tests `tests/test_fitness.py`
+- [ ] wger client `app/services/wger_client.py` (token auth `Authorization: Token <key>`, `/api/v2/exerciseinfo/`, `/api/v2/workoutsession/`, `/api/v2/workoutlog/`, `/api/v2/weightentry/`)
+- [ ] Fix the unhealthy wger container. The owner runs `tools\diagnose-wger.ps1` (in the MILLITOP repo; read-only, SSHes to `millitop-host`) and pastes the output.
+- [ ] Watch app `health_sync_app/` in the MILLITOP repo (Flutter, `health` package, Health Connect permissions, WorkManager hourly)
+- [ ] Coach Mavae: `tmp_remote_dashboard/server/mavae-coach.mjs` plus route; Hub `/api/fitness/coach`
+- [ ] Settings → Fitness card (wger key, watch token); sidebar link; module permission `fitness`
+- [ ] Deploy steps given to the owner
