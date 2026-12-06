@@ -374,6 +374,36 @@ def detail(member: str, metric: str, days: int) -> dict | None:
         if sets:
             out['sections'].append({'title': 'Sets', 'rows': [[s.get('exercise') or 'Set', ' × '.join(filter(None, [
                 f"{_conv('weight_kg', s['weight_kg'], imperial)[0]} {'lb' if imperial else 'kg'}" if s.get('weight_kg') else '', f"{s['reps']} reps" if s.get('reps') else '']))] for s in sets][:60]})
+    elif metric.startswith('howto:'):
+        from urllib.parse import quote_plus
+        from ..models import FitnessExercise
+        from ..services import exercise_library
+        name = metric[6:].strip()[:120]
+        if not name:
+            return None
+        hit = next((h for h in exercise_library.search(name, 5) if h.get('id')), None)
+        ex = db.session.get(FitnessExercise, hit['id']) if hit else None
+        media = {'image': f'/fitness/exercise-image/{ex.id}' if ex and ex.image_file else '', 'video': (ex.video_url or '') if ex else ''}
+        rows = []
+        if ex:
+            if ex.muscles:
+                rows.append(['Main muscles', ex.muscles])
+            if ex.muscles_secondary:
+                rows.append(['Also works', ex.muscles_secondary])
+            if ex.equipment:
+                rows.append(['Equipment', ex.equipment])
+            if ex.name.lower() != name.lower():
+                rows.append(['Closest match in the library', ex.name])
+        query = quote_plus(f'how to do {name} exercise proper form')
+        out.update(title=name, icon='🎥', unit='', series=[], stats=[], media=media,
+                   about=(ex.description if ex and ex.description else "Here's a quick way to learn it: watch a short demo below, start light, and move slowly until the form feels natural."),
+                   links=[{'label': '▶ Watch how-to videos', 'url': f'https://www.youtube.com/results?search_query={query}'}],
+                   ask=f'How do I do {name} with good form? Any easier or harder versions?',
+                   credit=(f"Exercise library from wger.de ({ex.license or 'CC-BY-SA 4.0'})" if ex else ''),
+                   disclaimer='Stop if anything hurts (sharp pain, not effort). Ask Coach Mavae for an easier version.')
+        if rows:
+            out['sections'].append({'title': 'About this exercise', 'rows': rows})
+        return out
     elif metric.startswith('goal:'):
         g = FitnessGoal.query.filter_by(id=int(_num(metric[5:], 1, 1e12) or 0), member_name=member).first()
         if not g:
@@ -399,7 +429,7 @@ def api_fitness_detail():
     if denied:
         return denied
     days = int(_num(request.args.get('days'), 7, 365) or 30)
-    data = detail(member, sanitize_text(request.args.get('metric') or '')[:40], days)
+    data = detail(member, sanitize_text(request.args.get('metric') or '')[:160], days)
     if data is None:
         return jsonify({'ok': False, 'error': 'Nothing more to show for that yet.'}), 404
     return jsonify({'ok': True} | data)

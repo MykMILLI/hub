@@ -217,6 +217,10 @@ def _apply_profile(row: FitnessProfile, data: dict, minor: bool) -> None:
     row.days_per_week = int(_num(data.get('days_per_week'), 1, 7) or row.days_per_week or 3)
     row.session_minutes = int(_num(data.get('session_minutes'), 10, 180) or row.session_minutes or 45)
     row.equipment = sanitize_text(str(data.get('equipment') or ''))[:300]
+    if data.get('workout_place') in {'home', 'gym', 'both', 'outside'}:
+        row.workout_place = data['workout_place']
+    if 'gym_equipment' in data:
+        row.gym_equipment = sanitize_text(str(data.get('gym_equipment') or ''))[:600]
     parq = data.get('parq') if isinstance(data.get('parq'), dict) else {}
     row.parq_json = json.dumps({str(k)[:3]: bool(v) for k, v in list(parq.items())[:12]})
     row.injuries = sanitize_text(str(data.get('injuries') or ''))[:1000]
@@ -264,6 +268,7 @@ def _profile_json(member: str, row: FitnessProfile | None) -> dict:
             'weight_kg': row.weight_kg, 'body_fat': row.body_fat, 'activity_level': row.activity_level, 'goal_weight_kg': row.goal_weight_kg,
             'goal_date': row.goal_date.isoformat() if row.goal_date else '', 'sport': row.sport or '', 'experience': row.experience,
             'days_per_week': row.days_per_week, 'session_minutes': row.session_minutes, 'equipment': row.equipment or '',
+            'workout_place': row.workout_place or '', 'gym_equipment': row.gym_equipment or '',
             'parq': _parq(row), 'injuries': row.injuries or '', 'conditions': row.conditions or '', 'diet': row.diet,
             'allergies': row.allergies or '', 'meals_per_day': row.meals_per_day,
         })
@@ -976,6 +981,19 @@ def _streak(member: str) -> int:
     return n
 
 
+def equipment_text(row: FitnessProfile | None) -> str:
+    """Where they train and what's there, in words Coach Mavae plans around ('' when they haven't said)."""
+    if not row or not (row.equipment or row.gym_equipment):
+        return ''
+    place = {'home': 'at home', 'gym': 'at a gym', 'both': 'at home and at a gym', 'outside': 'outdoors / at a park'}.get(row.workout_place or '', '')
+    parts = [f'Trains {place}.' if place else '']
+    if row.equipment:
+        parts.append(f'Home equipment: {row.equipment}.')
+    if row.gym_equipment and row.workout_place in ('gym', 'both', None, ''):
+        parts.append(f'Gym equipment: {row.gym_equipment}.')
+    return ' '.join(p for p in parts if p)
+
+
 def _greeting(member: str, prof: dict, today: dict, last: FitnessWorkout | None, plan: dict | None, minor: bool) -> str:
     first = member.split(' ')[0]
     bits = []
@@ -990,6 +1008,8 @@ def _greeting(member: str, prof: dict, today: dict, last: FitnessWorkout | None,
         bits.append(f"Today’s plan: {plan['today']['title']}.")
     elif plan and plan.get('rest_day'):
         bits.append('Today is a recovery day: a walk or some stretching keeps you fresh.')
+    if prof['complete'] and not (prof.get('equipment') or prof.get('gym_equipment')):
+        bits.append('Before I plan your workouts: what equipment do you have at home or at your gym? Tap 🩺 Profile, or just tell me below.')
     if not prof['complete']:
         return f"Hi {first}! I’m Coach Mavae. Fill in your health profile and I’ll build your plan, your calories and your meals around you. 💪"
     if minor:
@@ -1102,6 +1122,8 @@ def _suggestions(prof: dict, minor: bool, plan: dict | None) -> list[str]:
     out = []
     if not plan:
         out.append('Build me a 12-week plan')
+    if not (prof.get('equipment') or prof.get('gym_equipment')):
+        out.insert(0, 'Here’s the equipment I have')
     out += ['Plan my meals this week', 'I’m sore, what should I do today?']
     if prof.get('goal') == 'sport':
         out.append('Get me ready for my season')
@@ -1121,7 +1143,7 @@ def _coach_context(member: str) -> dict:
     meals = _plan(member, 'meals')
     return {
         'name': member, 'minor': minor, 'age': fm.age_on(row.birth_date) if row else None,
-        'profile': {k: (v.isoformat() if isinstance(v, date) else v) for k, v in prof.items()},
+        'profile': {k: (v.isoformat() if isinstance(v, date) else v) for k, v in prof.items()} | {'equipment': equipment_text(row)},
         'today': date.today().isoformat(), 'weekday': DOW[date.today().weekday()],
         'recent_workouts': [{'date': w.started_at.date().isoformat(), 'title': w.title, 'kind': w.kind, 'minutes': w.duration_min,
                              'kcal': round(w.calories or 0), 'avg_hr': w.avg_hr, 'rpe': w.rpe} for w in recent],

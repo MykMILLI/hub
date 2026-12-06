@@ -78,6 +78,8 @@ def parse_item(item: dict) -> dict | None:
         'equipment': ', '.join(str(e.get('name') or '') for e in item.get('equipment') or [] if e.get('name'))[:200],
         'description': _plain(english.get('description') or ''),
         'image_url': str((main or {}).get('image') or '')[:400],
+        'video_url': next((str(v.get('video')) for v in sorted(item.get('videos') or [], key=lambda v: not v.get('is_main'))
+                           if str(v.get('video') or '').startswith('https://')), '')[:400],
         'license': str((lic.get('short_name') if isinstance(lic, dict) else '') or 'CC-BY-SA 4.0')[:60],
         'author': str(english.get('license_author') or item.get('license_author') or '')[:200],
     }
@@ -176,7 +178,8 @@ def start_loading(app) -> bool:
 # ---------------------------------------------------------------- using it
 def as_json(row) -> dict:
     return {'id': row.id, 'name': row.name, 'category': row.category or '', 'muscles': row.muscles or '',
-            'equipment': row.equipment or '', 'image': f'/fitness/exercise-image/{row.id}' if row.image_file else ''}
+            'equipment': row.equipment or '', 'image': f'/fitness/exercise-image/{row.id}' if row.image_file else '',
+            'video': row.video_url or ''}
 
 
 def search(term: str, limit: int = 12) -> list[dict]:

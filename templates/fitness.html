@@ -220,6 +220,9 @@
   .fx .tap:hover { border-color: rgba(163,230,53,.45); }
   .fx .stat.tap:active, .fx .vital.tap:active, .fx .wk.tap:active { transform: scale(.98); }
   .fx .stat.tap .k::after, .fx .vital.tap .k::after { content: '›'; margin-left: auto; color: #64748b; font-size: 1rem; line-height: 0; }
+  .howtos { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .3rem; }
+  .howto-btn { background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.35); color: #67e8f9; border-radius: 999px; padding: .1rem .55rem; cursor: pointer; font: inherit; font-size: .72rem; font-weight: 700; }
+  .howto-btn:hover { background: rgba(34,211,238,.22); }
   .vitals { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .6rem; margin-top: .7rem; }
   .vital { background: #141a2b; border-radius: .9rem; padding: .65rem .75rem; border: 1px solid transparent; }
   .vital .k { display: flex; gap: .3rem; align-items: center; }
@@ -237,6 +240,12 @@
     <div class="tk-badge"><span>🔥</span> FIT<b>HUB</b></div>
     <div class="tk-view" id="tkView"><div class="tk-track" id="tkTrack"></div></div>
     <button type="button" class="tk-add" id="tkAdd" title="Add your own motivation" aria-label="Add your own motivation">＋</button>
+  </div>
+  <!-- live scores for the teams you follow (static/js/fitness_sports.js) -->
+  <div class="ticker scores" id="scores" aria-label="Scores">
+    <div class="tk-badge"><span>🏆</span> GAME <b>DAY</b></div>
+    <div class="tk-view" id="scView"><div class="tk-track" id="scTrack"></div></div>
+    <button type="button" class="tk-add" id="scPick" title="Pick your teams" aria-label="Pick your teams">⚙</button>
   </div>
 
   <!-- ======================= hero + today's burn ======================= -->
@@ -414,8 +423,14 @@
         <div><div class="pf-q">Days a week</div><div class="seg dots7" data-seg="days"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="7">7</button></div></div>
         <div><div class="pf-q">Minutes each time</div><div class="seg" data-seg="minutes"><button type="button" data-v="20">20</button><button type="button" data-v="30">30</button><button type="button" data-v="45">45</button><button type="button" data-v="60">60</button><button type="button" data-v="90">90</button></div></div>
       </div>
-      <div class="pf-q">🏋️ Equipment you can use</div>
-      <div class="chips" data-multi="equipment"></div>
+      <div class="pf-q">📍 Where do you work out?</div>
+      <div class="seg" data-seg="place"><button type="button" data-v="home">🏠 Home</button><button type="button" data-v="gym">🏋️ Gym</button><button type="button" data-v="both">Both</button><button type="button" data-v="outside">🌳 Outside</button></div>
+      <div id="pfHomeEq"><div class="pf-q">🏠 Your home gym has <small class="muted">(tap all that apply)</small></div>
+        <div class="chips" data-multi="equipment"></div>
+        <input class="pf-other" id="pfEquipOther" placeholder="Anything else? e.g. dumbbells up to 50 lb, Peloton"></div>
+      <div id="pfGymEq"><div class="pf-q">🏋️ Your gym has</div>
+        <div class="chips" data-multi="gymequip"></div>
+        <input class="pf-other" id="pfGymOther" placeholder="Which gym, or anything special? e.g. Planet Fitness, YMCA, a sled"></div>
     </div>
 
     <!-- 3. safety -->
@@ -739,6 +754,13 @@
     svg.innerHTML = g;
   }
 
+  // "🎥 How to" for each exercise (a superset "A → B" gets one for each move).
+  function howtoButtons(name) {
+    return String(name || '').split(/\s*(?:→|->|\+|&)\s*/).filter((x) => x.trim().length > 2).slice(0, 3)
+      .map((x) => `<button type="button" class="howto-btn" data-metric="howto:${esc(x.trim())}" title="How to do ${esc(x.trim())}">🎥 ${esc(x.trim().length > 22 ? 'How to' : x.trim())}</button>`).join('');
+  }
+  window.FitnessHowto = howtoButtons;
+
   function paintPlan() {
     const pl = S.data.plan;
     if (!pl || !pl.today) {
@@ -749,7 +771,8 @@
     $('planPhase').textContent = `${pl.title} · week ${pl.week} of ${pl.of_weeks}`;
     $('planSub').innerHTML = `<b>${esc(pl.today.title)}</b> · ${esc(pl.today.focus || '')} · about ${pl.today.minutes || 45} min`;
     $('planList').innerHTML = (pl.today.exercises || []).map((e, i) => `<div class="ex"><div class="n">${i + 1}</div>
-      <div><b>${esc(e.name)}</b><small>${[e.tempo && `tempo ${esc(e.tempo)}`, e.rest_s != null && `rest ${e.rest_s}s`, e.note && esc(e.note)].filter(Boolean).join(' · ')}</small></div>
+      <div><b>${esc(e.name)}</b><small>${[e.tempo && `tempo ${esc(e.tempo)}`, e.rest_s != null && `rest ${e.rest_s}s`, e.note && esc(e.note)].filter(Boolean).join(' · ')}</small>
+        <span class="howtos">${howtoButtons(e.name)}</span></div>
       <div class="sets">${e.sets} × ${esc(e.reps)}${e.load ? ` <small class="muted">${esc(e.load)}</small>` : ''}</div></div>`).join('');
   }
 
@@ -802,7 +825,10 @@
   const DIET = [['balanced', '🍽️ Anything goes', 'no restrictions'], ['vegetarian', '🥚 Vegetarian', 'no meat or fish'], ['vegan', '🌱 Vegan', 'plants only'], ['pescatarian', '🐟 Pescatarian', 'fish, no meat'], ['low_carb', '🥩 Lower carb', 'fewer starches'], ['halal', '🌙 Halal', '']];
   const CHOICES = {
     sport: ['Soccer', 'Basketball', 'Football', 'Baseball', 'Running / 5K', 'Swimming', 'Tennis', 'Volleyball', 'Cycling', 'Martial arts', 'Dance', 'Gymnastics'],
-    equipment: ['Just my body', 'Dumbbells', 'Kettlebells', 'Bands', 'Barbell', 'Pull-up bar', 'Bench', 'Jump rope', 'Treadmill / bike', 'Full gym'],
+    equipment: ['Just my body', 'Dumbbells', 'Adjustable dumbbells', 'Kettlebells', 'Bands', 'Barbell', 'Squat rack', 'Bench', 'Pull-up bar', 'Suspension trainer (TRX)',
+      'Medicine ball', 'Stability ball', 'Jump rope', 'Plyo box', 'Cable machine', 'Treadmill / bike', 'Rower', 'Elliptical', 'Foam roller', 'Yoga mat', 'Full gym'],
+    gymequip: ['Full gym', 'Free weights', 'Squat racks', 'Barbells', 'Cable machines', 'Weight machines', 'Smith machine', 'Leg press', 'Kettlebells',
+      'Treadmills', 'Bikes', 'Rowers', 'Stair climber', 'Turf / sled', 'Pool', 'Group classes'],
     injuries: ['Knees', 'Lower back', 'Shoulders', 'Hips', 'Ankles', 'Wrists', 'Neck', 'Elbows'],
     allergies: ['Peanuts', 'Tree nuts', 'Dairy', 'Eggs', 'Gluten', 'Shellfish', 'Fish', 'Soy', 'Sesame'],
   };
@@ -823,6 +849,7 @@
     const b = e.target.closest('button'); if (!b) return;
     pf.seg[g.dataset.seg] = b.dataset.v; paintSegs();
     if (g.dataset.seg === 'units') readouts();
+    if (g.dataset.seg === 'place') placeBoxes();
   }));
   function paintChips() {
     document.querySelectorAll('#profileSheet [data-multi]').forEach((box) => {
@@ -881,13 +908,21 @@
     return { picked: parts.filter((x) => known.some((k) => k.toLowerCase() === x.toLowerCase())).map((x) => known.find((k) => k.toLowerCase() === x.toLowerCase())),
       other: parts.filter((x) => !known.some((k) => k.toLowerCase() === x.toLowerCase())).join(', ') };
   };
+  function placeBoxes() {
+    const p = pf.seg.place || 'home';
+    $('pfHomeEq').hidden = p === 'gym';
+    $('pfGymEq').hidden = !['gym', 'both'].includes(p);
+  }
   function openProfile() {
     const p = S.data.profile || {};
     pf.step = 0; pf.activity = p.activity_level || 'light'; pf.goal = p.goal || (S.data.is_child ? 'sport' : 'lose_fat'); pf.diet = p.diet || 'balanced'; pf.parq = Object.assign({}, p.parq || {});
     pf.seg = { sex: p.sex || '', units: p.units || 'imperial', experience: p.experience || 'some', days: String(p.days_per_week || 3), minutes: String(p.session_minutes || 45), meals: String(p.meals_per_day || 3) };
     const eq = splitList(p.equipment, CHOICES.equipment), al = splitList(p.allergies, CHOICES.allergies), inj = splitList((p.injuries || '').split(' · ')[0], CHOICES.injuries);
     const sp = splitList(p.sport, CHOICES.sport);
-    pf.multi = { equipment: eq.picked, allergies: al.picked, injuries: inj.picked, sport: sp.picked };
+    const geq = splitList(p.gym_equipment, CHOICES.gymequip);
+    pf.multi = { equipment: eq.picked, gymequip: geq.picked, allergies: al.picked, injuries: inj.picked, sport: sp.picked };
+    pf.seg.place = p.workout_place || (geq.picked.length && eq.picked.length ? 'both' : geq.picked.length ? 'gym' : 'home');
+    $('pfEquipOther').value = eq.other; $('pfGymOther').value = geq.other; placeBoxes();
     $('pfAllergyOther').value = al.other; $('pfSportOther').value = sp.picked.length ? '' : (p.sport || '');
     $('pfInjuryNote').value = (p.injuries || '').includes(' · ') ? p.injuries.split(' · ').slice(1).join(' · ') : (inj.picked.length ? '' : (p.injuries || ''));
     $('pfConditions').value = p.conditions || '';
@@ -915,7 +950,8 @@
     return { birth_date: $('pfBirth').value || null, sex: pf.seg.sex || null, units: pf.seg.units, height_cm: Number($('pfHeight').value),
       weight_kg: Number($('pfWeight').value), body_fat: $('pfBfKnown').checked ? Number($('pfBf').value) : null, activity_level: pf.activity, goal: pf.goal,
       goal_weight_kg: $('pfGoalWeightBox').hidden ? null : Number($('pfGoalWeight').value), goal_date: $('pfGoalDate').value || null, sport: ['sport', 'endurance'].includes(pf.goal) ? sport : '',
-      experience: pf.seg.experience, days_per_week: Number(pf.seg.days), session_minutes: Number(pf.seg.minutes), equipment: (pf.multi.equipment || []).join(', '),
+      experience: pf.seg.experience, days_per_week: Number(pf.seg.days), session_minutes: Number(pf.seg.minutes), equipment: ['gym'].includes(pf.seg.place) ? '' : [...(pf.multi.equipment || []), $('pfEquipOther').value.trim()].filter(Boolean).join(', '),
+      workout_place: pf.seg.place || 'home', gym_equipment: ['gym', 'both'].includes(pf.seg.place) ? [...(pf.multi.gymequip || []), $('pfGymOther').value.trim()].filter(Boolean).join(', ') : '',
       parq: pf.parq, injuries, conditions: $('pfConditions').value.trim(), diet: pf.diet,
       allergies: [...(pf.multi.allergies || []), $('pfAllergyOther').value.trim()].filter(Boolean).join(', '), meals_per_day: Number(pf.seg.meals) };
   }
@@ -931,6 +967,8 @@
   function missing() {
     if (pf.step === 0 && !$('pfBirth').value) return 'Pick your birthday first (tap the calendar).';
     if (pf.step === 0 && !pf.seg.sex) return 'Choose Female or Male. The calorie formula needs it.';
+    if (pf.step === 1 && !S.data.is_child && !(pf.multi.equipment || []).length && !(pf.multi.gymequip || []).length && !$('pfEquipOther').value.trim() && !$('pfGymOther').value.trim())
+      return 'Tell Coach Mavae what equipment you have (tap "Just my body" if none), so every workout fits.';
     if (pf.step === 2 && PARQ.some((_, i) => pf.parq[i] === undefined)) return 'Answer each safety question (or tap "All no").';
     return '';
   }
@@ -990,7 +1028,7 @@
   function openLogger(w) {
     lg.workout = w; lg.started = Date.now();
     $('lgTitle').textContent = w.title; $('lgSub').textContent = w.focus || '';
-    $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small>${e.ex_id ? ` <button type="button" class="linkish" data-howto="${Number(e.ex_id)}">How to ›</button><div data-howbox="${Number(e.ex_id)}"></div>` : ''}
+    $('lgBody').innerHTML = (w.exercises || []).map((e, i) => `<div style="margin-top:.9rem"><b>${i + 1}. ${esc(e.name)}</b> <small class="muted">${e.sets} × ${esc(e.reps)}${e.rest_s != null ? ` · rest ${e.rest_s}s` : ''}</small><span class="howtos">${howtoButtons(e.name)}</span>
       ${Array.from({ length: Number(e.sets) || 3 }, (_, s) => `<div class="setgrid" data-ex="${i}" data-set="${s}"><span class="muted">Set ${s + 1}</span><input type="number" placeholder="reps" value="${String(e.reps).split('-')[0] || ''}"><input type="number" step="0.5" placeholder="${wUnit()}"><button type="button" class="done">✓</button></div>`).join('')}</div>`).join('');
     clearInterval(lg.timer);
     lg.timer = setInterval(() => { const s = Math.floor((Date.now() - lg.started) / 1000); $('lgTimer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
@@ -1147,6 +1185,7 @@
 })();
 </script>
 <script src="{{ url_for('static', filename='js/fitness_detail.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_sports.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fitness_food.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fitness_social.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fitness_reports.js') }}"></script>

@@ -27,6 +27,9 @@
   .dt-row { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-bottom: 1px solid rgba(148,163,184,.1); font-size: .88rem; }
   .dt-row span:first-child { color: #94a3b8; }
   .dt-row span:last-child { text-align: right; font-weight: 700; }
+  .dt-media { margin: .7rem 0; border-radius: .9rem; overflow: hidden; background: #fff; display: grid; place-items: center; }
+  .dt-media img, .dt-media video { width: 100%; max-height: 18rem; object-fit: contain; display: block; }
+  .dt-links { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
   .dt-note { color: #64748b; font-size: .75rem; margin-top: .8rem; }
   .qt-list { display: grid; gap: .35rem; margin-top: .6rem; max-height: 14rem; overflow-y: auto; }
   .qt-item { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; background: #141a2b; border-radius: .7rem; padding: .45rem .65rem; font-size: .88rem; }
@@ -98,18 +101,24 @@
     const timeless = !d.series?.length && !d.stack;
     $('dtBody').innerHTML = `<div class="dt-head"><h3>${d.icon || ''} ${esc(d.title)}</h3>${timeless ? '' : `<div class="dt-period">${[7, 30, 90].map((n) => `<button type="button" data-days="${n}" class="${st.days === n ? 'on' : ''}">${n} days</button>`).join('')}</div>`}</div>
       ${chart(d)}
+      ${d.media && (d.media.video || d.media.image) ? `<div class="dt-media">${d.media.video ? `<video src="${esc(d.media.video)}" controls playsinline loop muted autoplay ${d.media.image ? `poster="${esc(d.media.image)}"` : ''}></video>` : `<img src="${esc(d.media.image)}" alt="${esc(d.title)}">`}</div>` : ''}
       ${d.stats?.length ? `<div class="dt-stats">${d.stats.map(([l, v, f]) => `<div><small>${esc(l)}</small><b>${show(v, f || d.fmt, f === 'count' && d.fmt !== 'duration' ? d.unit : '')}</b></div>`).join('')}</div>` : ''}
       ${d.about ? `<div class="dt-about">${esc(d.about)}</div>` : ''}
       ${(d.sections || []).map((s) => `<div class="dt-sec"><h4>${esc(s.title)}</h4>${s.rows.map(([a, b]) => `<div class="dt-row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`).join('')}
+      ${(d.links || []).length ? `<div class="dt-links">${d.links.map((l) => `<a class="btn go sm" href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none">${esc(l.label)}</a>`).join('')}</div>` : ''}
+      ${d.credit ? `<p class="dt-note">${esc(d.credit)}</p>` : ''}
       ${d.about ? `<p class="dt-note">${esc(d.disclaimer || '')}</p>` : ''}`;
-    $('dtFoot').innerHTML = d.title ? `<button class="btn hot" type="button" data-ask="Look at my ${esc(d.title.toLowerCase())} for the last ${st.days} days. What should I do?">💬 Ask Coach Mavae about this</button>` : '';
+    const ask = d.ask || `Look at my ${d.title.toLowerCase()} for the last ${st.days} days. What should I do?`;
+    $('dtFoot').innerHTML = d.title ? `<button class="btn hot" type="button" data-ask="${esc(ask)}">💬 Ask Coach Mavae about this</button>` : '';
   }
 
   function open(metric) { st.metric = metric; sheet.hidden = false; load(); }
 
   document.addEventListener('click', (e) => {
-    const card = e.target.closest('.fx [data-metric]');
-    if (!card || e.target.closest('button, a, input, select, textarea, label, svg [data-no-detail]')) return;
+    const card = e.target.closest('[data-metric]');
+    if (!card || !card.closest('.fx, .fx-sheet')) return;
+    const inner = e.target.closest('button, a, input, select, textarea, label');
+    if (inner && inner !== card) return;            // a button inside a card does its own thing
     open(card.dataset.metric);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.fx [data-metric]')) open(e.target.dataset.metric); });

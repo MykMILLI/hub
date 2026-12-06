@@ -1556,6 +1556,8 @@ class FitnessProfile(db.Model):
     days_per_week = db.Column(db.Integer, default=3)
     session_minutes = db.Column(db.Integer, default=45)
     equipment = db.Column(db.String(300))
+    workout_place = db.Column(db.String(12))           # home | gym | both | outside
+    gym_equipment = db.Column(db.String(600))
     parq_json = db.Column(db.Text)                      # {"0": false, ...} safety screening answers
     injuries = db.Column(db.Text)
     conditions = db.Column(db.Text)
@@ -1717,6 +1719,19 @@ class TvChannelPick(db.Model):
     __table_args__ = (db.UniqueConstraint('member_name', 'kind', 'channel_key', name='uq_tv_pick'),)
 
 
+class SportsFollow(db.Model):
+    """A team someone follows for the scores row on Fitness."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    league = db.Column(db.String(60), nullable=False)
+    team_id = db.Column(db.String(30), nullable=False)
+    name = db.Column(db.String(120))
+    abbr = db.Column(db.String(12))
+    logo = db.Column(db.String(400))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('member_name', 'league', 'team_id', name='uq_sports_follow'),)
+
+
 class FitnessSyncLog(db.Model):
     """Every time the Mavae app tries to sync (or reports a problem), so "it won't connect" can be traced."""
     id = db.Column(db.Integer, primary_key=True)
@@ -1748,6 +1763,7 @@ class FitnessExercise(db.Model):
     description = db.Column(db.Text)
     image_file = db.Column(db.String(120))
     image_url = db.Column(db.String(400))
+    video_url = db.Column(db.String(400))
     license = db.Column(db.String(60))
     author = db.Column(db.String(200))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

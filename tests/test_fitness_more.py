@@ -367,3 +367,100 @@ def test_tv_channels_search_favorites_and_a_signed_relay(app, monkeypatch):
     assert listing['favorites'][0]['title'] == 'ESPN' and listing['recent'][0]['title'] == 'ESPN'
     assert c.get('/api/tv/s?u=http%3A%2F%2F127.0.0.1%2Fadmin&s=nope').status_code == 403            # unsigned addresses are refused
     assert app.test_client().get('/api/tv/channels').status_code in (302, 401)
+
+
+def test_profile_asks_where_you_train_and_mavae_knows_the_equipment(app):
+    from app.blueprints.fitness import equipment_text
+    from app.models import FitnessProfile
+    c = signed_in(app, 'Mykal')
+    r = c.post('/api/fitness/profile', json={'workout_place': 'both', 'equipment': 'Dumbbells, Pull-up bar',
+                                             'gym_equipment': 'Barbell & rack, Cable machine'}).get_json()
+    assert r['ok']
+    prof = c.get('/api/fitness/profile').get_json()['profile']
+    assert prof['workout_place'] == 'both' and 'Cable machine' in prof['gym_equipment']
+    c.post('/api/fitness/profile', json={'goal': 'strength'})                        # a save without the gym list keeps it
+    with app.app_context():
+        row = FitnessProfile.query.filter_by(member_name='Mykal').first()
+        text = equipment_text(row)
+    assert 'home and at a gym' in text and 'Pull-up bar' in text and 'Cable machine' in text
+
+
+def test_exercise_how_to_has_a_video_and_a_watch_link(app):
+    from app.models import FitnessExercise
+    with app.app_context():
+        db.session.add(FitnessExercise(uuid='g1', name='Goblet squat', category='Legs', muscles='Quads', equipment='Dumbbell',
+                                       description='Hold a dumbbell at your chest and squat.', video_url='https://wger.de/media/v.mp4'))
+        db.session.commit()
+    c = signed_in(app, 'Mykal')
+    d = c.get('/api/fitness/detail?metric=howto:Goblet squat').get_json()
+    assert d['ok'] and d['media']['video'] == 'https://wger.de/media/v.mp4'
+    assert any('youtube.com' in link['url'] for link in d['links'])
+    unknown = c.get('/api/fitness/detail?metric=howto:Zercher carry').get_json()
+    assert unknown['ok'] and unknown['links']                                         # always a way to see it done
+
+
+def test_live_tv_says_to_update_millitop_when_the_route_is_missing(app, monkeypatch):
+    from app.blueprints import tv
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+
+    class R:
+        status_code = 404
+        content = b'{}'
+
+        def json(self):
+            return {'error': 'API route not found.'}
+    monkeypatch.setattr(tv.requests, 'post', lambda *a, **k: R())
+    tv._CACHE.update(at=0.0, channels=[], by_key={}, sources=[], hosts=set(), error='')
+    r = signed_in(app, 'Mykal').get('/api/tv/channels').get_json()
+    assert 'Deploy MILLITOP' in json.dumps(r)
+
+
+def test_scores_follow_teams_and_show_game_day(app, monkeypatch):
+    from app.services import sports
+    monkeypatch.setattr(sports, 'teams', lambda league, http=None: [{'id': '9', 'name': 'New York Liberty', 'abbr': 'NY', 'logo': 'https://l/ny.png', 'color': ''}])
+    seen = {}
+
+    def games(follows, tz_offset_min=0, **k):
+        seen['follows'] = follows
+        return [{'id': '1', 'league': 'wnba', 'label': 'WNBA', 'emoji': '🏀', 'state': 'pre', 'detail': '7:30 PM EDT',
+                 'start': '2026-07-10T23:30Z', 'tv': ['ION'], 'teams': []}]
+    monkeypatch.setattr(sports, 'games_for', games)
+    c = signed_in(app, 'Mykal')
+    leagues = c.get('/api/sports/leagues').get_json()['leagues']
+    assert leagues[0]['women'] and leagues[0]['key'] == 'wnba'                       # women's leagues first
+    assert c.get('/api/sports/scores').get_json()['games'] == []                     # nothing followed yet
+    t = c.get('/api/sports/teams?league=wnba').get_json()['teams'][0]
+    assert not t['following']
+    c.post('/api/sports/follow', json={'league': 'wnba', 'team_id': '9', 'name': t['name'], 'abbr': 'NY', 'logo': t['logo']})
+    assert c.get('/api/sports/teams?league=wnba').get_json()['teams'][0]['following']
+    s = c.get('/api/sports/scores?tz=240').get_json()
+    assert s['games'][0]['tv'] == ['ION'] and seen['follows'][0]['team_id'] == '9'
+    assert c.post('/api/sports/follow', json={'league': 'nope', 'team_id': '9'}).status_code == 400
+    c.post('/api/sports/follow', json={'league': 'wnba', 'team_id': '9', 'follow': False})
+    assert c.get('/api/sports/leagues').get_json()['follows'] == []
+    assert signed_in(app, 'Rachel').get('/api/sports/leagues').get_json()['follows'] == []
+
+
+def test_scoreboard_keeps_todays_games_live_and_recent_finals():
+    from datetime import timezone
+    from app.services import sports
+
+    def ev(i, state, start, a, h):
+        return {'id': str(i), 'date': start, 'status': {'type': {'state': state, 'shortDetail': state}},
+                'competitions': [{'competitors': [{'homeAway': 'away', 'score': '1', 'team': {'id': a, 'abbreviation': a}},
+                                                  {'homeAway': 'home', 'score': '2', 'team': {'id': h, 'abbreviation': h}}],
+                                  'broadcasts': [{'names': ['ION']}]}]}
+
+    class Http:
+        def get(self, url, params=None, **k):
+            class R:
+                status_code = 200
+
+                def json(self_):
+                    if params and params.get('dates') == '20260710':
+                        return {'events': [ev(1, 'pre', '2026-07-10T23:30Z', 'a', 'b'), ev(2, 'pre', '2026-07-10T23:30Z', 'x', 'y')]}
+                    return {'events': [ev(3, 'post', '2026-07-10T00:00Z', 'c', 'a'), ev(4, 'post', '2026-07-08T00:00Z', 'a', 'd')]}
+            return R()
+    sports._CACHE.clear()
+    out = sports.games_for([{'league': 'wnba', 'team_id': 'a'}], now=datetime(2026, 7, 10, 16, tzinfo=timezone.utc), tz_offset_min=240, http=Http())
+    assert [g['id'] for g in out] == ['1', '3'] and out[0]['tv'] == ['ION'] and out[0]['teams'][0]['mine']

@@ -221,6 +221,9 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
                 ensure_column('fitness_profile', 'auto_share', 'INTEGER DEFAULT 1', 1)
                 ensure_column('fitness_quote', 'to_member', 'TEXT', None)
+                ensure_column('fitness_exercise', 'video_url', 'TEXT', None)
+                ensure_column('fitness_profile', 'workout_place', 'TEXT', None)
+                ensure_column('fitness_profile', 'gym_equipment', 'TEXT', None)
                 ensure_column('fitness_profile', 'public_on', 'INTEGER DEFAULT 0', 0)
                 ensure_column('fitness_profile', 'public_slug', 'TEXT', None)
                 ensure_column('fitness_profile', 'public_bio', 'TEXT', None)
@@ -524,6 +527,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import fitness_social  # noqa: F401
     from .blueprints import music  # noqa: F401
     from .blueprints import tv  # noqa: F401
+    from .blueprints import sports  # noqa: F401
     from .blueprints import mavae_android  # noqa: F401
     from .blueprints import mavae_study  # noqa: F401
     from .blueprints import notes  # noqa: F401
@@ -735,6 +739,7 @@ def create_app(test_config: dict | None = None):
             '/api/fitness': 'fitness',
             '/api/music': 'fitness',
             '/api/tv': 'fitness',
+            '/api/sports': 'fitness',
         }
 
         module_key = None

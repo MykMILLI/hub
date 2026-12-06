@@ -53,7 +53,11 @@ def load_channels(member: str, refresh: bool = False, fetch=None) -> dict:
         _CACHE['error'] = "Couldn't reach MILLITOP TV for the channel list."
         return _CACHE
     if r.status_code != 200 or not isinstance(data, dict):
-        _CACHE['error'] = (data or {}).get('error') if isinstance(data, dict) else 'MILLITOP TV said no.'
+        said = (data or {}).get('error') if isinstance(data, dict) else ''
+        if r.status_code == 404 and 'route' in str(said).lower():
+            said = "MILLITOP TV needs its latest update before Live TV works here. Deploy MILLITOP, then try again."
+        _CACHE['error'] = said or f'MILLITOP TV said no ({r.status_code}).'
+        current_app.logger.warning('Live TV channels: MILLITOP answered %s: %s', r.status_code, said)
         return _CACHE
     channels = []
     for ch in data.get('channels') or []:
