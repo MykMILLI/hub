@@ -1204,14 +1204,15 @@ _COACH_JOBS: dict[str, dict] = {}
 _COACH_LOCK = threading.Lock()
 
 
-def _coach_call(app, job: dict, member: str, message: str, conv_id, context: dict, history: list, url: str, key: str) -> None:
+def _coach_call(app, job: dict, member: str, message: str, conv_id, context: dict, history: list, url: str, key: str, who: dict) -> None:
     from . import mavae_conversations as convo
-    from .mavae import _who
     started = time.time()
-    with app.app_context():
+    # A request context of its own: helpers that peek at the session (admin checks) must not crash
+    # here. Who is asking was worked out during the real request and comes in as `who`.
+    with app.test_request_context('/api/fitness/coach', method='POST'):
         try:
             try:
-                r = requests.post(f'{url}/api/hub/mavae/coach', json={**_who(member), 'context': context, 'message': message, 'history': history},
+                r = requests.post(f'{url}/api/hub/mavae/coach', json={**who, 'context': context, 'message': message, 'history': history},
                                   headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Fitness/1'}, timeout=COACH_TIMEOUT)
                 reply = r.json() if r.content else {}
             except requests.Timeout:
@@ -1267,7 +1268,7 @@ def _coach_answer(job: dict, wait: float):
 @main_bp.route('/api/fitness/coach', methods=['POST'])
 def api_fitness_coach():
     from . import mavae_conversations as convo
-    from .mavae import _bridge
+    from .mavae import _bridge, _who
     data = request.get_json(silent=True) or {}
     member, denied = _whose(data.get('member'))
     if denied:
@@ -1287,7 +1288,7 @@ def api_fitness_coach():
             _COACH_JOBS.pop(k, None)
         _COACH_JOBS[job['id']] = job
     args = (current_app._get_current_object(), job, member, message, conversation.id if conversation is not None else None,
-            _coach_context(member), history[-12:], url, key)
+            _coach_context(member), history[-12:], url, key, _who(member))
     if current_app.testing and not current_app.config.get('COACH_THREADS'):
         _coach_call(*args)                                  # tests share one in-memory database
     else:

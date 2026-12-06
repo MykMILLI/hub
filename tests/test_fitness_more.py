@@ -497,3 +497,37 @@ def test_watch_a_game_finds_every_channel_carrying_it():
     assert [c['title'] for c in match_broadcasts(chs, ['ION'])] == ['US| ION Television HD']           # not "Nation TV"
     assert [c['title'] for c in match_broadcasts(chs, ['ABC'])] == ['ABC (WABC) New York']              # not "Abcd Kids"
     assert match_broadcasts(chs, ['FS1'])[0]['network'] == 'FS1'
+
+
+def test_coach_answers_from_the_background_thread(app, monkeypatch):
+    """The real path: the model call runs in a thread with no browser session (Dec 6 bug)."""
+    import requests as rq
+    from app.models import FitnessPlan
+    monkeypatch.setattr(assistant, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    sent = {}
+
+    class R:
+        status_code = 200
+        content = b'{}'
+
+        def json(self):
+            return {'text': 'Here is your plan!', 'choices': ['Go'], 'plan': {
+                'kind': 'training', 'title': '4-week strength', 'phase': 'Phase 1', 'weeks': 4, 'starts_on': None,
+                'body': {'days': {'Mon': [{'name': 'Goblet squat', 'sets': 3, 'reps': '10'}]}}}}
+
+    def post(url, json=None, **k):
+        sent.update(json)
+        return R()
+    monkeypatch.setattr(rq, 'post', post)
+    app.config['COACH_THREADS'] = True
+    try:
+        c = signed_in(app, 'Mykal')
+        r = c.post('/api/fitness/coach', json={'message': 'Build me a 4 week plan'}).get_json()
+        while r.get('pending'):
+            r = c.get(f"/api/fitness/coach/job/{r['job']}").get_json()
+    finally:
+        app.config['COACH_THREADS'] = False
+    assert r['text'] == 'Here is your plan!' and not r.get('failed')
+    assert sent['member']['name'] == 'Mykal'
+    with app.app_context():
+        assert FitnessPlan.query.filter_by(member_name='Mykal', title='4-week strength').first()
