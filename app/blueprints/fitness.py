@@ -191,6 +191,11 @@ def _date(v):
         return None
 
 
+def _plain(value) -> str:
+    """Tags stripped, but '&' kept as '&' ("Barbell & rack"), since pages escape on display."""
+    return sanitize_text(str(value or '')).replace('&amp;', '&')
+
+
 def _apply_profile(row: FitnessProfile, data: dict, minor: bool) -> None:
     row.birth_date = _date(data.get('birth_date')) or row.birth_date
     if data.get('sex') in {'male', 'female'}:
@@ -216,11 +221,12 @@ def _apply_profile(row: FitnessProfile, data: dict, minor: bool) -> None:
         row.experience = data['experience']
     row.days_per_week = int(_num(data.get('days_per_week'), 1, 7) or row.days_per_week or 3)
     row.session_minutes = int(_num(data.get('session_minutes'), 10, 180) or row.session_minutes or 45)
-    row.equipment = sanitize_text(str(data.get('equipment') or ''))[:300]
+    if 'equipment' in data:                         # a save that leaves the lists out keeps them
+        row.equipment = _plain(data.get('equipment'))[:300]
     if data.get('workout_place') in {'home', 'gym', 'both', 'outside'}:
         row.workout_place = data['workout_place']
     if 'gym_equipment' in data:
-        row.gym_equipment = sanitize_text(str(data.get('gym_equipment') or ''))[:600]
+        row.gym_equipment = _plain(data.get('gym_equipment'))[:600]
     parq = data.get('parq') if isinstance(data.get('parq'), dict) else {}
     row.parq_json = json.dumps({str(k)[:3]: bool(v) for k, v in list(parq.items())[:12]})
     row.injuries = sanitize_text(str(data.get('injuries') or ''))[:1000]
