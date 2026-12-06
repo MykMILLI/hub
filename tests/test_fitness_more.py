@@ -266,3 +266,48 @@ def test_music_sign_in_and_mavae_mix(app, monkeypatch):
         assert said and 'Curated by Mavae' in said['text']
         assert music.chat_mix('Mykal', 'What music do you like?') is None
     assert signed_in(app, 'Melody').get('/api/music/playlists').status_code == 400   # everyone uses their own account
+
+
+# ---------------------------------------------------------------- ticker and card details
+def test_ticker_has_built_in_and_family_quotes(app):
+    m, r = signed_in(app, 'Mykal'), signed_in(app, 'Rachel')
+    assert len(m.get('/api/fitness/summary').get_json()['ticker']) >= 40
+    assert m.post('/api/fitness/quotes', json={'text': ''}).status_code == 400
+    added = m.post('/api/fitness/quotes', json={'text': 'Nobody who ever gave their best regretted it.', 'author': 'Grandpa'}).get_json()
+    assert added['mine'][0]['by'] == 'Grandpa'
+    m.post('/api/fitness/quotes', json={'text': 'Just for me', 'shared': False})
+    theirs = [q['text'] for q in r.get('/api/fitness/summary').get_json()['ticker']]
+    assert 'Nobody who ever gave their best regretted it.' in theirs and 'Just for me' not in theirs
+    gone = m.post('/api/fitness/quotes', json={'delete': added['mine'][0]['id']}).get_json()
+    assert all(q['text'] != 'Nobody who ever gave their best regretted it.' for q in gone['mine'])
+    assert len(signed_in(app, 'Avery').get('/api/fitness/summary').get_json()['ticker']) >= 15   # kids get kid lines
+
+
+def test_tapping_a_card_shows_the_details(app):
+    c = signed_in(app, 'Mykal')
+    c.post('/api/fitness/profile', json=PROFILE)
+    token = sync_code(c)
+    today = date.today()
+    days = [{'date': (today - timedelta(days=i)).isoformat(), 'steps': 8000 + i * 100, 'sleep_min': 400 + i, 'resting_hr': 58} for i in range(10)]
+    measures = [{'date': today.isoformat(), 'kind': 'sleep_deep_min', 'value': 80}, {'date': today.isoformat(), 'kind': 'sleep_rem_min', 'value': 95},
+                {'date': today.isoformat(), 'kind': 'hrv_ms', 'value': 45}]
+    app.test_client().post('/api/health-sync', json={'days': days, 'measures': measures}, headers={'Authorization': f'Bearer {token}'})
+    sleep = c.get('/api/fitness/detail?metric=sleep&days=30').get_json()
+    assert sleep['title'] == 'Sleep' and len(sleep['series']) == 30 and sleep['stack']['labels'][0] == 'Deep' and sleep['about']
+    assert any(s['title'] == 'Average night by stage' for s in sleep['sections'])
+    steps = c.get('/api/fitness/detail?metric=steps&days=7').get_json()
+    assert steps['goal'] == 8000 and len(steps['series']) == 7 and steps['stats'][0][0] == 'Average'
+    assert c.get('/api/fitness/detail?metric=resting_hr').get_json()['sections'][0]['rows'][0][0].startswith('Heart rate variability')
+    weight = c.get('/api/fitness/detail?metric=weight').get_json()
+    assert weight['unit'] == 'lb' and weight['series'][-1]['value'] == round(100 * 2.20462, 1)
+    assert c.get('/api/fitness/detail?metric=m:hrv_ms').get_json()['about'].startswith('Heart rate variability')
+    w = c.post('/api/fitness/workouts', json={'title': 'Leg day', 'duration_min': 40, 'sets': [{'exercise': 'Goblet squat', 'reps': 10, 'weight_kg': 25}]}).get_json()['workout']
+    wd = c.get(f"/api/fitness/detail?metric=workout:{w['id']}").get_json()
+    assert wd['title'] == 'Leg day' and wd['sections'][1]['rows'][0][0] == 'Goblet squat'
+    for metric in ('active', 'burn', 'week', 'streak', 'eaten', 'protein', 'carbs', 'fat'):
+        assert c.get(f'/api/fitness/detail?metric={metric}').status_code == 200, metric
+    assert c.get('/api/fitness/detail?metric=nonsense').status_code == 404
+    kid = signed_in(app, 'Avery')
+    assert kid.get('/api/fitness/detail?metric=weight').status_code == 404
+    assert kid.get('/api/fitness/detail?metric=sleep').status_code == 200
+    assert signed_in(app, 'Melody').get('/api/fitness/detail?metric=sleep&member=Mykal').status_code == 403

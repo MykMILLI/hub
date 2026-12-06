@@ -518,6 +518,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import mavae_conversations  # noqa: F401
     from .blueprints import fitness  # noqa: F401
     from .blueprints import fitness_food  # noqa: F401
+    from .blueprints import fitness_detail  # noqa: F401
     from .blueprints import fitness_reports  # noqa: F401
     from .blueprints import fitness_social  # noqa: F401
     from .blueprints import music  # noqa: F401

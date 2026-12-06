@@ -35,7 +35,7 @@
   .food-day button { background: #141a2b; border: 1px solid rgba(148,163,184,.2); color: #e2e8f0; border-radius: .6rem; padding: .25rem .6rem; cursor: pointer; }
   .macros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0; }
   @media (max-width: 640px) { .macros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .macro { background: #141a2b; border-radius: .9rem; padding: .6rem .75rem; }
+  .macro { background: #141a2b; border-radius: .9rem; padding: .6rem .75rem; border: 1px solid transparent; }
   .macro .k { font-size: .72rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; }
   .macro .v { font-weight: 800; font-size: 1.15rem; margin: .1rem 0 .35rem; }
   .macro .v small { color: #94a3b8; font-weight: 600; font-size: .75rem; }
@@ -84,9 +84,9 @@
     paint();
   }
 
-  function bar(label, have, goal, color, unit) {
+  function bar(label, have, goal, color, unit, metric) {
     const pct = goal ? Math.min(100, (have / goal) * 100) : 0;
-    return `<div class="macro"><div class="k">${label}</div><div class="v">${fmt(have)}${goal ? ` <small>/ ${fmt(goal)} ${unit}</small>` : ` <small>${unit}</small>`}</div>
+    return `<div class="macro tap" data-metric="${metric}"><div class="k">${label}</div><div class="v">${fmt(have)}${goal ? ` <small>/ ${fmt(goal)} ${unit}</small>` : ` <small>${unit}</small>`}</div>
       <div class="bar"><i style="width:${pct}%;background:${have > (goal || Infinity) * 1.05 ? '#f97316' : color}"></i></div></div>`;
   }
 
@@ -98,7 +98,7 @@
     $('foodCard').innerHTML = `<div class="food-top"><h2 style="margin:0">🍽️ Food ${esc(label)} <small>${kid ? 'what you ate today' : 'tell Mavae, scan, search or snap a photo'}</small></h2>
         <div class="food-day"><button type="button" data-fd="prev" aria-label="Previous day">‹</button>${isToday ? '' : '<button type="button" data-fd="today">Today</button>'}<button type="button" data-fd="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button>
         <button class="btn go sm" type="button" data-fd="add">＋ Add food</button></div></div>
-      ${kid ? '' : `<div class="macros">${bar('🔥 Calories', t.kcal, g.kcal, '#a3e635', 'kcal')}${bar('🥩 Protein', t.protein_g, g.protein_g, '#22d3ee', 'g')}${bar('🍞 Carbs', t.carbs_g, g.carbs_g, '#facc15', 'g')}${bar('🥑 Fat', t.fat_g, g.fat_g, '#fb923c', 'g')}</div>`}
+      ${kid ? '' : `<div class="macros">${bar('🔥 Calories', t.kcal, g.kcal, '#a3e635', 'kcal', 'eaten')}${bar('🥩 Protein', t.protein_g, g.protein_g, '#22d3ee', 'g', 'protein')}${bar('🍞 Carbs', t.carbs_g, g.carbs_g, '#facc15', 'g', 'carbs')}${bar('🥑 Fat', t.fat_g, g.fat_g, '#fb923c', 'g', 'fat')}</div>`}
       <div class="meals-log">${MEALS.map(([m, name]) => {
         const list = byMeal[m] || [], kcal = list.reduce((a, e) => a + e.kcal, 0);
         return `<div class="meal-col"><h4>${name}${kid || !list.length ? '' : `<small>${fmt(kcal)} kcal</small>`}</h4>

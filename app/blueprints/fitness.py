@@ -34,7 +34,7 @@ GOALS = set(fm.GOAL_LABELS)
 DIETS = {'balanced', 'vegetarian', 'vegan', 'pescatarian', 'low_carb', 'halal'}
 PHOTO_TYPES = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
 
-# Original lines (ours, free to use), one a day.
+# Short motivation lines (our own and well-worn gym sayings) for the hero and the ticker.
 QUOTES = [
     'You don’t have to feel like it. You just have to start. The feeling shows up halfway through.',
     'Strong is built one boring rep at a time.',
@@ -52,6 +52,40 @@ QUOTES = [
     'Every rep is a vote for the person you’re becoming.',
     'It never gets easier. You get stronger.',
     'Make the comeback stronger than the setback.',
+    'Small steps every day add up to big miles.',
+    'You are one workout away from a better mood.',
+    'Doubt kills more dreams than failure ever will. Lace up.',
+    'Earn the shower.',
+    'The weights don’t care about your excuses.',
+    'Be stronger than your strongest excuse.',
+    'Hydrate. Show up. Repeat.',
+    'Your only competition is who you were yesterday.',
+    'Champions are made when nobody is watching.',
+    'One more rep. One more lap. One more day.',
+    'Tired is a feeling. Done is a decision.',
+    'Good things come to those who sweat.',
+    'Strong mind, strong body, strong family.',
+    'The pain of discipline weighs ounces. The pain of regret weighs tons.',
+    'You didn’t come this far to only come this far.',
+    'Consistency beats intensity when intensity quits.',
+    'A walk counts. A stretch counts. You count.',
+    'Muscles are built in the gym, made in the kitchen, and finished in bed. Sleep matters.',
+    'Some days you crush it. Some days you just show up. Both count.',
+    'The best project you’ll ever work on is you.',
+    'Run the mile you’re in.',
+    'Breathe in confidence, breathe out doubt.',
+    'Your future self is cheering for you right now.',
+    'Don’t wish for it. Work for it.',
+    'Every champion was once a beginner who refused to give up.',
+    'Strength grows in the moments you think you can’t go on but keep going anyway.',
+    'Protein, water, sleep, steps. The boring stuff is the magic.',
+    'You’ll never regret the workout you did.',
+    'Personal records are just yesterday’s limits, broken.',
+    'Make your heart work today so it works for you for years.',
+    'Win the morning, win the day.',
+    'Less scrolling, more strolling.',
+    'Results happen over time, not overnight.',
+    'Sore today, strong tomorrow.',
 ]
 KID_QUOTES = [
     'Every time you play hard, your heart gets stronger!',
@@ -59,6 +93,16 @@ KID_QUOTES = [
     'Run, jump, climb: your body loves to move!',
     'Try your best, have fun, and high-five your team.',
     'Being brave means trying the hard thing again.',
+    'Mistakes mean you’re learning. Keep going!',
+    'Water, sleep and play make you super strong.',
+    'Great teammates cheer for each other.',
+    'Every practice makes you a little bit better.',
+    'Eat your colors: red, orange, yellow, green and purple!',
+    'You can do hard things.',
+    'Fast feet, big heart, never quit.',
+    'Stretch like a cat, jump like a frog, run like a cheetah!',
+    'Winning is fun. Trying your best is even better.',
+    'Your body is amazing. Treat it like a superhero.',
 ]
 
 
@@ -980,6 +1024,7 @@ def api_fitness_summary():
         return sum(w.calories or 0 for w in by_day.get(d, []))
 
     from .fitness_food import day_totals, macro_targets
+    from .fitness_detail import ticker
     food = day_totals(member, today - timedelta(days=6), today)   # what they logged in Home Hub wins over other apps
     bmr = prof['bmr'] or 0
     t = day_rows.get(today)
@@ -1047,6 +1092,7 @@ def api_fitness_summary():
         'watch': settings['watch'], 'step_goal': settings['step_goal'],
         'vitals': {k: v for k, v in fmeas.latest(member).items() if not (minor and v['group'] == 'body')},
         'macros': macro_targets(member),
+        'ticker': ticker(member, minor),
     })
 
 

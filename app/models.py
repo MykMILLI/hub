@@ -1693,6 +1693,16 @@ class MemberMusic(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class FitnessQuote(db.Model):
+    """A motivation line someone added to the Fitness ticker (shared with the family unless private)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    text = db.Column(db.String(300), nullable=False)
+    author = db.Column(db.String(80))
+    shared = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class FitnessSyncLog(db.Model):
     """Every time the Mavae app tries to sync (or reports a problem), so "it won't connect" can be traced."""
     id = db.Column(db.Integer, primary_key=True)
