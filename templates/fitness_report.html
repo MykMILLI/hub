@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% if r %}{{ r.person.name }} · fitness report{% else %}Report not available{% endif %}</title>
+<style>
+  :root { --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --soft: #f8fafc; --lime: #65a30d; --cyan: #0891b2; --orange: #ea580c; --violet: #7c3aed; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 1.4rem 1.2rem 3rem; }
+  header.top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1rem; }
+  h1 { font-size: 1.7rem; margin: 0; letter-spacing: -.02em; }
+  .sub { color: var(--muted); }
+  .tools { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+  .tools a, .tools button, .tools select { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: .6rem; padding: .45rem .8rem; font: inherit; cursor: pointer; text-decoration: none; }
+  .tools .go { background: var(--lime); color: #fff; border-color: var(--lime); font-weight: 700; }
+  section { background: #fff; border-radius: 1rem; padding: 1rem 1.15rem; margin-top: .9rem; box-shadow: 0 1px 2px rgba(15,23,42,.06); break-inside: avoid; }
+  h2 { font-size: 1.05rem; margin: 0 0 .7rem; display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+  h2 small { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  .hl { background: linear-gradient(135deg, #f7fee7, #ecfeff); border: 1px solid #d9f99d; }
+  .hl ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .2rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.2rem, 1fr)); gap: .55rem; }
+  .tile { background: var(--soft); border: 1px solid var(--line); border-radius: .8rem; padding: .55rem .7rem; }
+  .tile .k { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .tile .v { font-size: 1.2rem; font-weight: 800; }
+  .tile .v small { font-size: .75rem; color: var(--muted); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } section > table, .grid2 table { display: block; overflow-x: auto; white-space: nowrap; } }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line); padding: .35rem .4rem; }
+  td { border-bottom: 1px solid #f1f5f9; padding: .35rem .4rem; vertical-align: top; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .chart { width: 100%; height: 12rem; display: block; }
+  .chart text { font-size: 11px; fill: var(--muted); }
+  .bar { height: .5rem; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: .3rem; }
+  .bar i { display: block; height: 100%; background: var(--lime); }
+  .pill { display: inline-block; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; margin: .1rem .15rem .1rem 0; font-size: .8rem; }
+  .muted { color: var(--muted); }
+  .note { background: #fff7ed; border: 1px solid #fed7aa; border-radius: .7rem; padding: .5rem .7rem; font-size: .85rem; }
+  footer { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 1.2rem; }
+  #sharePanel { display: none; }
+  #sharePanel.open { display: block; }
+  .sp-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
+  .sp-row label { display: grid; gap: .2rem; font-size: .82rem; color: var(--muted); }
+  .sp-row input, .sp-row select { border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .55rem; font: inherit; color: var(--ink); }
+  .share { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; border-top: 1px solid var(--line); padding: .5rem 0; font-size: .85rem; }
+  .share button { border: 1px solid var(--line); background: #fff; border-radius: .5rem; padding: .3rem .6rem; cursor: pointer; font: inherit; font-size: .8rem; }
+  .copy { display: flex; gap: .4rem; margin-top: .6rem; }
+  .copy input { flex: 1; border: 1px solid var(--line); border-radius: .5rem; padding: .45rem; font: inherit; }
+  @media print {
+    body { background: #fff; font-size: 11px; }
+    .page { padding: 0; max-width: none; }
+    .tools, #sharePanel, .noprint { display: none !important; }
+    section { box-shadow: none; border: 1px solid var(--line); padding: .6rem .8rem; margin-top: .5rem; }
+    .chart { height: 9rem; }
+    @page { margin: 12mm; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+{% if not r %}
+  <section style="text-align:center;margin-top:3rem"><h1>This report isn't available</h1><p class="sub">The link has expired or was turned off. Ask for a new one.</p></section>
+{% else %}
+  <header class="top">
+    <div>
+      <div class="sub">Fitness report{% if shared and label %} for {{ label }}{% endif %}</div>
+      <h1>{{ r.person.name }}</h1>
+      <div class="sub" id="period"></div>
+    </div>
+    <div class="tools">
+      {% if not shared %}
+      <select id="days" aria-label="Report period">{% for d in periods %}<option value="{{ d }}" {% if d == r.period.days %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}</select>
+      <button type="button" id="shareBtn">🔗 Share with my trainer</button>
+      {% endif %}
+      <button type="button" class="go" onclick="window.print()">⬇ Save as PDF</button>
+      {% if not shared %}<a href="/fitness{% if member %}?member={{ member|urlencode }}{% endif %}">‹ Fitness</a>{% endif %}
+    </div>
+  </header>
+
+  {% if not shared %}
+  <section id="sharePanel">
+    <h2>Share with a trainer <small>a private, read-only link · you can turn it off any time</small></h2>
+    <div class="sp-row">
+      <label>Trainer's name <input id="spLabel" placeholder="e.g. Coach Dana"></label>
+      <label>Their email (for weekly reports) <input id="spEmail" type="email" placeholder="optional"></label>
+      <label>Report covers <select id="spDays">{% for d in periods %}<option value="{{ d }}" {% if d == 30 %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}</select></label>
+      <label>Link works for <select id="spExp"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="0">Until I turn it off</option></select></label>
+    </div>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;margin:.6rem 0;font-size:.85rem">
+      <label><input type="checkbox" id="spFood" checked> Include food</label>
+      <label><input type="checkbox" id="spHealth" checked> Include injuries &amp; health notes</label>
+      <label><input type="checkbox" id="spWeekly"> Email it every week</label>
+    </div>
+    <div class="tools"><button type="button" class="go" id="spMake">Make the link</button></div>
+    <div id="spOut"></div>
+    <div id="spList" style="margin-top:.6rem"></div>
+  </section>
+  {% endif %}
+
+  <section class="hl"><h2>At a glance</h2><ul>{% for h in r.highlights %}<li>{{ h }}</li>{% endfor %}</ul></section>
+
+  <section>
+    <h2>About {{ r.person.name.split(' ')[0] }} <small id="aboutSub"></small></h2>
+    <div class="tiles" id="aboutTiles"></div>
+    <div style="margin-top:.6rem" id="aboutPills"></div>
+    {% if r.health and (r.health.injuries or r.health.conditions or r.health.screening_flags) %}
+    <div class="note" style="margin-top:.6rem">
+      {% if r.health.screening_flags %}⚠️ Answered yes to {{ r.health.screening_flags }} health-screening question{{ 's' if r.health.screening_flags > 1 }} (PAR-Q). {% endif %}
+      {% if r.health.injuries %}<b>Injuries / pain:</b> {{ r.health.injuries }}. {% endif %}
+      {% if r.health.conditions %}<b>Conditions / medication:</b> {{ r.health.conditions }}.{% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  {% if not r.person.minor %}
+  <section>
+    <h2>Body <small id="bodySub"></small></h2>
+    <div class="grid2">
+      <div><svg class="chart" id="wChart" viewBox="0 0 520 190" preserveAspectRatio="none"></svg></div>
+      <div><div class="tiles" id="bodyTiles"></div><table style="margin-top:.6rem" id="compTable"></table></div>
+    </div>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>Training <small id="trainSub"></small></h2>
+    <div class="tiles" id="trainTiles"></div>
+    <div class="grid2" style="margin-top:.7rem">
+      <div><b style="font-size:.85rem">Best lifts</b><table id="liftTable"></table></div>
+      <div><b style="font-size:.85rem">Minutes per day</b><svg class="chart" id="minChart" viewBox="0 0 520 170" preserveAspectRatio="none"></svg></div>
+    </div>
+    <table style="margin-top:.7rem" id="wkTable"></table>
+  </section>
+
+  <section>
+    <h2>Activity &amp; recovery <small>from the watch, phone and scale</small></h2>
+    <div class="tiles" id="actTiles"></div>
+    <div class="grid2" style="margin-top:.7rem">
+      <div><b style="font-size:.85rem">Steps</b><svg class="chart" id="stepChart" viewBox="0 0 520 170" preserveAspectRatio="none"></svg></div>
+      <div><b style="font-size:.85rem">Vitals</b><table id="vitTable"></table></div>
+    </div>
+  </section>
+
+  {% if r.food %}
+  <section>
+    <h2>Food <small id="foodSub"></small></h2>
+    <div class="tiles" id="foodTiles"></div>
+    <div class="grid2" style="margin-top:.7rem">
+      <div><b style="font-size:.85rem" id="kcalTitle">Calories per day</b><svg class="chart" id="kcalChart" viewBox="0 0 520 170" preserveAspectRatio="none"></svg></div>
+      <div><b style="font-size:.85rem">Most eaten</b><div id="topFoods" style="margin-top:.3rem"></div></div>
+    </div>
+    <table style="margin-top:.7rem" id="foodTable"></table>
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>Goals &amp; program</h2>
+    <div id="goals"></div>
+  </section>
+
+  <footer>{% if shared %}Shared privately from {{ r.person.name.split(' ')[0] }}'s Home Hub · {% endif %}Generated {{ r.generated_at }} · Exercise and food data from Galaxy Watch / Health Connect and Home Hub logs.</footer>
+{% endif %}
+</div>
+{% if r %}
+<script>
+(() => {
+  const R = {{ r|tojson }};
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+  const imp = R.person.units !== 'metric';
+  const fmt = (n, d = 0) => n == null || isNaN(n) ? '–' : Number(n).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const wt = (kg, d = 1) => kg == null ? '–' : imp ? `${fmt(kg * 2.20462, d)} lb` : `${fmt(kg, d)} kg`;
+  const dist = (m) => m == null ? '' : imp ? `${fmt(m / 1609.34, 2)} mi` : `${fmt(m / 1000, 2)} km`;
+  const day = (s) => new Date(s + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const hm = (m) => m == null ? '–' : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`;
+  const tile = (k, v, sub) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="muted" style="font-size:.75rem">${sub}</div>` : ''}</div>`;
+  const P = R.person;
+  $('period').textContent = `${day(R.period.start)} – ${day(R.period.end)}, ${new Date(R.period.end + 'T12:00').getFullYear()} · ${R.period.days} days`;
+
+  // ---- a tiny chart kit (line or bars, an optional target line)
+  function chart(svg, points, { kind = 'line', color = '#65a30d', target = null, fmtY = (v) => fmt(v), W = 520, H = 170 } = {}) {
+    if (!svg) return;
+    if (!points.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data in this period</text>`; return; }
+    const L = 42, R2 = 8, T = 10, B = 22, vals = points.map((p) => p.y).concat(target != null ? [target] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (kind === 'bar') lo = 0;
+    if (hi === lo) { hi += 1; lo -= kind === 'bar' ? 0 : 1; }
+    const pad = (hi - lo) * 0.08; if (kind !== 'bar') lo -= pad; hi += pad;
+    const x = (i) => L + (points.length === 1 ? (W - L - R2) / 2 : i * (W - L - R2) / (points.length - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    let g = '';
+    [lo, (lo + hi) / 2, hi].forEach((v) => { g += `<line x1="${L}" x2="${W - R2}" y1="${y(v)}" y2="${y(v)}" stroke="#eef2f7"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtY(v)}</text>`; });
+    if (target != null) g += `<line x1="${L}" x2="${W - R2}" y1="${y(target)}" y2="${y(target)}" stroke="#f59e0b" stroke-dasharray="5 4"/><text x="${W - R2}" y="${y(target) - 4}" text-anchor="end" style="fill:#b45309">target ${fmtY(target)}</text>`;
+    if (kind === 'bar') {
+      const bw = (W - L - R2) / points.length;
+      points.forEach((p, i) => { const x0 = L + i * bw + bw * 0.15; g += `<rect x="${x0}" y="${y(p.y)}" width="${bw * 0.7}" height="${Math.max(0, y(lo) - y(p.y))}" rx="2" fill="${p.color || color}"/>`; });
+    } else {
+      g += `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${points.map((p, i) => `${x(i)},${y(p.y)}`).join(' ')}"/>`;
+      points.forEach((p, i) => { g += `<circle cx="${x(i)}" cy="${y(p.y)}" r="2.6" fill="${color}"/>`; });
+    }
+    const step = Math.max(1, Math.ceil(points.length / 6));
+    points.forEach((p, i) => { if (i % step === 0 || i === points.length - 1) g += `<text x="${kind === 'bar' ? L + (i + 0.5) * (W - L - R2) / points.length : x(i)}" y="${H - 6}" text-anchor="middle">${esc(day(p.x))}</text>`; });
+    svg.innerHTML = g;
+  }
+  const everyDay = (rows, key) => { const map = Object.fromEntries(rows.map((r) => [r.day, r[key]])); const out = []; const d = new Date(R.period.start + 'T12:00'), e = new Date(R.period.end + 'T12:00');
+    for (; d <= e; d.setDate(d.getDate() + 1)) { const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; out.push({ x: k, y: map[k] || 0 }); } return out; };
+
+  // ---- about
+  const ht = P.height_cm ? (imp ? `${Math.floor(P.height_cm / 2.54 / 12)}′${Math.round(P.height_cm / 2.54 % 12)}″` : `${fmt(P.height_cm)} cm`) : '–';
+  $('aboutSub').textContent = [P.age ? `${P.age} years` : '', P.sex || ''].filter(Boolean).join(' · ');
+  $('aboutTiles').innerHTML = [tile('Goal', esc(P.goal || '–'), P.goal_weight_kg ? `goal weight ${wt(P.goal_weight_kg)}${P.goal_date ? ` by ${day(P.goal_date)}` : ''}` : (P.sport ? esc(P.sport) : '')),
+    tile('Height', ht), tile('Experience', esc(P.experience || '–'), `${P.days_per_week || '–'} days × ${P.session_minutes || '–'} min planned`),
+    tile('Resting burn (BMR)', `${fmt(P.bmr)} <small>kcal</small>`, P.tdee ? `daily burn ≈ ${fmt(P.tdee)} kcal` : ''),
+    P.target_kcal ? tile('Calorie target', `${fmt(P.target_kcal)} <small>kcal</small>`, P.protein_g ? `protein ${fmt(P.protein_g)} g` : '') : ''].join('');
+  $('aboutPills').innerHTML = [P.equipment && `<span class="pill">🏋️ ${esc(P.equipment)}</span>`, P.diet && `<span class="pill">🍽️ ${esc(P.diet.replace('_', ' '))}</span>`,
+    P.allergies && `<span class="pill">⚠️ Allergies: ${esc(P.allergies)}</span>`].filter(Boolean).join('');
+
+  // ---- body
+  if ($('wChart')) {
+    const B = R.body, ws = B.weights || [];
+    chart($('wChart'), ws.map((w) => ({ x: w.day, y: imp ? w.kg * 2.20462 : w.kg })), { color: '#0891b2', W: 520, H: 190, target: P.goal_weight_kg ? (imp ? P.goal_weight_kg * 2.20462 : P.goal_weight_kg) : null, fmtY: (v) => fmt(v) });
+    $('bodySub').textContent = ws.length ? `${ws.length} weigh-ins` : 'no weigh-ins in this period';
+    $('bodyTiles').innerHTML = [tile('Start', wt(B.start_kg)), tile('Now', wt(B.end_kg)),
+      tile('Change', B.change_kg != null ? `${B.change_kg > 0 ? '+' : B.change_kg < 0 ? '−' : ''}${wt(Math.abs(B.change_kg))}` : '–', B.per_week_kg ? `${wt(Math.abs(B.per_week_kg), 2)} / week` : ''),
+      B.body_fat_end ? tile('Body fat', `${fmt(B.body_fat_end, 1)}<small>%</small>`, B.body_fat_start !== B.body_fat_end ? `from ${fmt(B.body_fat_start, 1)}%` : '') : ''].join('');
+    const comp = B.composition || [];
+    $('compTable').innerHTML = comp.length ? `<tr><th>Body composition</th><th class="n">Start</th><th class="n">Now</th><th class="n">Change</th></tr>` + comp.map((c) => {
+      const f = (v) => c.unit === 'kg' ? wt(v) : `${fmt(v, 1)} ${esc(c.unit)}`;
+      return `<tr><td>${esc(c.label)}</td><td class="n">${f(c.start)}</td><td class="n">${f(c.end)}</td><td class="n">${c.change > 0 ? '+' : c.change < 0 ? '−' : ''}${c.unit === 'kg' ? wt(Math.abs(c.change)) : fmt(Math.abs(c.change), 1)}</td></tr>`; }).join('') : '';
+  }
+
+  // ---- training
+  const T = R.training;
+  $('trainSub').textContent = T.plan ? `${T.plan.title}${T.plan.phase ? ` · ${T.plan.phase}` : ''}` : 'no plan from Coach Mavae yet';
+  $('trainTiles').innerHTML = [tile('Workouts', fmt(T.count), `${T.per_week} / week (plan ${T.planned_per_week})`), tile('Time training', `${fmt(T.minutes)} <small>min</small>`),
+    tile('Workout calories', `${fmt(T.kcal)} <small>kcal</small>`), tile('Average effort', T.avg_rpe ? `${T.avg_rpe}<small>/10</small>` : '–', 'how hard it felt'),
+    tile('Mix', `<span style="font-size:.9rem">${T.kinds.slice(0, 3).map((k) => `${esc(k.kind)} ×${k.count}`).join(', ') || '–'}</span>`)].join('');
+  $('liftTable').innerHTML = T.best_lifts.length ? '<tr><th>Exercise</th><th class="n">Best</th><th class="n">Reps</th><th class="n">Date</th></tr>' + T.best_lifts.map((l) => `<tr><td>${esc(l.exercise)}</td><td class="n">${wt(l.kg, 0)}</td><td class="n">${fmt(l.reps)}</td><td class="n">${day(l.day)}</td></tr>`).join('')
+    : '<tr><td class="muted">No weights logged in this period. Sets logged with a weight in the Fitness workout logger show up here.</td></tr>';
+  const mins = {}; T.workouts.forEach((w) => { mins[w.day] = (mins[w.day] || 0) + (w.minutes || 0); });
+  chart($('minChart'), everyDay(Object.entries(mins).map(([d, m]) => ({ day: d, m })), 'm'), { kind: 'bar', color: '#7c3aed' });
+  $('wkTable').innerHTML = T.workouts.length ? '<tr><th>Date</th><th>Workout</th><th class="n">Min</th><th class="n">kcal</th><th class="n">Avg HR</th><th class="n">Distance</th><th class="n">Effort</th></tr>'
+    + T.workouts.map((w) => `<tr><td>${day(w.day)} ${esc(w.time)}</td><td>${esc(w.title)}${w.sets ? ` <span class="muted">· ${w.sets} sets</span>` : ''}${w.source === 'watch' ? ' <span class="muted">⌚</span>' : ''}${w.notes ? `<br><span class="muted">${esc(w.notes)}</span>` : ''}</td>
+      <td class="n">${fmt(w.minutes)}</td><td class="n">${fmt(w.kcal)}</td><td class="n">${w.avg_hr ? fmt(w.avg_hr) : ''}</td><td class="n">${dist(w.distance_m)}</td><td class="n">${w.rpe ? `${w.rpe}/10` : ''}</td></tr>`).join('')
+    : '<tr><td class="muted">No workouts in this period.</td></tr>';
+
+  // ---- activity & recovery
+  const A = R.activity;
+  $('actTiles').innerHTML = [tile('Steps / day', fmt(A.avg_steps), `goal ${fmt(A.step_goal)}`), tile('Active calories / day', `${fmt(A.avg_active_kcal)} <small>kcal</small>`),
+    tile('Sleep / night', hm(A.avg_sleep_min)), tile('Resting heart rate', `${fmt(A.avg_resting_hr)} <small>bpm</small>`, A.resting_hr_start && A.resting_hr_end ? `${A.resting_hr_start} → ${A.resting_hr_end}` : '')].join('');
+  chart($('stepChart'), everyDay(A.days, 'steps'), { kind: 'bar', color: '#0891b2', target: A.step_goal });
+  const V = Object.entries(A.vitals || {});
+  const vf = (k, v) => k.endsWith('_min') ? hm(v) : k === 'water_ml' ? (imp ? `${fmt(v / 29.57)} oz` : `${fmt(v / 1000, 1)} L`) : k === 'distance_m' ? dist(v) : fmt(v, 1);
+  $('vitTable').innerHTML = V.length ? '<tr><th>Measure</th><th class="n">Average</th><th class="n">Latest</th></tr>' + V.map(([k, v]) => `<tr><td>${esc(v.label)} <span class="muted">${k.endsWith('_min') || ['water_ml', 'distance_m'].includes(k) ? '' : esc(v.unit)}</span></td><td class="n">${vf(k, v.avg)}</td><td class="n">${vf(k, v.latest)}</td></tr>`).join('')
+    : '<tr><td class="muted">No vitals yet (HRV, blood oxygen, sleep stages…). They come from the watch through the Mavae app.</td></tr>';
+
+  // ---- food
+  const Fd = R.food;
+  if (Fd && $('foodTiles')) {
+    const tg = Fd.targets || {}, av = Fd.avg || {};
+    $('foodSub').textContent = `logged ${Fd.days_logged} of ${Fd.period_days} days`;
+    $('foodTiles').innerHTML = Fd.minor ? tile('Days logged', fmt(Fd.days_logged)) : [
+      tile('Calories / day', `${fmt(av.kcal)} <small>kcal</small>`, tg.kcal ? `target ${fmt(tg.kcal)} · ${Fd.on_target_days} days within 10%` : ''),
+      tile('Protein / day', `${fmt(av.protein_g)} <small>g</small>`, tg.protein_g ? `target ${fmt(tg.protein_g)} · hit on ${Fd.protein_days} days` : ''),
+      tile('Carbs / day', `${fmt(av.carbs_g)} <small>g</small>`, tg.carbs_g ? `guide ${fmt(tg.carbs_g)}` : ''),
+      tile('Fat / day', `${fmt(av.fat_g)} <small>g</small>`, tg.fat_g ? `guide ${fmt(tg.fat_g)}` : ''),
+      tile('Fiber / day', `${fmt(av.fiber_g)} <small>g</small>`, 'aim 25–38 g')].join('');
+    if (Fd.minor) { $('kcalTitle').textContent = 'Foods logged per day'; chart($('kcalChart'), everyDay(Fd.daily, 'items'), { kind: 'bar' }); }
+    else chart($('kcalChart'), everyDay(Fd.daily, 'kcal'), { kind: 'bar', target: tg.kcal || null });
+    $('topFoods').innerHTML = Fd.top_foods.map((f) => `<span class="pill">${esc(f.name)} ×${f.times}</span>`).join('') || '<span class="muted">Nothing logged yet.</span>';
+    $('foodTable').innerHTML = Fd.minor || !Fd.daily.length ? '' : '<tr><th>Date</th><th class="n">kcal</th><th class="n">Protein</th><th class="n">Carbs</th><th class="n">Fat</th><th class="n">Fiber</th><th class="n">Foods</th></tr>'
+      + Fd.daily.slice().reverse().map((d) => `<tr><td>${day(d.day)}</td><td class="n">${fmt(d.kcal)}</td><td class="n">${fmt(d.protein_g)} g</td><td class="n">${fmt(d.carbs_g)} g</td><td class="n">${fmt(d.fat_g)} g</td><td class="n">${fmt(d.fiber_g)} g</td><td class="n">${fmt(d.items)}</td></tr>`).join('');
+  }
+
+  // ---- goals
+  $('goals').innerHTML = R.goals.length ? R.goals.map((g) => `<div style="margin:.35rem 0"><div style="display:flex;justify-content:space-between;gap:.5rem"><span>${g.done ? '✅ ' : ''}${esc(g.title)}</span><span class="muted">${esc(g.status || '')}${g.due ? ` · by ${day(g.due)}` : ''}</span></div><div class="bar"><i style="width:${Math.round(g.progress * 100)}%"></i></div></div>`).join('')
+    : '<p class="muted">No goals set yet.</p>';
+
+  {% if not shared %}
+  // ---- period and sharing (only for the person themselves)
+  $('days').onchange = () => { const u = new URL(location.href); u.searchParams.set('days', $('days').value); location.href = u; };
+  const member = {{ member|tojson }};
+  async function api(body) {
+    const r = await fetch('/api/fitness/reports' + (body ? '' : `?member=${encodeURIComponent(member)}`), body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ member }, body)) } : { credentials: 'same-origin' });
+    const b = await r.json().catch(() => ({})); if (!r.ok || b.ok === false) throw new Error(b.error || 'Something went wrong'); return b;
+  }
+  function paintShares(list) {
+    $('spList').innerHTML = list.length ? '<b style="font-size:.85rem">Your links</b>' + list.map((s) => `<div class="share"><div><b>${esc(s.label || 'Trainer link')}</b> ${s.active ? '' : '<span class="muted">(off)</span>'}<br><span class="muted">${s.days} days · ${s.views} views${s.last_viewed ? `, last ${new Date(s.last_viewed).toLocaleDateString()}` : ''}${s.expires_at ? ` · ends ${new Date(s.expires_at).toLocaleDateString()}` : ''}${s.email ? ` · ${esc(s.email)}${s.weekly ? ' weekly' : ''}` : ''}</span></div>
+      <div>${s.active ? `<button type="button" data-a="link" data-id="${s.id}">Copy</button> ${s.email ? `<button type="button" data-a="send" data-id="${s.id}">Email now</button> <button type="button" data-a="weekly" data-on="${s.weekly ? '' : '1'}" data-id="${s.id}">${s.weekly ? 'Stop weekly' : 'Weekly'}</button> ` : ''}<button type="button" data-a="revoke" data-id="${s.id}">Turn off</button>` : ''}</div></div>`).join('') : '';
+  }
+  function showLink(link) { $('spOut').innerHTML = `<div class="copy"><input readonly value="${esc(link)}" id="spLink"><button type="button" id="spCopy">Copy</button>${navigator.share ? '<button type="button" id="spSend">Send…</button>' : ''}</div>`;
+    $('spCopy').onclick = async () => { try { await navigator.clipboard.writeText(link); $('spCopy').textContent = 'Copied ✓'; } catch (_) { $('spLink').select(); } };
+    if ($('spSend')) $('spSend').onclick = () => navigator.share({ title: `${R.person.name.split(' ')[0]}'s fitness report`, url: link }).catch(() => {}); }
+  $('shareBtn').onclick = async () => { $('sharePanel').classList.toggle('open'); try { paintShares((await api()).shares); } catch (_) {} };
+  $('spMake').onclick = async () => {
+    try { const b = await api({ action: 'create', label: $('spLabel').value, email: $('spEmail').value, days: Number($('spDays').value), expires_days: Number($('spExp').value),
+      include_food: $('spFood').checked, include_health: $('spHealth').checked, weekly: $('spWeekly').checked, send_now: !!$('spEmail').value, origin: location.origin });
+      showLink(b.link); paintShares(b.shares); if (b.sent === false) alert('The link is ready, but the email did not go out. Check email (SMTP) in Settings.'); }
+    catch (err) { alert(err.message); }
+  };
+  $('spList').onclick = async (e) => { const b = e.target.closest('[data-a]'); if (!b) return;
+    try { const r = await api({ action: b.dataset.a, id: Number(b.dataset.id), on: !!b.dataset.on }); if (r.link) showLink(r.link); if (r.sent) b.textContent = 'Sent ✓'; paintShares(r.shares); } catch (err) { alert(err.message); } };
+  if (new URLSearchParams(location.search).get('share')) $('shareBtn').click();
+  {% endif %}
+})();
+</script>
+{% endif %}
+</body>
+</html>

@@ -1566,7 +1566,130 @@ class FitnessProfile(db.Model):
     sync_token_hash = db.Column(db.String(128), index=True)   # watch app token (sha256)
     sync_token_hint = db.Column(db.String(12))
     last_watch_sync = db.Column(db.DateTime)
+    auto_share = db.Column(db.Boolean, default=True)          # post workouts and records to the family feed
+    public_on = db.Column(db.Boolean, default=False)          # opt-in public profile at /p/<slug>
+    public_slug = db.Column(db.String(40), unique=True)
+    public_bio = db.Column(db.String(300))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FitnessMeasure(db.Model):
+    """One reading per person, day and kind from Health Connect or a smart scale
+    (body water, lean mass, blood oxygen, HRV, sleep stages, water drunk, …). Units are metric."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    kind = db.Column(db.String(32), nullable=False)
+    value = db.Column(db.Float, nullable=False)
+    source = db.Column(db.String(12), default='watch')
+    __table_args__ = (db.UniqueConstraint('member_name', 'day', 'kind', 'source', name='uq_fitness_measure'),)
+
+
+class FoodEntry(db.Model):
+    """Something a person ate (logged by chat, search, barcode, photo or a saved meal)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    meal = db.Column(db.String(12), default='snack')       # breakfast | lunch | dinner | snack
+    name = db.Column(db.String(150), nullable=False)
+    brand = db.Column(db.String(100))
+    qty = db.Column(db.Float, default=1)
+    unit = db.Column(db.String(30))
+    grams = db.Column(db.Float)
+    kcal = db.Column(db.Float, default=0)
+    protein_g = db.Column(db.Float, default=0)
+    carbs_g = db.Column(db.Float, default=0)
+    fat_g = db.Column(db.Float, default=0)
+    fiber_g = db.Column(db.Float)
+    sugar_g = db.Column(db.Float)
+    sodium_mg = db.Column(db.Float)
+    barcode = db.Column(db.String(32))
+    source = db.Column(db.String(16), default='manual')    # chat | search | barcode | photo | quick | saved | manual
+    photo = db.Column(db.String(120))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FoodSaved(db.Model):
+    """A favorite food or a whole saved meal, for one-tap logging."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    name = db.Column(db.String(150), nullable=False)
+    items_json = db.Column(db.Text, nullable=False)
+    uses = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessReportShare(db.Model):
+    """A private, read-only link to someone's fitness report (for a personal trainer).
+    It expires, can be revoked, and can be emailed every week."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, index=True)
+    token_enc = db.Column(db.Text)                        # Fernet, so the weekly email can include the link
+    label = db.Column(db.String(120))                     # e.g. "Coach Dana"
+    email = db.Column(db.String(200))
+    days = db.Column(db.Integer, default=30)
+    include_food = db.Column(db.Boolean, default=True)
+    include_health = db.Column(db.Boolean, default=True)
+    weekly = db.Column(db.Boolean, default=False)
+    base_url = db.Column(db.String(200))
+    expires_at = db.Column(db.DateTime)
+    revoked = db.Column(db.Boolean, default=False)
+    views = db.Column(db.Integer, default=0)
+    last_viewed = db.Column(db.DateTime)
+    last_sent = db.Column(db.DateTime)
+    created_by = db.Column(db.String(128))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessFollow(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    follower = db.Column(db.String(128), nullable=False, index=True)
+    followee = db.Column(db.String(128), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('follower', 'followee', name='uq_fitness_follow'),)
+
+
+class FitnessPost(db.Model):
+    """A workout, personal record, win or photo someone shared with the family (or publicly)."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    kind = db.Column(db.String(12), default='note')        # workout | pr | goal | streak | weight | photo | note
+    title = db.Column(db.String(160), nullable=False)
+    body = db.Column(db.String(1000))
+    data_json = db.Column(db.Text)
+    photo = db.Column(db.String(120))
+    visibility = db.Column(db.String(8), default='family')  # family | public | private
+    token = db.Column(db.String(40), unique=True, index=True)   # /s/<token> when shared outside
+    workout_id = db.Column(db.Integer, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class FitnessCheer(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, nullable=False, index=True)
+    member_name = db.Column(db.String(128), nullable=False)
+    emoji = db.Column(db.String(8), default='🔥')
+    __table_args__ = (db.UniqueConstraint('post_id', 'member_name', name='uq_fitness_cheer'),)
+
+
+class FitnessComment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, nullable=False, index=True)
+    member_name = db.Column(db.String(128), nullable=False)
+    text = db.Column(db.String(500), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class MemberMusic(db.Model):
+    """A person's own login to the family music server (Navidrome). The password is Fernet-encrypted
+    and only used by the server; it is never sent to a browser."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, unique=True, index=True)
+    url = db.Column(db.String(300), nullable=False)
+    username = db.Column(db.String(150), nullable=False)
+    password_enc = db.Column(db.Text, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 

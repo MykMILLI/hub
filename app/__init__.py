@@ -219,6 +219,11 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'fingerprint', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_device', 'agent', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
+                ensure_column('fitness_profile', 'auto_share', 'INTEGER DEFAULT 1', 1)
+                ensure_column('fitness_profile', 'public_on', 'INTEGER DEFAULT 0', 0)
+                ensure_column('fitness_profile', 'public_slug', 'TEXT', None)
+                ensure_column('fitness_profile', 'public_bio', 'TEXT', None)
+                ensure_index('uq_fitness_profile_public_slug', 'fitness_profile', 'public_slug', unique=True)
                 ensure_column('web_push_subscription', 'mavae_device_key', 'TEXT', None)
                 ensure_column('plaid_account', 'plaid_item_id', 'TEXT', None)
                 ensure_column('plaid_account', 'item_account_key', 'TEXT', None)
@@ -512,6 +517,10 @@ def create_app(test_config: dict | None = None):
     from .blueprints import mavae_home  # noqa: F401
     from .blueprints import mavae_conversations  # noqa: F401
     from .blueprints import fitness  # noqa: F401
+    from .blueprints import fitness_food  # noqa: F401
+    from .blueprints import fitness_reports  # noqa: F401
+    from .blueprints import fitness_social  # noqa: F401
+    from .blueprints import music  # noqa: F401
     from .blueprints import mavae_android  # noqa: F401
     from .blueprints import mavae_study  # noqa: F401
     from .blueprints import notes  # noqa: F401
@@ -598,6 +607,9 @@ def create_app(test_config: dict | None = None):
         # The Mavae phone app syncs with its own code (checked in the endpoint), and a scanned
         # pairing QR code opens this page before anyone is signed in on the phone's browser.
         if path in ('/api/health-sync', '/api/health-sync/report', '/connect/mavae-phone'):
+            return None
+        # Public pages people chose to share: a trainer's report link, a public fitness profile, a shared post.
+        if path.startswith(('/r/', '/p/', '/s/')):
             return None
 
         if current_app.config.get('TESTING') and not path.startswith('/api/app-modules') and not session.get('kid_kiosk_mode'):
@@ -718,6 +730,7 @@ def create_app(test_config: dict | None = None):
             '/api/member': 'settings',
             '/api/cameras': 'cameras',
             '/api/fitness': 'fitness',
+            '/api/music': 'fitness',
         }
 
         module_key = None

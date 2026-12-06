@@ -300,6 +300,26 @@ def _mavae_chat_core(stream_ctx=None):
         phone = mavae_phone.parse(message)
         if phone:
             return jsonify({'ok': True, 'text': phone['say'], 'do': phone, 'as': member, 'actions': [], 'choices': [], 'pending': None})
+    try:
+        # "I had 2 eggs and toast": Mavae logs it in Fitness → Food.
+        from .fitness_food import chat_log
+        food = chat_log(member, message)
+    except Exception:
+        current_app.logger.exception('Mavae food logging failed')
+        food = None
+    if food:
+        food['as'] = member
+        return jsonify(food)
+    try:
+        # "Make me a leg day playlist": Mavae builds it from their Music library and saves it there.
+        from .music import chat_mix
+        mix = chat_mix(member, message)
+    except Exception:
+        current_app.logger.exception('Mavae workout mix failed')
+        mix = None
+    if mix:
+        mix['as'] = member
+        return jsonify(mix)
     url, key = _bridge()
     who = _who(member)
     if key:

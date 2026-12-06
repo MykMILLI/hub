@@ -197,6 +197,12 @@
   .fx-sheet .chip.on { background: rgba(163,230,53,.18); border-color: #a3e635; color: #d9f99d; }
   .pf-other { margin-top: .5rem; }
   .fx-sheet .opt b { font-size: 1rem; }
+  .vitals { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .6rem; margin-top: .7rem; }
+  .vital { background: #141a2b; border-radius: .9rem; padding: .65rem .75rem; }
+  .vital .k { font-size: .72rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; }
+  .vital .v { font-size: 1.3rem; font-weight: 800; margin-top: .15rem; }
+  .vital .v small { font-size: .75rem; color: #94a3b8; font-weight: 600; }
+  .vital .d { font-size: .7rem; color: #64748b; }
   .fx-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1e293b; color: #fff; padding: .65rem 1.1rem; border-radius: 999px; font-weight: 700; z-index: 90; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .fx-toast.show { opacity: 1; }
 </style>
@@ -217,7 +223,10 @@
         <button class="btn go" type="button" data-fx="start">▶ Start today's workout</button>
         <button class="btn hot" type="button" data-fx="coach">💬 Ask Coach Mavae</button>
         <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
+        <button class="btn" type="button" data-fx="food" id="foodBtn">🍽️ Log food</button>
+        <button class="btn" type="button" data-fx="music">🎵 Workout music</button>
         <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
+        <button class="btn" type="button" data-fx="report" id="reportBtn">📄 Report</button>
         <button class="btn" type="button" data-fx="connect">⚙️ Connect</button>
         <button class="btn" type="button" data-fx="profile">🩺 Profile</button>
         <select class="btn" id="fxWho" aria-label="Whose fitness" hidden></select>
@@ -249,6 +258,15 @@
 
   <!-- ======================= stat tiles ======================= -->
   <div class="grid g-stats" style="margin-top:1rem" id="stats"></div>
+
+  <!-- ======================= body & vitals (Health Connect / smart scale) ======================= -->
+  <section class="card" style="margin-top:1rem" id="vitalsCard" hidden>
+    <h2>❤️ Body &amp; vitals <small id="vitalsSub">latest from your watch, scale and phone</small></h2>
+    <div class="vitals" id="vitals"></div>
+  </section>
+
+  <!-- ======================= food (static/js/fitness_food.js) ======================= -->
+  <section class="card" style="margin-top:1rem" id="foodCard"></section>
 
   <!-- ======================= progress charts ======================= -->
   <div class="grid g-2e" style="margin-top:1rem">
@@ -302,6 +320,9 @@
     <h2>🥗 Today's meals <small id="mealSub"></small></h2>
     <div class="meals" id="mealList"></div>
   </section>
+
+  <!-- ======================= family feed (static/js/fitness_social.js) ======================= -->
+  <section class="card" style="margin-top:1rem" id="feedCard"></section>
 
   <!-- ======================= motivation wall ======================= -->
   <section class="card" style="margin-top:1rem">
@@ -544,7 +565,31 @@
       tile('🏆 This week', `${d.workouts_week}`, `/ ${d.workouts_goal}`, d.workouts_week / Math.max(1, d.workouts_goal), d.minutes_week ? `${fmt(d.minutes_week)} min moving` : ''),
     ].join('');
 
-    paintWeight(); paintCalories(); paintPlan(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach();
+    paintWeight(); paintCalories(); paintPlan(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach(); paintVitals();
+    document.dispatchEvent(new CustomEvent('fitness:loaded', { detail: S.data }));
+  }
+
+  // Latest readings from Health Connect and smart scales, shown in the person's units.
+  const VITAL_ORDER = ['lean_mass_kg', 'muscle_mass_kg', 'body_water_kg', 'bone_mass_kg', 'visceral_fat', 'bmi', 'bmr_kcal', 'hrv_ms', 'spo2_pct', 'resp_rate', 'vo2max',
+    'bp_sys', 'glucose_mgdl', 'body_temp_c', 'sleep_deep_min', 'sleep_rem_min', 'water_ml', 'floors', 'distance_m'];
+  const VITAL_ICON = { lean_mass_kg: '💪', muscle_mass_kg: '💪', body_water_kg: '💧', bone_mass_kg: '🦴', visceral_fat: '🫁', bmi: '📐', bmr_kcal: '🔥', hrv_ms: '💓',
+    spo2_pct: '🩸', resp_rate: '🌬️', vo2max: '🫀', bp_sys: '🩺', glucose_mgdl: '🍬', body_temp_c: '🌡️', sleep_deep_min: '🌙', sleep_rem_min: '💭', water_ml: '🥤', floors: '🪜', distance_m: '📍' };
+  function vitalText(k, x) {
+    const v = x.value;
+    if (k.endsWith('_kg')) return imperial() ? [(v * 2.20462).toFixed(1), 'lb'] : [v.toFixed(1), 'kg'];
+    if (k === 'water_ml') return imperial() ? [(v / 29.5735).toFixed(0), 'oz'] : [(v / 1000).toFixed(1), 'L'];
+    if (k === 'distance_m') return imperial() ? [(v / 1609.34).toFixed(1), 'mi'] : [(v / 1000).toFixed(1), 'km'];
+    if (k === 'body_temp_c' && imperial()) return [(v * 9 / 5 + 32).toFixed(1), '°F'];
+    if (k.endsWith('_min')) return [`${Math.floor(v / 60)}h ${Math.round(v % 60)}m`, ''];
+    if (k === 'bp_sys') { const d = S.data.vitals?.bp_dia; return [`${Math.round(v)}/${d ? Math.round(d.value) : '–'}`, 'mmHg']; }
+    return [Number.isInteger(v) ? fmt(v) : v.toFixed(1), x.unit];
+  }
+  function paintVitals() {
+    const vt = S.data.vitals || {};
+    const keys = VITAL_ORDER.filter((k) => vt[k]);
+    $('vitalsCard').hidden = !keys.length;
+    $('vitals').innerHTML = keys.map((k) => { const x = vt[k], [v, u] = vitalText(k, x);
+      return `<div class="vital"><div class="k">${VITAL_ICON[k] || '•'} ${esc(x.label)}</div><div class="v">${esc(v)}${u ? ` <small>${esc(u)}</small>` : ''}</div><div class="d">${esc(new Date(x.day + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }))}</div></div>`; }).join('');
   }
 
   function paintMinutes() {
@@ -918,6 +963,7 @@
       if (t) openLogger(Object.assign({ kind: 'strength' }, t)); else toast('No workout planned today: build one or ask Coach Mavae.');
     } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
+    else if (['food', 'music', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
     else if (what === 'routines') openRoutines();
     else if (what === 'connect') openConnect();
     else if (what === 'profile') openProfile();
@@ -1015,8 +1061,12 @@
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });
-  window.FitnessPage = { openProfile, openBuilder, openLogger, reload: load };
+  window.FitnessPage = { openProfile, openBuilder, openLogger, reload: load, api, toast, esc, fmt, imperial, data: () => S.data, member: () => S.data?.member };
   load();
 })();
 </script>
+<script src="{{ url_for('static', filename='js/fitness_food.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_social.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_reports.js') }}"></script>
+<script src="{{ url_for('static', filename='js/fitness_music.js') }}"></script>
 {% endblock %}

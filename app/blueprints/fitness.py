@@ -20,10 +20,11 @@ from flask import current_app, jsonify, render_template, request, send_from_dire
 
 from . import main_bp
 from .. import db
-from ..models import (FamilyMember, FitnessDay, FitnessExercise, FitnessSyncLog, FitnessGoal, FitnessPhoto, FitnessPlan, FitnessProfile,
+from ..models import (FamilyMember, FitnessDay, FitnessExercise, FitnessMeasure, FitnessSyncLog, FitnessGoal, FitnessPhoto, FitnessPlan, FitnessProfile,
                       FitnessRoutine, FitnessWeight, FitnessWorkout)
 from ..security import sanitize_text
 from ..services import fitness_math as fm
+from ..services import fitness_measures as fmeas
 from ..services import exercise_library
 
 KINDS = {'strength', 'hiit', 'cardio', 'mobility', 'sport', 'running', 'walking', 'cycling', 'swimming', 'yoga',
@@ -329,6 +330,9 @@ def api_fitness_workouts():
                        notes=sanitize_text(str(data.get('notes') or ''))[:500])
     db.session.add(w)
     db.session.commit()
+    from .fitness_social import post_workout
+    _share_quietly(lambda: post_workout(member, w))
+    db.session.commit()
     done = len(sets)
     return jsonify({'ok': True, 'workout': _workout_json(w),
                     'message': f'Saved! {done} sets in {minutes} minutes. That’s how it’s done 🔥' if done else 'Workout saved. Nice work! 🔥'})
@@ -505,8 +509,20 @@ def _save_goal(member: str, data: dict):
     g.target_value = _num(data.get('target'), -1e6, 1e6)
     g.due = _date(data.get('due'))
     g.status = sanitize_text(str(data.get('status') or ''))[:80]
+    was_done = bool(g.done)
     g.done = bool(data.get('done'))
+    if g.done and not was_done:
+        from .fitness_social import add_post
+        _share_quietly(lambda: add_post(member, 'goal', f'Goal reached: {title}', '', {'stats': []}, auto=True))
     return g
+
+
+def _share_quietly(job) -> None:
+    """A family-feed post never gets in the way of saving the thing itself."""
+    try:
+        job()
+    except Exception:
+        current_app.logger.warning('fitness feed post failed', exc_info=True)
 
 
 # ---------------------------------------------------------------- motivation wall
@@ -716,6 +732,7 @@ def _apply_sync(row: FitnessProfile, data: dict) -> tuple[str, int, int, int, in
     n_days = n_weights = 0
     member = row.member_name
     added = updated = 0
+    new_workouts: list = []
     for w in (data.get('workouts') or [])[:500]:
         if not isinstance(w, dict) or not w.get('id'):
             continue
@@ -730,6 +747,7 @@ def _apply_sync(row: FitnessProfile, data: dict) -> tuple[str, int, int, int, in
         if rec is None:
             rec = FitnessWorkout(member_name=member, source='watch', external_id=ext)
             db.session.add(rec)
+            new_workouts.append(rec)
             added += 1
         else:
             updated += 1
@@ -768,7 +786,27 @@ def _apply_sync(row: FitnessProfile, data: dict) -> tuple[str, int, int, int, in
             _upsert_weight(member, day, kg, 'watch', _num(wt.get('body_fat'), 3, 60))
             if day >= date.today() - timedelta(days=1):
                 row.weight_kg = kg
+    for m in (data.get('measures') or [])[:3000]:
+        day = _date(m.get('date')) if isinstance(m, dict) else None
+        value = fmeas.clean(m.get('kind'), m.get('value')) if isinstance(m, dict) else None
+        if not day or value is None:
+            continue
+        kind = str(m['kind'])
+        rec = FitnessMeasure.query.filter_by(member_name=member, day=day, kind=kind, source='watch').first()
+        if rec is None:
+            db.session.add(FitnessMeasure(member_name=member, day=day, kind=kind, value=value, source='watch'))
+        else:
+            rec.value = value
+        if kind == 'height_cm' and not row.height_cm:
+            row.height_cm = value
     row.last_watch_sync = datetime.utcnow()
+    if new_workouts:
+        db.session.flush()
+        from .fitness_social import post_workout
+        recent = datetime.now() - timedelta(days=2)           # the first sync brings 30 days: only post the fresh ones
+        for rec in new_workouts:
+            if rec.started_at and rec.started_at >= recent:
+                _share_quietly(lambda rec=rec: post_workout(member, rec))
     return member, added, updated, n_days, n_weights
 
 
@@ -941,6 +979,8 @@ def api_fitness_summary():
             return r.active_kcal
         return sum(w.calories or 0 for w in by_day.get(d, []))
 
+    from .fitness_food import day_totals, macro_targets
+    food = day_totals(member, today - timedelta(days=6), today)   # what they logged in Home Hub wins over other apps
     bmr = prof['bmr'] or 0
     t = day_rows.get(today)
     resting_today = (t.resting_kcal if t and t.resting_kcal else fm.resting_so_far(bmr, now))
@@ -950,7 +990,8 @@ def api_fitness_summary():
         'steps': t.steps if t else None, 'step_goal': (row.step_goal if row else None) or 8000,
         'active_min': (t.active_min if t and t.active_min is not None else sum(w.duration_min or 0 for w in by_day.get(today, []))),
         'resting_hr': t.resting_hr if t else None, 'sleep_min': t.sleep_min if t else None,
-        'eaten_kcal': None if minor else (t.eaten_kcal if t else None), 'protein_g': None if minor else (t.protein_g if t else None),
+        'eaten_kcal': None if minor else (round(food[today]['kcal']) if today in food else (t.eaten_kcal if t else None)),
+        'protein_g': None if minor else (round(food[today]['protein_g']) if today in food else (t.protein_g if t else None)),
         'synced_at': (row.last_watch_sync.isoformat() + 'Z') if row and row.last_watch_sync else None,
     }
     week = []
@@ -959,7 +1000,7 @@ def api_fitness_summary():
         r = day_rows.get(d)
         rest = r.resting_kcal if r and r.resting_kcal else (fm.resting_so_far(bmr, now) if d == today else bmr)
         week.append({'day': d.isoformat(), 'resting': round(rest), 'active': round(active_for(d)),
-                     'eaten': None if minor else (r.eaten_kcal if r and r.eaten_kcal else None),
+                     'eaten': None if minor else (round(food[d]['kcal']) if d in food else (r.eaten_kcal if r and r.eaten_kcal else None)),
                      'minutes': sum(w.duration_min or 0 for w in by_day.get(d, []))})
 
     weights = []
@@ -1004,6 +1045,8 @@ def api_fitness_summary():
         'photos': photos, 'routines': [_routine_json(r) for r in FitnessRoutine.query.filter_by(member_name=member).order_by(FitnessRoutine.updated_at.desc()).limit(12).all()],
         'coach': {'greeting': _greeting(member, prof, today_json, last, plan, minor), 'suggestions': _suggestions(prof, minor, plan)},
         'watch': settings['watch'], 'step_goal': settings['step_goal'],
+        'vitals': {k: v for k, v in fmeas.latest(member).items() if not (minor and v['group'] == 'body')},
+        'macros': macro_targets(member),
     })
 
 

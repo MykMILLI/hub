@@ -105,6 +105,13 @@ def reload_config_and_auth():
         'main.api_health_sync_report',
         # The page a scanned pairing QR code opens; it only hands the code to the app.
         'main.fitness_watch_link',
+        # Pages people chose to share (each checks its own token, slug or setting).
+        'main.fitness_report_shared',
+        'main.fitness_public_profile',
+        'main.fitness_public_feed',
+        'main.fitness_shared_post',
+        'main.fitness_shared_card',
+        'main.fitness_public_photo',
     }
 
     if supabase_auth:
