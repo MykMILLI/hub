@@ -139,7 +139,7 @@
     static get supported() { return !!navigator.bluetooth; }
     onData(fn) { this.listeners.push(fn); }
 
-    async connect(log = () => {}) {
+    async connect(log = () => {}, { codes: own = [] } = {}) {
       if (!navigator.bluetooth) throw new Error('This browser has no Bluetooth. Use Chrome on an Android tablet or a laptop next to the treadmill.');
       const diag = this.diag = [];
       const note = (line) => { diag.push(line); };
@@ -179,20 +179,31 @@
         maxSpeed: Math.round(toMph(lim.MaxKph || 19.3) * 10) / 10, minSpeed: Math.round(toMph(lim.MinKph || 0.8) * 10) / 10,
         maxIncline: lim.MaxIncline || 12, minIncline: lim.MinIncline || 0 };
 
+      // This treadmill's own code (captured from the iFit app) first, then the last one that worked, then the list.
       const saved = localStorage.getItem('ifit-code');
-      const tries = saved ? [[saved, 'saved code']].concat(CODES.filter(([c]) => c !== saved)) : CODES;
+      const mine = own.filter((c) => /^[0-9a-f]{72}$/i.test(c || '')).map((c) => [c.toLowerCase(), 'your code']);
+      if (saved && !mine.some(([c]) => c === saved)) mine.push([saved, 'saved code']);
+      const tries = mine.concat(CODES.filter(([c]) => !mine.some(([m]) => m === c)));
       for (let i = 0; i < tries.length; i++) {
         const [code, model] = tries[i];
         log(`Unlocking speed and incline (${i + 1}/${tries.length})…`);
         try {
           await this._send(CMD.ENABLE, Array.from(hex(code)), 4000);
           await this.read(['MaxIncline', 'MinIncline']);
-          localStorage.setItem('ifit-code', code); this.info.model = model === 'saved code' ? 'your treadmill' : model.replace(/^proform_treadmill_/, 'ProForm ').replace(/_/g, ' ').replace(/\bcst\b/i, 'CST');
+          localStorage.setItem('ifit-code', code); this.info.model = /^(saved|your) code$/.test(model) ? 'your treadmill' : model.replace(/^proform_treadmill_/, 'ProForm ').replace(/_/g, ' ').replace(/\bcst\b/i, 'CST');
           this.info.controllable = true; note(`unlocked with ${model}`); break;
         } catch (err) {
           note(`${model}: ${err.message}`);
           if (/did not answer/.test(err.message)) await this._settle();       // a late answer must not spoil the next try
         }
+      }
+      if (!this.info.controllable) {
+        // Some older consoles take commands without any unlock: try a harmless one (incline target = where it is now).
+        try {
+          const now = await this.read(['Incline']);
+          await this.write({ Incline: now.Incline ?? this.info.minIncline });
+          this.info.controllable = true; this.info.model = 'your treadmill (no code needed)'; note('writes accepted without an activation code');
+        } catch (err) { note(`write without a code: ${err.message}`); }
       }
       if (!this.info.controllable) note('no activation code accepted: read-only');
       this.poll = setInterval(() => this._tick(), 2000);

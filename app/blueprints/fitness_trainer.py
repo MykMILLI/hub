@@ -457,8 +457,39 @@ def api_fitness_treadmill():
         tests = json.loads(row.mile_tests_json) if row and row.mile_tests_json else []
     except ValueError:
         tests = []
-    return jsonify({'ok': True, 'paces': paces, 'workouts': tr.treadmill_workouts(paces), 'scenic': _scenic(row),
+    return jsonify({'ok': True, 'paces': paces, 'workouts': tr.treadmill_workouts(paces), 'scenic': _scenic(row), 'activation_code': _code(row),
                     'zones': tr.zones_for(_age(prof)), 'mile_tests': tests[-10:], 'limits': {'mph': tr.MAX_MPH, 'incline': tr.MAX_INCLINE}})
+
+
+def _cipher():
+    from .communication import _chat_cipher
+    return _chat_cipher()
+
+
+def _code(row) -> str:
+    """The treadmill's own iFit unlock code (the browser sends it to the treadmill to take control)."""
+    if not row or not row.activation_code_enc:
+        return ''
+    try:
+        return _cipher().decrypt(row.activation_code_enc.encode()).decode()
+    except Exception:
+        return ''
+
+
+@main_bp.route('/api/fitness/treadmill/code', methods=['POST'])
+def api_fitness_treadmill_code():
+    """Save (or clear) this treadmill's 72-character iFit activation code, captured from the iFit app."""
+    data = request.get_json(silent=True) or {}
+    member, denied = _whose(data.get('member'))
+    if denied:
+        return denied
+    code = re.sub(r'[^0-9a-fA-F]', '', str(data.get('code') or '')).lower()
+    if code and len(code) != 72:
+        return jsonify({'ok': False, 'error': f'An activation code is 72 characters (0-9, a-f). That one has {len(code)}.'}), 400
+    row = _tm(member, create=True)
+    row.activation_code_enc = _cipher().encrypt(code.encode()).decode() if code else None
+    db.session.commit()
+    return jsonify({'ok': True, 'saved': bool(code)})
 
 
 @main_bp.route('/api/fitness/treadmill/paces', methods=['POST'])

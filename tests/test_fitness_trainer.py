@@ -163,3 +163,15 @@ def test_scripts_are_never_served_stale_after_a_deploy(app, monkeypatch):
     assert '(js|css)' in sw                                  # scripts and styles: network first
     from app.blueprints import _STARTED
     assert _STARTED in sw                                     # a fresh cache name for every server start
+
+
+def test_treadmill_activation_code_is_saved_encrypted(app):
+    c = signed_in(app, 'Mykal')
+    assert c.post('/api/fitness/treadmill/code', json={'code': 'abc'}).status_code == 400
+    code = '04009624A83ACA68FC862ECC50F29250F49E26F4982AFAB84C16DE9C20E2A2A080020000'
+    assert c.post('/api/fitness/treadmill/code', json={'code': code}).get_json()['saved']
+    assert c.get('/api/fitness/treadmill').get_json()['activation_code'] == code.lower()
+    with app.app_context():
+        from app.models import FitnessTreadmill
+        assert code.lower() not in (FitnessTreadmill.query.filter_by(member_name='Mykal').first().activation_code_enc or '')
+    assert signed_in(app, 'Rachel').get('/api/fitness/treadmill').get_json()['activation_code'] == ''

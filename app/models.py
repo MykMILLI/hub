@@ -1727,6 +1727,7 @@ class FitnessTreadmill(db.Model):
     paces_json = db.Column(db.Text)
     scenic_json = db.Column(db.Text)
     mile_tests_json = db.Column(db.Text)
+    activation_code_enc = db.Column(db.Text)            # this treadmill's iFit unlock code (Fernet-encrypted)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 

@@ -297,6 +297,7 @@
 
   async function connect() {
     if (T.tm) return;
+    if (T.tmRead) { try { T.tmRead.disconnect(); } catch (_) {} T.tmRead = null; }
     if (!window.IFitTreadmill?.supported) { toast('Bluetooth needs Chrome on an Android tablet or a laptop near the treadmill (iPhone and iPad browsers can’t do it).'); return; }
     const btn = $('tmConn');
     try {
@@ -309,7 +310,7 @@
         const big = $('tmBig'); if (big) big.textContent = d.mph.toFixed(1);
         if (!T.hr && d.pulse) { T.bpm = d.pulse; $('tmHr').textContent = d.pulse; }
       });
-      await tm.connect((m) => { btn.textContent = `🔗 ${m}`; });
+      await tm.connect((m) => { btn.textContent = `🔗 ${m}`; }, { codes: T.lib?.activation_code ? [T.lib.activation_code] : [] });
       if (tm.info.controllable) {
         T.tm = tm; T.tmRead = null;
         btn.textContent = `🔗 ${tm.info.model}`;
@@ -329,8 +330,20 @@
     if (!box) { box = document.createElement('div'); box.id = 'tmDiag'; box.className = 'tm-safe'; $('tmBody').querySelector('.tm-safe').after(box); }
     box.style.color = '#e2e8f0';
     box.innerHTML = `<b>Connected read-only.</b> The treadmill shows its speed, incline and pulse here, but it didn't accept any of the ${tm.diag.filter((l) => /: (treadmill said no|the treadmill did not answer)/.test(l)).length} activation codes, so set speed and incline on the console (Mavae tells you when).
+      <div style="margin-top:.5rem">Your treadmill needs its own unlock code, which the iFit app sends when it connects. Once you have it (Claude can pull it from an Android Bluetooth log), paste it here:</div>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.35rem"><input id="tmCode" placeholder="72-character activation code" autocomplete="off" spellcheck="false" value="${esc(T.lib?.activation_code || '')}" style="flex:1 1 20rem;background:#0b1020;border:1px solid rgba(148,163,184,.3);color:#f8fafc;border-radius:.5rem;padding:.4rem .5rem;font:inherit;font-family:ui-monospace,monospace;font-size:.78rem">
+        <button class="btn sm go" type="button" id="tmCodeSave">Save &amp; reconnect</button></div>
       <details style="margin-top:.3rem"><summary style="cursor:pointer">Connection details</summary><pre style="white-space:pre-wrap;font-size:.72rem;max-height:12rem;overflow:auto;margin:.3rem 0">${esc(tm.diagnostics())}</pre>
       <button class="btn sm" type="button" id="tmDiagCopy">Copy details</button></details>`;
+    $('tmCodeSave').onclick = async () => {
+      try {
+        await api('/api/fitness/treadmill/code', { method: 'POST', body: JSON.stringify({ member: member(), code: $('tmCode').value }) });
+        T.lib.activation_code = $('tmCode').value.replace(/[^0-9a-f]/gi, '').toLowerCase();
+        try { T.tmRead?.disconnect(); } catch (_) {} T.tmRead = null; T.tm = null;
+        toast('Saved. Tap Connect treadmill again (Chrome asks you to pick it once more).');
+        $('tmConn').textContent = '🔗 Connect treadmill';
+      } catch (err) { toast(err.message); }
+    };
     $('tmDiagCopy').onclick = () => navigator.clipboard?.writeText(tm.diagnostics()).then(() => toast('Copied. Paste it to Claude.'), () => toast('Select the text and copy it.'));
   }
   function sendDiag(tm) {

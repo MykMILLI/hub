@@ -225,6 +225,7 @@ def create_app(test_config: dict | None = None):
                 ensure_column('fitness_profile', 'workout_place', 'TEXT', None)
                 ensure_column('fitness_profile', 'gym_equipment', 'TEXT', None)
                 ensure_column('fitness_workout', 'zone_min', 'FLOAT', None)
+                ensure_column('fitness_treadmill', 'activation_code_enc', 'TEXT', None)
                 ensure_column('fitness_workout', 'debrief_json', 'TEXT', None)
                 ensure_column('fitness_profile', 'public_on', 'INTEGER DEFAULT 0', 0)
                 ensure_column('fitness_profile', 'public_slug', 'TEXT', None)
