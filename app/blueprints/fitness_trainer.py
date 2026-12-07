@@ -551,3 +551,17 @@ def api_fitness_treadmill_done():
     if mile:
         msg += f" Mile test: {int(mile) // 60}:{int(mile) % 60:02d}."
     return jsonify({'ok': True, 'workout_id': w.id, 'message': msg, 'paces': new})
+
+
+@main_bp.route('/api/fitness/treadmill/diag', methods=['POST'])
+def api_fitness_treadmill_diag():
+    """What the treadmill said while connecting (model reference, firmware, which activation codes it refused),
+    written to the Hub log so a failed unlock can be worked out later."""
+    from flask import current_app
+    data = request.get_json(silent=True) or {}
+    member, denied = _whose(data.get('member'))
+    if denied:
+        return denied
+    text = sanitize_text(str(data.get('text') or ''))[:8000]
+    current_app.logger.info('Treadmill connect for %s (control %s):\n%s', member, 'yes' if data.get('controllable') else 'NO', text)
+    return jsonify({'ok': True})

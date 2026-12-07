@@ -310,12 +310,33 @@
         if (!T.hr && d.pulse) { T.bpm = d.pulse; $('tmHr').textContent = d.pulse; }
       });
       await tm.connect((m) => { btn.textContent = `🔗 ${m}`; });
-      T.tm = tm;
-      btn.textContent = `🔗 ${tm.info.model}`;
-      toast(`Connected to your ${tm.info.model}. Start the belt on the console, then press Start.`);
-      if (T.run) apply();
+      if (tm.info.controllable) {
+        T.tm = tm; T.tmRead = null;
+        btn.textContent = `🔗 ${tm.info.model}`;
+        toast(`Connected to your ${tm.info.model}. Start the belt on the console, then press Start.`);
+        if (T.run) apply();
+      } else {
+        T.tmRead = tm;                 // live speed, incline and heart rate still come in; Mavae says what to press
+        btn.textContent = '🔗 Connected (read-only)';
+        showDiag(tm);
+      }
+      sendDiag(tm);
     } catch (err) { if (err.name !== 'NotFoundError') toast(err.message); btn.textContent = '🔗 Connect treadmill'; }
   }
+  // When the treadmill won't hand over control: what it said, to copy to Claude / the handoff.
+  function showDiag(tm) {
+    let box = $('tmDiag');
+    if (!box) { box = document.createElement('div'); box.id = 'tmDiag'; box.className = 'tm-safe'; $('tmBody').querySelector('.tm-safe').after(box); }
+    box.style.color = '#e2e8f0';
+    box.innerHTML = `<b>Connected read-only.</b> The treadmill shows its speed, incline and pulse here, but it didn't accept any of the ${tm.diag.filter((l) => /: (treadmill said no|the treadmill did not answer)/.test(l)).length} activation codes, so set speed and incline on the console (Mavae tells you when).
+      <details style="margin-top:.3rem"><summary style="cursor:pointer">Connection details</summary><pre style="white-space:pre-wrap;font-size:.72rem;max-height:12rem;overflow:auto;margin:.3rem 0">${esc(tm.diagnostics())}</pre>
+      <button class="btn sm" type="button" id="tmDiagCopy">Copy details</button></details>`;
+    $('tmDiagCopy').onclick = () => navigator.clipboard?.writeText(tm.diagnostics()).then(() => toast('Copied. Paste it to Claude.'), () => toast('Select the text and copy it.'));
+  }
+  function sendDiag(tm) {
+    api('/api/fitness/treadmill/diag', { method: 'POST', body: JSON.stringify({ member: member(), controllable: !!tm.info.controllable, text: tm.diagnostics() }) }).catch(() => {});
+  }
+
   async function strap() {
     if (T.hr) return;
     try {
