@@ -43,8 +43,24 @@ def api_fitness_youtube_key():
     if not viewer or not is_admin_name(viewer):
         return jsonify({'ok': False, 'error': 'Only a Home Hub admin can change this.'}), 403
     if request.method == 'POST':
-        key = str((request.get_json(silent=True) or {}).get('key') or '').strip()
-        if key and not hv.KEY_SHAPE.match(key):
-            return jsonify({'ok': False, 'error': 'That doesn\'t look like a YouTube API key.'}), 400
-        hv.set_key(key, viewer)
-    return jsonify({'ok': True, **hv.key_status()})          # never the key itself
+        data = request.get_json(silent=True) or {}
+        if 'key' in data:
+            key = str(data.get('key') or '').strip()
+            if key and not hv.KEY_SHAPE.match(key):
+                return jsonify({'ok': False, 'error': 'That doesn\'t look like a YouTube API key.'}), 400
+            hv.set_key(key, viewer)
+        if 'piped' in data:
+            try:
+                hv.set_piped(str(data.get('piped') or '')[:200], viewer)
+            except ValueError as err:
+                return jsonify({'ok': False, 'error': str(err)}), 400
+    return jsonify({'ok': True, **hv.key_status()})          # never the key itself (the Piped address isn't secret)
+
+
+@main_bp.route('/api/fitness/howto-video/play')
+def api_fitness_howto_video_play():
+    """How to play a video: through Piped when it's set up and answering, else YouTube's own player."""
+    if not _viewer():
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
+    vid = re.sub(r'[^A-Za-z0-9_-]', '', request.args.get('id', ''))[:11]
+    return jsonify({'ok': True, 'id': vid, 'piped': hv.piped_stream(vid)})

@@ -273,12 +273,16 @@
   // Opening "How to do it" finds a YouTube form video the first time (then it's saved for everyone).
   document.addEventListener('toggle', async (e) => {
     const box = e.target;
-    if (!box.matches?.('details[data-ythow]') || !box.open || !box.dataset.ythow) return;
-    const name = box.dataset.ythow; box.removeAttribute('data-ythow');
-    try {
-      const r = await api(`/api/fitness/howto-video?name=${encodeURIComponent(name)}`);
-      if (r.video && window.FitnessYouTube) box.querySelector('summary').insertAdjacentHTML('afterend', window.FitnessYouTube.frame(r.video.id, false));
-    } catch (_) { /* photos and steps are still there */ }
+    if (!box.matches?.('details.ss-media') || !box.open) return;
+    const name = box.dataset.ythow;
+    if (name) {
+      box.removeAttribute('data-ythow');
+      try {
+        const r = await api(`/api/fitness/howto-video?name=${encodeURIComponent(name)}`);
+        if (r.video && window.FitnessYouTube) box.querySelector('summary').insertAdjacentHTML('afterend', window.FitnessYouTube.frame(r.video.id, false));
+      } catch (_) { /* photos and steps are still there */ }
+    }
+    window.FitnessYouTube?.mount(box);                 // Piped when it's set up, else YouTube's player
   }, true);
 
   // Every move gets a "How to" (video, photos, steps), even before anything is saved for it.

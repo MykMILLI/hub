@@ -18,6 +18,7 @@ API (module permission: home_screen)
   /api/mavae/routines ...                 morning / bedtime checklists
 """
 import json
+import re
 import os
 import secrets
 import time
@@ -58,7 +59,6 @@ SCREEN_PAGES = ('now', 'homescreen', 'mavaeapp', 'house', 'routines', 'album', '
 MODES = ('morning', 'day', 'bedtime', 'night')
 CARD_IDS = ('clock', 'weather', 'agenda', 'tasks', 'kids', 'news', 'tv', 'memos', 'photo', 'stars', 'tonight', 'cameras', 'sounds')
 DEVICE_COOKIE = 'mavae_device'
-NEWS_FEEDS = ['https://feeds.npr.org/1001/rss.xml']  # override with config news_feeds / HOMEHUB_NEWS_FEEDS
 _CACHE: dict[str, tuple[float, object]] = {}
 
 SEED_ROUTINES = {
@@ -648,48 +648,85 @@ def api_mavae_weather():
     return jsonify({'ok': True, 'weather': weather})
 
 
-def _news_feeds() -> list[str]:
-    raw = os.environ.get('HOMEHUB_NEWS_FEEDS') or _cfg().get('news_feeds') or NEWS_FEEDS
-    feeds = raw.split(',') if isinstance(raw, str) else list(raw)
-    return [f.strip() for f in feeds if str(f).strip().startswith(('http://', 'https://'))][:5]
+def _news_cfg() -> dict:
+    cfg = dict(_cfg())
+    if os.environ.get('HOMEHUB_NEWS_FEEDS'):
+        cfg['news_feeds'] = os.environ['HOMEHUB_NEWS_FEEDS']   # extra outlets for the Top news desk
+    return cfg
 
 
-def _read_feed(url: str) -> list[dict]:
-    import requests
-    import xml.etree.ElementTree as ET
-    from email.utils import parsedate_to_datetime
-    resp = requests.get(url, timeout=8, headers={'User-Agent': 'HomeHub-Mavae/1'})
-    resp.raise_for_status()
-    root = ET.fromstring(resp.content)
-    source = (root.findtext('channel/title') or '').strip()
-    out = []
-    for item in root.iter('item'):
-        title = (item.findtext('title') or '').strip()
-        if not title:
-            continue
-        when = ''
-        try:
-            when = parsedate_to_datetime(item.findtext('pubDate') or '').isoformat()
-        except (TypeError, ValueError):
-            pass
-        out.append({'title': title[:200], 'link': (item.findtext('link') or '').strip()[:500], 'source': source[:60], 'published': when})
-    return out
+def _news_desks() -> list[dict]:
+    """Every desk, fetched in parallel and cached 15 minutes (a feed that's down keeps its last good items)."""
+    from concurrent.futures import ThreadPoolExecutor
+    from ..services import news
+    cfg, log = _news_cfg(), current_app.logger      # the threads below have no app context
+
+    def desk(key):
+        def fetch():
+            groups = []
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                futures = [pool.submit(_read_feed, url, name, key) for name, url in news.desk_feeds(key, cfg)]
+                for f in futures:
+                    try:
+                        groups.append(f.result()[:8])
+                    except Exception as error:  # a feed being down shouldn't break the screen
+                        log.info('Mavae news (%s): %s', key, error)
+            return news.mix(groups) or None
+        return _cached(f'news:{key}', 900, fetch) or []
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        lists = list(pool.map(desk, [d[0] for d in news.DESKS]))
+    return [{'key': k, 'label': label, 'emoji': emoji, 'items': items} for (k, label, emoji, _f), items in zip(news.DESKS, lists)]
+
+
+def _read_feed(url: str, name: str = '', desk: str = 'news') -> list[dict]:
+    from ..services import news
+    return news.fetch_feed(url, name or url, desk)
 
 
 @main_bp.route('/api/mavae/news', methods=['GET'])
 def api_mavae_news():
-    """Top headlines (titles only) from the configured RSS feeds, refreshed every 15 minutes."""
+    """Four desks that take turns on the home screen: news, pop culture, tech, kitchen & home."""
+    desks = _news_desks()
+    return jsonify({'ok': True, 'desks': desks, 'headlines': desks[0]['items'][:10]})
+
+
+@main_bp.route('/api/mavae/news/read', methods=['GET'])
+def api_mavae_news_read():
+    """A story's text for reading on the home screen. Only stories from the desks can be opened."""
+    from ..services import news
+    want = re.sub(r'[^a-f0-9]', '', request.args.get('id', ''))[:16]
+    item = next((i for d in _news_desks() for i in d['items'] if i['id'] == want), None)
+    if not item:
+        return jsonify({'ok': False, 'error': 'That story has rolled off the list.'}), 404
+
     def fetch():
-        items = []
-        for url in _news_feeds():
+        try:
+            return news.read_article(item['link'])
+        except Exception as error:  # noqa: BLE001
+            current_app.logger.info('Mavae news reader: %s', error)
+            return {'blocks': []}
+    article = _cached(f'news-read:{want}', 1800, fetch) or {'blocks': []}
+    return jsonify({'ok': True, 'item': item, **article, 'image': article.get('image') or item['image'],
+                    'author': article.get('author') or item['author']})
+
+
+@main_bp.route('/api/mavae/news/check', methods=['GET'])
+def api_mavae_news_check():
+    """For an admin after a deploy: which feeds answer, and how many stories each gave."""
+    from ..services import news
+    if not is_admin_name(_actor()):
+        return jsonify({'ok': False, 'error': 'Only a Home Hub admin can see this.'}), 403
+    cfg, out = _news_cfg(), []
+    for key, label, _e, _f in news.DESKS:
+        for name, url in news.desk_feeds(key, cfg):
             try:
-                items.extend(_read_feed(url)[:8])
-            except Exception as error:  # a feed being down shouldn't break the screen
-                current_app.logger.info('Mavae news: %s failed: %s', url, error)
-        items.sort(key=lambda i: i['published'], reverse=True)
-        return items[:10] or None
-    items = _cached('news', 900, fetch) or []
-    return jsonify({'ok': True, 'headlines': items})
+                items = _read_feed(url, name, key)
+                out.append({'desk': label, 'outlet': name, 'url': url, 'ok': bool(items), 'stories': len(items),
+                            'with_pictures': sum(1 for i in items if i['image'])})
+            except Exception as error:  # noqa: BLE001
+                out.append({'desk': label, 'outlet': name, 'url': url, 'ok': False, 'error': str(error)[:200]})
+    return jsonify({'ok': True, 'feeds': out})
 
 
 @main_bp.route('/api/mavae/tv/usual', methods=['GET'])

@@ -195,10 +195,41 @@ def test_weather_uses_a_household_location_and_news_survives_a_dead_feed(app, mo
     w = c.get('/api/mavae/weather').get_json()['weather']
     assert w['temp'] == 41 and w['location'] == 'Raleigh' and w['days'][0]['high'] == 51
 
-    def boom(url):
+    def boom(url, name='', desk='news'):
         raise OSError('feed down')
     monkeypatch.setattr(mavae_home, '_read_feed', boom)
-    assert c.get('/api/mavae/news').get_json() == {'ok': True, 'headlines': []}
+    r = c.get('/api/mavae/news').get_json()
+    assert r['headlines'] == [] and [d['key'] for d in r['desks']] == ['news', 'pop', 'tech', 'kitchen']
+    assert all(d['items'] == [] for d in r['desks'])
+
+
+def test_headline_desks_mix_outlets_skip_blocked_ones_and_open_in_the_reader(app, monkeypatch):
+    from app.blueprints import mavae_home
+    from app.services import news
+    mavae_home._CACHE.clear()
+    asked = []
+
+    def feed(url, name='', desk='news'):
+        asked.append(url)
+        return [{'id': news.item_id(f'{url}#{n}'), 'desk': desk, 'title': f'{name} story {n}', 'link': f'https://{desk}.example/{len(asked)}-{n}',
+                 'source': name, 'published': f'2026-12-07T0{n}:00:00+00:00', 'summary': 'Short summary', 'image': '', 'author': ''} for n in range(5)]
+    monkeypatch.setattr(mavae_home, '_read_feed', feed)
+    with app.app_context():
+        app.config['HOMEHUB_CONFIG'] = dict(app.config.get('HOMEHUB_CONFIG') or {}, news_desks={'news': ['https://www.foxnews.com/rss', 'https://extra.example/rss']})
+    c = app.test_client()
+    as_member(c, 'Mykal')
+    r = c.get('/api/mavae/news').get_json()
+    assert not any('foxnews' in u for u in asked) and 'https://extra.example/rss' in asked     # blocked outlets never fetched
+    top = r['desks'][0]['items']
+    assert len({i['source'] for i in top[:6]}) >= 5                                           # outlets take turns
+    assert {d['label'] for d in r['desks']} == {'Top news', 'Pop culture', 'Tech', 'Kitchen & home'}
+
+    story = r['desks'][3]['items'][0]
+    monkeypatch.setattr(news, 'read_article', lambda url, http=None: {'blocks': [{'type': 'p', 'text': 'Whisk the eggs.'}], 'image': '', 'author': 'Deb'})
+    page = c.get(f"/api/mavae/news/read?id={story['id']}").get_json()
+    assert page['item']['title'] == story['title'] and page['blocks'][0]['text'] == 'Whisk the eggs.' and page['author'] == 'Deb'
+    assert c.get('/api/mavae/news/read?id=0123456789abcdef').status_code == 404                 # only stories from the desks
+    assert news.blocked('https://video.foxnews.com/v/1') and news.blocked('https://nypost.com/x') and not news.blocked('https://www.npr.org/x')
 
 
 def test_app_launcher_default_order_for_everyone():

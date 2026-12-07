@@ -516,3 +516,25 @@ User wants real videos, just without leaving the app. `app/services/howto_video.
   saved result, cycles), `{clear:true}` (forget + search again).
 - Played with the regular `youtube.com/embed` player + `origin` + `referrerpolicy=strict-origin-when-cross-origin` (nocookie triggered "confirm you are not a bot") (muted autoplay in the sheet; in the guided session the video is found when "How to
   do it" is opened). Photos and steps still show when there's no video. Test: `test_youtube_howto_videos_play_in_the_app`.
+
+## 26. Piped for how-to videos + Headlines desks with an in-app reader (Dec 7, 2026)
+
+**Piped.** YouTube's embedded player kept asking "Sign in to confirm you're not a bot". Now each video asks
+`GET /api/fitness/howto-video/play?id=` first: when a Piped API is set (env `PIPED_API_URL`, or an admin's "⚙ Video source"
+in the how-to sheet → `FitnessSecret 'piped_api'`, via `POST /api/fitness/youtube-key {piped}`), the Hub picks a muxed
+(picture+sound) stream ≤720p from `{api}/streams/{id}` (cached 1 h, failures 5 min) and the page plays it in a `<video>`;
+on any error it falls back to YouTube's player. With Piped set and no YouTube key, the first lookup searches Piped
+(`{api}/search?filter=videos`, Shorts skipped). Public Piped servers are mostly blocked by YouTube; self-hosting at home
+(residential IP) is the reliable option — not done yet. Test: `test_piped_finds_and_streams_videos_without_youtubes_player`.
+
+**Headlines (Mavae home screen).** `app/services/news.py`: desks Top news (NPR, BBC, PBS NewsHour, Guardian US, CBS, NBC),
+Pop culture (Variety, THR, Vulture, BBC Culture), Tech (Verge, Ars, Engadget, TechCrunch), Kitchen & home (Budget Bytes,
+Smitten Kitchen, The Kitchn, Apartment Therapy, Bon Appétit). RSS + Atom with image, summary, author. User asked: no
+Republican / MAGA / conservative-aligned outlets — `news.BLOCKED` drops them from defaults, config (`news_desks`,
+`news_feeds`, `HOMEHUB_NEWS_FEEDS`) and links. Outlets are interleaved so one can't fill a desk.
+Routes (mavae_home.py): `/api/mavae/news` → `{desks, headlines}` (feeds in parallel, 15-min cache per desk);
+`/api/mavae/news/read?id=` reads a story's text with BeautifulSoup — only stories currently on a desk, public hosts only,
+30-min cache; empty when the site won't share it (the page then shows the summary + a link). `/api/mavae/news/check`
+(admin) lists each feed's status — run it after deploying; some default feed URLs weren't verified from here.
+Card (templates/mavae.html): tabs + horizontal swipe (scroll-snap), auto-advances every 20 s and loops, pauses a minute
+after a touch; tapping opens the reader sheet with "Next story". Test: `test_headline_desks_mix_outlets_skip_blocked_ones_and_open_in_the_reader`.

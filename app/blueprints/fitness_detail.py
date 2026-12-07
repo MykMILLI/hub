@@ -404,7 +404,9 @@ def detail(member: str, metric: str, days: int) -> dict | None:
         from ..services import howto_video
         media['youtube'] = howto_video.video_for(name)
         media['youtube_name'] = name
-        media['youtube_setup'] = not media['youtube'] and not howto_video.key_status()['configured'] and is_admin_name(_viewer())
+        status = howto_video.key_status()
+        media['youtube_admin'] = is_admin_name(_viewer())
+        media['youtube_setup'] = not media['youtube'] and not status['configured'] and not status['piped'] and media['youtube_admin']
         steps = (how or {}).get('steps') or []
         credits = [c for c in [f"Exercise library from wger.de ({ex.license or 'CC-BY-SA 4.0'})" if ex and (ex.video_url or ex.image_file) else '',
                                how['credit'] if how else ''] if c]

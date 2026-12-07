@@ -29,7 +29,7 @@
   .dt-row span:last-child { text-align: right; font-weight: 700; }
   .dt-media { margin: .7rem 0; border-radius: .9rem; overflow: hidden; background: #fff; display: grid; place-items: center; }
   .dt-yt { margin: .7rem 0 .3rem; border-radius: .9rem; overflow: hidden; background: #000; aspect-ratio: 16/9; }
-  .dt-yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .dt-yt iframe, .dt-yt video { width: 100%; height: 100%; border: 0; display: block; background: #000; }
   .dt-ytbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .5rem; }
   .dt-ytbar small { flex: 1 1 12rem; color: #94a3b8; }
   .dt-ytform { display: flex; gap: .4rem; margin: .3rem 0 .6rem; }
@@ -74,18 +74,37 @@
   }
 
   // An in-app demo: a video if the library has one, else the start and finish photos taking turns.
-  // YouTube plays inside the sheet. The regular player (not youtube-nocookie) with origin + a referrer:
-  // without them YouTube shows "Sign in to confirm you're not a bot" even when you're signed in.
-  // YouTube plays inside the sheet: starts muted so it just runs, sound is one tap.
-  const ytFrame = (id, auto) => `<div class="dt-yt"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1&origin=${encodeURIComponent(location.origin)}${auto ? '&autoplay=1&mute=1' : ''}" title="How-to video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
-  window.FitnessYouTube = { frame: ytFrame };
+  // Videos play inside the sheet. Through Piped when an admin has set it up and it answers (a plain
+  // <video>, no YouTube page at all); otherwise YouTube's regular player with origin + a referrer
+  // (youtube-nocookie without them made YouTube ask "Sign in to confirm you're not a bot").
+  const ytIframe = (id, auto) => `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1&origin=${encodeURIComponent(location.origin)}${auto ? '&autoplay=1&mute=1' : ''}" title="How-to video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  const ytFrame = (id, auto) => `<div class="dt-yt" data-ytid="${esc(id)}" data-auto="${auto ? 1 : 0}"></div>`;
+  async function ytMount(root) {
+    for (const box of [...(root || document).querySelectorAll('[data-ytid]:not([data-ready])')]) {
+      box.dataset.ready = '1';
+      const id = box.dataset.ytid, auto = box.dataset.auto === '1';
+      let p = null;
+      try { p = (await api(`/api/fitness/howto-video/play?id=${encodeURIComponent(id)}`)).piped; } catch (_) { /* YouTube's player */ }
+      const v = document.createElement('video');
+      const src = p?.src || (p?.hls && v.canPlayType('application/vnd.apple.mpegurl') ? p.hls : '');
+      if (!src) { box.innerHTML = ytIframe(id, auto); continue; }
+      Object.assign(v, { src, controls: true, playsInline: true, muted: auto, autoplay: auto, preload: 'metadata' });
+      if (p.poster) v.poster = p.poster;
+      v.onerror = () => { box.innerHTML = ytIframe(id, auto); };          // Piped couldn't fetch it: YouTube instead
+      box.replaceChildren(v);
+    }
+  }
+  window.FitnessYouTube = { frame: ytFrame, mount: ytMount };
 
   function ytTools(m) {
     if (!m.youtube_name) return '';
     const v = m.youtube;
     return `<div class="dt-ytbar">${v ? `<small>${v.title ? `${esc(v.title)}${v.channel ? ` · ${esc(v.channel)}` : ''}` : 'Video picked by the family'}</small>` : ''}
         ${v?.more ? '<button class="btn sm" type="button" data-ytnext>↻ Another video</button>' : ''}
-        <button class="btn sm" type="button" data-ytpaste>${v ? 'Use a different video' : '＋ Add a YouTube video'}</button></div>
+        <button class="btn sm" type="button" data-ytpaste>${v ? 'Use a different video' : '＋ Add a YouTube video'}</button>
+        ${m.youtube_admin ? '<button class="btn sm" type="button" data-ytsrc>⚙ Video source</button>' : ''}</div>
+      ${m.youtube_admin ? `<form class="dt-ytsetup" data-ytsrcform hidden><b>Play videos through Piped</b><br>Piped streams the video itself, so YouTube's player (and its “not a bot” check) isn't used. YouTube blocks most public Piped servers; one running at home works best. Leave empty to use YouTube's player.
+        <div class="dt-ytform" style="margin-bottom:0"><input type="url" placeholder="Piped API address, e.g. https://pipedapi.example.com" aria-label="Piped API address"><button class="btn go sm" type="submit">Save</button></div><small class="muted" data-ytsrcnote></small></form>` : ''}
       <form class="dt-ytform" data-ytform hidden><input type="url" inputmode="url" placeholder="Paste a YouTube link" aria-label="YouTube link" required><button class="btn go sm" type="submit">Save</button></form>
       ${m.youtube_setup ? `<form class="dt-ytsetup" data-ytkey><b>Find form videos automatically</b><br>Paste a free YouTube Data API key (Google Cloud console → APIs &amp; Services → enable “YouTube Data API v3” → Credentials → Create API key). It's stored encrypted on the Hub and never sent to anyone's browser.
         <div class="dt-ytform" style="margin-bottom:0"><input type="password" autocomplete="off" placeholder="YouTube API key" aria-label="YouTube API key" required><button class="btn go sm" type="submit">Save key</button></div></form>` : ''}`;
@@ -164,6 +183,17 @@
       const input = e.target.querySelector('input');
       try { await api('/api/fitness/youtube-key', { method: 'POST', body: JSON.stringify({ key: input.value.trim() }) }); input.value = ''; toast('Saved. Finding a video…'); load(); } catch (err) { toast(err.message); }
     });
+    body.querySelector('[data-ytsrc]')?.addEventListener('click', async () => {
+      const f = body.querySelector('[data-ytsrcform]'); f.hidden = !f.hidden; if (f.hidden) return;
+      try { const r = await api('/api/fitness/youtube-key'); f.querySelector('input').value = r.piped || '';
+        f.querySelector('[data-ytsrcnote]').textContent = `YouTube API key: ${r.configured ? 'saved' : 'not set'}${r.piped_from_env ? ' · Piped address comes from the server settings' : ''}`; } catch (_) {}
+      f.querySelector('input').focus();
+    });
+    body.querySelector('[data-ytsrcform]')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await api('/api/fitness/youtube-key', { method: 'POST', body: JSON.stringify({ piped: e.target.querySelector('input').value.trim() }) }); toast('Saved.'); load(); } catch (err) { toast(err.message); }
+    });
+    ytMount(body);
     const sayBtn = $('dtBody').querySelector('[data-say]');
     if (sayBtn) sayBtn.onclick = () => { if (window.Mavae?.say) window.Mavae.say(d.say); else if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.say)); };   // asked for, so it speaks even with workout voice off
     const ask = d.ask || `Look at my ${d.title.toLowerCase()} for the last ${st.days} days. What should I do?`;

@@ -609,6 +609,7 @@ def test_youtube_howto_videos_play_in_the_app(app, monkeypatch):
     from app.models import FitnessSecret
     from app.services import howto_video as hv
     monkeypatch.delenv('YOUTUBE_API_KEY', raising=False)
+    monkeypatch.delenv('PIPED_API_URL', raising=False)
     calls = []
 
     class Resp:
@@ -633,7 +634,7 @@ def test_youtube_howto_videos_play_in_the_app(app, monkeypatch):
     assert member.post('/api/fitness/youtube-key', json={'key': 'A' * 39}).status_code == 403
     key = 'AIza' + 'b' * 35
     r = admin.post('/api/fitness/youtube-key', json={'key': key}).get_json()
-    assert r == {'ok': True, 'configured': True, 'from_env': False} and key not in json.dumps(r)
+    assert r['configured'] is True and r['from_env'] is False and r['piped'] == '' and key not in json.dumps(r)
     with app.app_context():
         assert key not in FitnessSecret.query.first().value_enc                    # stored encrypted
 
@@ -649,3 +650,47 @@ def test_youtube_howto_videos_play_in_the_app(app, monkeypatch):
     assert mine['id'] == 'dQw4w9WgXcQ' and mine['source'] == 'picked'
     assert member.post('/api/fitness/howto-video', json={'name': 'Goblet squat', 'url': 'https://evil.example/x'}).status_code == 400
     assert hv.video_id('https://www.youtube.com/watch?feature=x&v=dQw4w9WgXcQ') == 'dQw4w9WgXcQ'
+
+
+def test_piped_finds_and_streams_videos_without_youtubes_player(app, monkeypatch):
+    from app.services import howto_video as hv
+    monkeypatch.delenv('YOUTUBE_API_KEY', raising=False)
+    monkeypatch.delenv('PIPED_API_URL', raising=False)
+    hv._STREAMS.clear()
+    asked = []
+
+    class Resp:
+        def __init__(self, data, code=200):
+            self.data, self.status_code = data, code
+
+        def json(self):
+            return self.data
+
+    class Http:
+        @staticmethod
+        def get(url, params=None, timeout=None):
+            asked.append(url)
+            if url.endswith('/search'):
+                return Resp({'items': [{'url': '/watch?v=abcdefghijk', 'title': 'Squat form', 'uploaderName': 'Coach'},
+                                       {'url': '/watch?v=shortshort1', 'title': 'Short', 'isShort': True}]})
+            return Resp({'thumbnailUrl': 'https://p.example/t.jpg', 'videoStreams': [
+                {'url': 'https://proxy.example/1080', 'quality': '1080p', 'videoOnly': True, 'mimeType': 'video/mp4'},
+                {'url': 'https://proxy.example/360', 'quality': '360p', 'videoOnly': False, 'mimeType': 'video/mp4'},
+                {'url': 'https://proxy.example/720', 'quality': '720p', 'videoOnly': False, 'mimeType': 'video/mp4'}]})
+    monkeypatch.setattr(hv.search, '__defaults__', (Http,))
+    monkeypatch.setattr(hv.piped_search, '__defaults__', (Http,))
+    monkeypatch.setattr(hv.piped_stream, '__defaults__', (Http,))
+    monkeypatch.setattr(hv.video_for, '__defaults__', (True, Http, None))
+
+    member, admin = signed_in(app, 'Melody'), signed_in(app, 'Rachel')
+    assert member.get('/api/fitness/howto-video/play?id=abcdefghijk').get_json()['piped'] is None      # not set up: YouTube's player
+    assert member.post('/api/fitness/youtube-key', json={'piped': 'https://pipedapi.example'}).status_code == 403
+    assert admin.post('/api/fitness/youtube-key', json={'piped': 'javascript:alert(1)'}).status_code == 400
+    assert admin.post('/api/fitness/youtube-key', json={'piped': 'https://pipedapi.example/'}).get_json()['piped'] == 'https://pipedapi.example'
+
+    d = member.get('/api/fitness/detail?metric=howto:Back squat').get_json()['media']
+    assert d['youtube']['id'] == 'abcdefghijk' and d['youtube_setup'] is False                    # found through Piped, no API key
+    p = member.get('/api/fitness/howto-video/play?id=abcdefghijk').get_json()['piped']
+    assert p == {'src': 'https://proxy.example/720', 'poster': 'https://p.example/t.jpg', 'quality': '720p'}   # picture and sound together, ≤720p
+    member.get('/api/fitness/howto-video/play?id=abcdefghijk')
+    assert sum(1 for u in asked if '/streams/' in u) == 1                                         # cached

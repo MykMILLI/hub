@@ -157,9 +157,31 @@
     .kid b { font-size: 1.05em; }
     .meter { height: .55em; background: rgba(124,58,237,.15); border-radius: 999px; overflow: hidden; }
     .meter i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #84cc16); border-radius: 999px; }
-    .news ol { margin: 0; padding-left: 1.2em; }
-    .news li { padding: .45rem 0; border-bottom: 1px dashed var(--border); line-height: 1.3; }
-    .news small { display: block; color: var(--muted); font-size: .75em; }
+    /* Headlines: four desks side by side; swipe between them, and they take turns on their own */
+    .news .nw-tabs { display: flex; gap: .25rem; flex-wrap: wrap; }
+    .news .nw-tab { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .72em; font-weight: 800; padding: .2em .6em; border-radius: 999px; cursor: pointer; }
+    .news .nw-tab.on { background: var(--purple); color: #fff; }
+    .news .nw-track { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; flex: 1; min-height: 0; overscroll-behavior-x: contain; }
+    .news .nw-track::-webkit-scrollbar { display: none; }
+    .news .nw-page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; min-height: 0; padding-right: .2rem; }
+    .news .nw-item { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: .65rem; align-items: start; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px dashed var(--border); padding: .5rem 0; color: var(--text); font: inherit; cursor: pointer; }
+    .news .nw-item.noimg { grid-template-columns: minmax(0, 1fr); }
+    .news .nw-item img { width: 4.2em; height: 4.2em; object-fit: cover; border-radius: .6rem; background: rgba(124,58,237,.12); }
+    .news .nw-item b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+    .news .nw-item small { display: block; color: var(--muted); font-size: .74em; margin-top: .15rem; }
+    .news .nw-item span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: .82em; margin-top: .1rem; }
+    .news .nw-item:focus-visible { outline: 3px solid var(--purple); border-radius: .5rem; }
+    .nw-sheet { max-width: 760px; text-align: left; }
+    .nw-sheet .nw-k { font-size: .75em; font-weight: 800; color: var(--purple); text-transform: uppercase; letter-spacing: .06em; }
+    .nw-sheet h3 { font-size: 1.5em; line-height: 1.2; margin: .3rem 0 .4rem; }
+    .nw-sheet .nw-meta { color: var(--muted); font-size: .85em; }
+    .nw-sheet .nw-hero { width: 100%; max-height: 22rem; object-fit: cover; border-radius: 1rem; margin: .8rem 0; }
+    .nw-sheet .nw-text { font-size: 1.08em; line-height: 1.6; }
+    .nw-sheet .nw-text p { margin: 0 0 .9em; }
+    .nw-sheet .nw-text h4 { margin: 1.1em 0 .4em; font-size: 1.1em; }
+    .nw-sheet .nw-text blockquote { margin: 0 0 .9em; padding-left: .9em; border-left: 4px solid var(--purple); color: #4c1d95; }
+    .nw-sheet .nw-text ul { margin: 0 0 .9em; padding-left: 1.3em; }
+    .nw-sheet .nw-foot { position: sticky; bottom: -1.4rem; display: flex; gap: .5rem; justify-content: space-between; flex-wrap: wrap; background: #fff; padding: .8rem 0 0; margin-top: .6rem; border-top: 2px dashed var(--border); }
     .tv { justify-content: space-between; background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #fff; border: 0; }
     .tv h2 { color: #fff; } .tv .muted { color: #c4b5fd; }
     .tv .chan { font-size: 1.6em; font-weight: 900; margin: .2rem 0 .6rem; }
@@ -1097,7 +1119,7 @@
       agenda: { name: '📅 Agenda', fill: ['agenda'], html: () => `<h2>📅 Agenda <button class="link" data-goto="homescreen" type="button">Full week</button></h2><div class="body" id="sAgenda"><div class="empty">Loading…</div></div>` },
       tasks: { name: '✅ To-dos & chores', fill: ['tasks'], html: () => `<h2>${isKid() ? '✅ My chores' : isGeneral() ? '✅ Family to-dos &amp; chores' : '✅ My to-dos &amp; chores'}</h2><div class="body" id="sTasks"><div class="empty">Loading…</div></div>` },
       kids: { name: '🧒 Kids\' routines', fill: ['kids'], html: (m) => `<h2>${m === 'bedtime' || m === 'night' ? '🌙 Bedtime routines' : isKid() ? '☀️ My routine' : '🧒 Kids\' routines'} <button class="link" data-goto="routines" type="button">Open</button></h2><div class="body"><div class="kids" id="sKids"></div></div>` },
-      news: { name: '📰 Headlines', cls: 'news', fill: ['news'], html: () => `<h2>📰 Headlines <small id="newsSrc"></small></h2><div class="body" id="sNews"><div class="empty">Loading…</div></div>` },
+      news: { name: '📰 Headlines', cls: 'news', fill: ['news'], html: () => `<h2>📰 Headlines <span class="nw-tabs" id="newsTabs"></span></h2><div class="nw-track" id="sNews"><div class="nw-page"><div class="empty">Loading…</div></div></div>` },
       tv: { name: '📺 Morning TV', cls: 'tv', fill: ['tv'], html: () => `<div id="sTv" style="display:contents"><div><h2>📺 Morning TV</h2><div class="muted">Mavae is checking what you usually watch…</div></div></div>` },
       memos: { name: '📌 Memos', fill: ['memos'], html: () => `<h2>📌 Memos <button class="link" data-goto="homescreen" type="button">Add</button></h2><div class="body" id="sMemos"><div class="empty">Loading…</div></div>` },
       photo: { name: '🖼️ Family photo', cls: 'photo', goto: 'album', fill: ['photo'], html: () => `<img id="sPhoto" alt="">` },
@@ -1306,9 +1328,21 @@
       },
       news() {
         const el = $('sNews'); if (!el) return;
-        const items = state.data.news; if (!items) return;
-        if ($('newsSrc')) $('newsSrc').textContent = [...new Set(items.map((i) => i.source).filter(Boolean))].slice(0, 2).join(' · ');
-        el.innerHTML = items.length ? `<ol>${items.slice(0, 7).map((n) => `<li>${esc(n.title)}${n.published ? `<small>${esc(new Date(n.published).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</small>` : ''}</li>`).join('')}</ol>` : '<div class="empty">No headlines right now.</div>';
+        const desks = state.data.news; if (!desks) return;
+        const shown = desks.filter((d) => d.items.length);
+        if (!shown.length) { el.innerHTML = '<div class="nw-page"><div class="empty">No headlines right now.</div></div>'; if ($('newsTabs')) $('newsTabs').innerHTML = ''; return; }
+        const keep = NEWS.desk;
+        el.innerHTML = shown.map((d) => `<div class="nw-page" data-desk="${esc(d.key)}" aria-label="${esc(d.label)}">${d.items.slice(0, 10).map((n) => `<button class="nw-item ${n.image ? '' : 'noimg'}" type="button" data-news="${esc(n.id)}">${n.image ? `<img src="${esc(n.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('noimg');this.remove()">` : ''}<div><b>${esc(n.title)}</b><small>${esc(n.source)}${n.published ? ` · ${esc(newsAgo(n.published))}` : ''}</small>${n.summary ? `<span>${esc(n.summary)}</span>` : ''}</div></button>`).join('')}</div>`).join('');
+        $('newsTabs').innerHTML = shown.map((d) => `<button class="nw-tab" type="button" data-desk-tab="${esc(d.key)}">${d.emoji} ${esc(d.label)}</button>`).join('');
+        const i = Math.max(0, shown.findIndex((d) => d.key === keep));
+        newsGo(i, false);
+        if (!el.dataset.wired) {
+          el.dataset.wired = '1';
+          let t; el.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => newsMark(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))), 80); }, { passive: true });
+          ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => el.addEventListener(ev, () => { NEWS.pausedUntil = Date.now() + 60000; }, { passive: true }));
+          el.addEventListener('click', (e) => { const b = e.target.closest('[data-news]'); if (b) openStory(b.dataset.news); });
+          $('newsTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-desk-tab]'); if (!b) return; NEWS.pausedUntil = Date.now() + 60000; newsGo([...$('newsTabs').children].indexOf(b), true); });
+        }
       },
       tv() {
         const el = $('sTv'); if (!el) return;
@@ -1430,7 +1464,66 @@
         : { text: `Good morning, ${first}! Ready for some morning TV? I'll open MILLITOP TV on your last channel.`,
             yes: { label: '▶ Yes, open TV', url: t.open_url || '/go/millitop?open=livetv', say: 'Opening MILLITOP TV!' }, no: { label: 'Not now', say: "Okay! It's here when you want it." } });
     }
-    async function loadNews() { try { state.data.news = (await api('/api/mavae/news')).headlines || []; } catch (_) { state.data.news = []; } FILL.news(); }
+    async function loadNews() { try { state.data.news = (await api('/api/mavae/news')).desks || []; } catch (_) { state.data.news = []; } FILL.news(); }
+
+    // ---- Headlines: swipe between desks; they also take turns every 20 s (always going round), pausing a minute after a touch
+    const NEWS = { desk: 'news', pausedUntil: 0, list: [], at: -1 };
+    const newsAgo = (when) => { const m = Math.round((Date.now() - new Date(when)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : new Date(when).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+    function newsMark(i) {
+      const pages = [...($('sNews')?.children || [])]; if (!pages[i]) return;
+      NEWS.desk = pages[i].dataset.desk || NEWS.desk;
+      [...($('newsTabs')?.children || [])].forEach((b, k) => b.classList.toggle('on', k === i));
+    }
+    function newsGo(i, smooth) {
+      const el = $('sNews'); if (!el || !el.children.length) return;
+      i = ((i % el.children.length) + el.children.length) % el.children.length;
+      el.scrollTo({ left: i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+      el.children[i].scrollTop = 0;
+      newsMark(i);
+    }
+    setInterval(() => {
+      const el = $('sNews');
+      if (!el || el.children.length < 2 || Date.now() < NEWS.pausedUntil || $('nwWrap')?.classList.contains('open') || document.hidden) return;
+      newsGo(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) + 1, true);
+    }, 20000);
+
+    // ---- reading a story right here
+    const nwWrap = document.createElement('div');
+    nwWrap.className = 'sheet-wrap'; nwWrap.id = 'nwWrap';
+    nwWrap.innerHTML = '<div class="sheet nw-sheet" role="dialog" aria-modal="true" aria-label="Story" id="nwSheet" tabindex="-1"></div>';
+    document.body.appendChild(nwWrap);
+    function closeStory() { nwWrap.classList.remove('open'); NEWS.pausedUntil = Date.now() + 30000; }
+    nwWrap.addEventListener('click', (e) => {
+      if (e.target === nwWrap || e.target.closest('[data-nw-close]')) closeStory();
+      const nx = e.target.closest('[data-nw-next]'); if (nx) openStory(nx.dataset.nwNext);
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nwWrap.classList.contains('open')) closeStory(); });
+    async function openStory(id) {
+      const desks = state.data.news || [];
+      const desk = desks.find((d) => d.items.some((i) => i.id === id)); if (!desk) return;
+      const list = desk.items, at = list.findIndex((i) => i.id === id), item = list[at], next = list[at + 1];
+      const sheet = $('nwSheet');
+      const head = (img, author) => `<div class="nw-k">${desk.emoji} ${esc(desk.label)} · ${esc(item.source)}</div><h3>${esc(item.title)}</h3>
+        <div class="nw-meta">${[author ? `By ${esc(author)}` : '', item.published ? esc(new Date(item.published).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''].filter(Boolean).join(' · ')}</div>
+        ${img ? `<img class="nw-hero" src="${esc(img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}`;
+      const foot = `<div class="nw-foot"><button class="secondary" type="button" data-nw-close>Close</button>${next ? `<button class="primary" type="button" data-nw-next="${esc(next.id)}">Next: ${esc(next.title.length > 48 ? next.title.slice(0, 46) + '…' : next.title)} ›</button>` : ''}</div>`;
+      NEWS.reading = id;
+      sheet.innerHTML = head(item.image, item.author) + `<div class="nw-text"><p class="muted">Loading the story…</p></div>` + foot;
+      nwWrap.classList.add('open'); sheet.scrollTop = 0; sheet.focus();
+      let r; try { r = await api(`/api/mavae/news/read?id=${encodeURIComponent(id)}`); } catch (err) { r = { blocks: [] }; }
+      if (!nwWrap.classList.contains('open') || NEWS.reading !== id) return;   // moved on meanwhile
+      let body = '', list2 = [];
+      const flush = () => { if (list2.length) { body += `<ul>${list2.join('')}</ul>`; list2 = []; } };
+      for (const b of r.blocks || []) {
+        if (b.type === 'li') { list2.push(`<li>${esc(b.text)}</li>`); continue; }
+        flush();
+        body += b.type === 'h' ? `<h4>${esc(b.text)}</h4>` : b.type === 'quote' ? `<blockquote>${esc(b.text)}</blockquote>` : `<p>${esc(b.text)}</p>`;
+      }
+      flush();
+      if (!body) body = `${item.summary ? `<p>${esc(item.summary)}</p>` : ''}<p class="muted">${esc(item.source)} doesn't share the full story outside its own site, so here's their summary. <a href="${esc(item.link)}" target="_blank" rel="noopener">Read it on ${esc(item.source)}</a>.</p>`;
+      else body += `<p class="muted" style="font-size:.85em">From ${esc(item.source)} · <a href="${esc(r.final_url || item.link)}" target="_blank" rel="noopener">original story</a></p>`;
+      sheet.innerHTML = head(r.image || item.image, r.author || item.author) + `<div class="nw-text">${body}</div>` + foot;
+    }
     async function loadEvents() {
       try { state.data.events = (await api(`/api/calendar/events?start=${iso(new Date())}&end=${iso(addDays(new Date(), 6))}`)).events || []; } catch (_) { state.data.events = []; }
       FILL.agenda();
