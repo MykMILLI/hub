@@ -175,3 +175,21 @@ def test_treadmill_activation_code_is_saved_encrypted(app):
         from app.models import FitnessTreadmill
         assert code.lower() not in (FitnessTreadmill.query.filter_by(member_name='Mykal').first().activation_code_enc or '')
     assert signed_in(app, 'Rachel').get('/api/fitness/treadmill').get_json()['activation_code'] == ''
+
+
+def test_sports_bridge_for_millitop_tv(app, monkeypatch):
+    from app.blueprints import drive_bridge
+    from app.services import sports
+    monkeypatch.setattr(drive_bridge, '_bridge', lambda: ('https://tv.example', 'k' * 30))
+    monkeypatch.setattr(sports, 'games_for', lambda follows, tz_offset_min=0, **k: [{'id': '1', 'state': 'pre', 'tv': ['ION'], 'teams': [], 'tz': tz_offset_min}])
+    monkeypatch.setattr(sports, 'teams', lambda league, http=None: [{'id': '9', 'name': 'New York Liberty', 'abbr': 'NY', 'logo': '', 'color': ''}])
+    c = app.test_client()                                     # no browser session: the key is the credential
+    key = {'x-hub-key': 'k' * 30}
+    assert c.post('/api/bridge/sports', json={'name': 'Mykal'}).status_code == 401
+    assert c.post('/api/bridge/sports', json={'name': 'Nobody'}, headers=key).get_json()['found'] is False
+    assert c.post('/api/bridge/sports', json={'name': 'mykal', 'action': 'follow', 'league': 'wnba', 'team_id': '9', 'team_name': 'New York Liberty'}, headers=key).get_json()['follows'][0]['team_id'] == '9'
+    s = c.post('/api/bridge/sports', json={'name': 'Mykal Smith', 'action': 'scores', 'tz': 300}, headers=key).get_json()
+    assert s['member'] == 'Mykal' and s['games'][0]['tz'] == 300
+    assert signed_in(app, 'Mykal').get('/api/sports/leagues').get_json()['follows'][0]['name'] == 'New York Liberty'   # same list as Fitness
+    t = c.post('/api/bridge/sports', json={'name': 'Mykal', 'action': 'teams', 'league': 'wnba'}, headers=key).get_json()
+    assert t['teams'][0]['following'] is True

@@ -481,3 +481,25 @@ Built: `POST /api/fitness/treadmill/code` saves a 72-hex code Fernet-encrypted (
 
 ## 23. Idea: a Workouts channel in MILLITOP TV (mockup only, Dec 6, 23:10 ET)
 Treadmill control works with the captured code (owner confirmed). Owner asked about a MILLITOP TV "workout channel". Mockup: same canvas, page "MILLITOP TV" (TvHome, TvTreadmill, TvStrength, 1920×1080, MILLITOP theme #0B0C1F / #15172E / #8B5CF6). Shape of a build, if approved: MILLITOP's Hub bridge gains read routes for the roadmap/session/treadmill library (Hub already has them: /api/fitness/roadmap, /session, /treadmill) and write-back of sets/runs; the Flutter TV app gets a Workouts section, a D-pad session player, and a BLE treadmill driver (port of `ifit_ble.js` with flutter_blue_plus, same activation code from `/api/fitness/treadmill`) so the TV box drives the 705 CST; the tablet becomes optional. Nothing built yet.
+
+## 24. In-app exercise how-tos + MILLITOP TV Game Day (Dec 2026)
+
+**How-tos (Hub, commit bba20d8).** No YouTube links anywhere: `app/services/exercise_howto.py` matches an exercise name to
+free-exercise-db (public domain, `app/data/free_exercise_db.json`, licence in `FREE_EXERCISE_DB_LICENSE.md`) and the detail
+sheet / guided session show crossfading start/finish photos, numbered steps, cues and a "Read it to me" button. Photos are
+fetched once from raw.githubusercontent.com and cached by `/fitness/howto-image/<id>/<n>`. Works with a D-pad (no external app).
+
+**Game Day on MILLITOP TV (same teams/scores as the Fitness scoreboards).**
+- Hub: `app/blueprints/sports_bridge.py` — `POST /api/bridge/sports {name, action: scores|leagues|teams|follow, tz, ...}`,
+  keyed with `x-hub-key` (drive_bridge `_keyed`), answered before the sign-in gate. The TV profile name is matched to a
+  FamilyMember (exact name, else a unique first name). Test: `test_sports_bridge_for_millitop_tv`.
+- MILLITOP server: `server/hub-tv-routes-sports.mjs` — `POST /api/device/sports` (Bearer mtv_ device credential), only for
+  `HOME_HOUSEHOLD` (app-access.mjs); scores cached 45 s per name+tz; forwards to `HOMEHUB_PUBLIC_URL`. Test file alongside (3 pass).
+  Registered in `index.mjs`; in the deploy list.
+- Flutter: `lib/services/sports_service.dart` (models, calls, and `matchBroadcasts` — a Dart port of tv.py's matcher with the
+  Cleveland, OH stations), `lib/widgets/sports_scoreboards.dart` (home-screen "Game Day" strip, focusable tiles, refresh 60 s,
+  hidden when the profile follows no teams or the household has no Hub), `lib/screens/sports_schedule_screen.dart` (Live, Coming
+  up, Final + "My teams" picker). Home (`main.dart` `_LauncherState`): strip under the search bar in TV and non-TV layouts;
+  OK on a game opens `LiveTvScreen(sportsGame:)`, which matches channels after loading and lists the options. Live TV app bar
+  has a "Sports schedule" button (`_openSportsSchedule`, `_channelForGame`). `/api/device/sports` added to `postDevice`'s allowlist.
+- Not compiled here (no Flutter SDK in the agent's shells): the user builds the app.
