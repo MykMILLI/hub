@@ -112,7 +112,7 @@
   function videoHtml() {
     if (T.mode === 'scenic') {
       const pick = T.scenic || T.lib?.scenic?.[0]?.id;
-      return pick ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(pick)}?autoplay=1&mute=1&loop=1&playlist=${esc(pick)}&controls=0&modestbranding=1&rel=0" title="Scenic route" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
+      return pick ? `<iframe src="https://www.youtube.com/embed/${esc(pick)}?autoplay=1&mute=1&loop=1&playlist=${esc(pick)}&controls=0&rel=0&playsinline=1&origin=${encodeURIComponent(location.origin)}" title="Scenic route" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
         : '<p class="muted" style="padding:1rem;text-align:center">Add a scenic route below: paste a YouTube link to any treadmill walking or running route video (search YouTube for “treadmill virtual walk 4K”).</p>';
     }
     if (T.mode === 'tv') return '<div id="tmTv" style="width:100%;height:100%;display:grid;place-items:center"><button class="btn" type="button" id="tmPickTv">📺 Pick a channel, movie or show</button></div>';

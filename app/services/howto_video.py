@@ -1,4 +1,4 @@
-"""YouTube form videos for exercise how-tos, played inside Home Hub (youtube-nocookie embed).
+"""YouTube form videos for exercise how-tos, played inside Home Hub (regular youtube.com embed).
 
 The first time an exercise's how-to opens, YouTube's search API (key set by an admin, stored
 encrypted, or YOUTUBE_API_KEY) finds embeddable, safe-search form videos; the pick and the

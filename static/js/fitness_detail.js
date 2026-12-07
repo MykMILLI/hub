@@ -74,8 +74,10 @@
   }
 
   // An in-app demo: a video if the library has one, else the start and finish photos taking turns.
-  // YouTube plays inside the sheet (youtube-nocookie embed): starts muted so it just runs, sound is one tap.
-  const ytFrame = (id, auto) => `<div class="dt-yt"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1&playsinline=1${auto ? '&autoplay=1&mute=1' : ''}" title="How-to video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
+  // YouTube plays inside the sheet. The regular player (not youtube-nocookie) with origin + a referrer:
+  // without them YouTube shows "Sign in to confirm you're not a bot" even when you're signed in.
+  // YouTube plays inside the sheet: starts muted so it just runs, sound is one tap.
+  const ytFrame = (id, auto) => `<div class="dt-yt"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1&origin=${encodeURIComponent(location.origin)}${auto ? '&autoplay=1&mute=1' : ''}" title="How-to video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
   window.FitnessYouTube = { frame: ytFrame };
 
   function ytTools(m) {

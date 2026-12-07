@@ -514,5 +514,5 @@ User wants real videos, just without leaving the app. `app/services/howto_video.
   `GET/POST /api/fitness/youtube-key` (admin only) returns only `{configured, from_env}`, never the key.
 - `GET /api/fitness/howto-video?name=`; `POST {name, url}` (paste your own link, any family member), `{another:true}` (next
   saved result, cycles), `{clear:true}` (forget + search again).
-- Played with `youtube-nocookie.com/embed` (muted autoplay in the sheet; in the guided session the video is found when "How to
+- Played with the regular `youtube.com/embed` player + `origin` + `referrerpolicy=strict-origin-when-cross-origin` (nocookie triggered "confirm you are not a bot") (muted autoplay in the sheet; in the guided session the video is found when "How to
   do it" is opened). Photos and steps still show when there's no video. Test: `test_youtube_howto_videos_play_in_the_app`.
