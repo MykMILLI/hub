@@ -56,7 +56,7 @@ vm.createContext(ctx); vm.runInContext(fs.readFileSync(require('path').join(__di
   const ro=new ctx.window.IFitTreadmill();
   const info2=await ro.connect();
   assert.equal(info2.controllable,false);
-  assert.equal(seen.filter(x=>typeof x==='string').length,45);       // every code was tried
+  assert.equal(seen.filter(x=>typeof x==='string').length,46);       // every code was tried
   await assert.rejects(()=>ro.setSpeed(4),/read-only/);
   assert.ok(/no activation code accepted/.test(ro.diagnostics()));
   // Your own code (captured from the iFit app) is tried before the list.

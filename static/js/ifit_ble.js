@@ -25,6 +25,7 @@
   };
   // Activation codes: all of ianchi/ifit's codes.csv, the 705 CST's first, then other ProForm consoles.
   const CODES = [
+    ["0400582cf2ce9c784e2af0d4ba9674705622081ce2feccc8dedaa0a4aaa6a4e060020000", "proform_treadmill_705_cst (2015 console, firmware 0.1.12132015)"],   // captured from the iFit app, Dec 6 2026
     ["04009624a83aca68fc862ecc50f29250f49e26f4982afab84c16de9c20e2a2a080020000", "proform_treadmill_705_cst"],
     ["040041587d90b1d0f5284178adc0f1207588c1185d90d1105588c1386da0114080020000", "proform_treadmill_705_cst_V80_44"],
     ["040036a4087aea68dc46ce4cb032b250d45ec674f86a1ab82cd67e1c8022c2a080020000", "proform_505_cst_80_44;proform_595i_proshox2;proform_proshox2"],
