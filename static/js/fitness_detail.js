@@ -28,6 +28,14 @@
   .dt-row span:first-child { color: #94a3b8; }
   .dt-row span:last-child { text-align: right; font-weight: 700; }
   .dt-media { margin: .7rem 0; border-radius: .9rem; overflow: hidden; background: #fff; display: grid; place-items: center; }
+  .dt-frames { position: relative; width: 100%; aspect-ratio: 4/3; max-height: 18rem; background: #fff; }
+  .dt-frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .dt-frames img.b { animation: dtFlip 2.4s ease-in-out infinite; }
+  .dt-frames .lab { position: absolute; left: .5rem; bottom: .5rem; background: rgba(15,23,42,.75); color: #fff; font-size: .72rem; font-weight: 700; padding: .15rem .45rem; border-radius: .4rem; }
+  @keyframes dtFlip { 0%, 40% { opacity: 0; } 50%, 90% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .dt-frames img.b { animation: none; opacity: 0; } }
+  .dt-steps { margin: .3rem 0 0; padding-left: 1.2rem; font-size: .88rem; line-height: 1.55; }
+  .dt-steps li { margin-bottom: .25rem; }
   .dt-media img, .dt-media video { width: 100%; max-height: 18rem; object-fit: contain; display: block; }
   .dt-links { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
   .dt-note { color: #64748b; font-size: .75rem; margin-top: .8rem; }
@@ -56,6 +64,15 @@
     const s = base === 'duration' ? dur(Math.abs(v)) : num(Math.abs(v), Math.abs(v) < 10 && !Number.isInteger(v) ? 1 : 0);
     const sign = signed ? (v > 0 ? '+' : v < 0 ? '−' : '') : (v < 0 ? '−' : '');
     return `${sign}${s}${base === 'duration' || !unit ? '' : ` <small>${esc(unit)}</small>`}`;
+  }
+
+  // An in-app demo: a video if the library has one, else the start and finish photos taking turns.
+  function demo(d) {
+    const m = d.media || {};
+    if (m.video) return `<div class="dt-media"><video src="${esc(m.video)}" controls playsinline loop muted autoplay ${m.image || m.frames?.[0] ? `poster="${esc(m.image || m.frames[0])}"` : ''}></video></div>`;
+    if (m.frames?.length === 2) return `<div class="dt-media"><div class="dt-frames" role="img" aria-label="${esc(d.title)}: start and finish positions"><img src="${esc(m.frames[0])}" alt=""><img class="b" src="${esc(m.frames[1])}" alt=""><span class="lab">start ⇄ finish</span></div></div>`;
+    const one = m.image || m.frames?.[0];
+    return one ? `<div class="dt-media"><img src="${esc(one)}" alt="${esc(d.title)}"></div>` : '';
   }
 
   function chart(d) {
@@ -101,13 +118,18 @@
     const timeless = !d.series?.length && !d.stack;
     $('dtBody').innerHTML = `<div class="dt-head"><h3>${d.icon || ''} ${esc(d.title)}</h3>${timeless ? '' : `<div class="dt-period">${[7, 30, 90].map((n) => `<button type="button" data-days="${n}" class="${st.days === n ? 'on' : ''}">${n} days</button>`).join('')}</div>`}</div>
       ${chart(d)}
-      ${d.media && (d.media.video || d.media.image) ? `<div class="dt-media">${d.media.video ? `<video src="${esc(d.media.video)}" controls playsinline loop muted autoplay ${d.media.image ? `poster="${esc(d.media.image)}"` : ''}></video>` : `<img src="${esc(d.media.image)}" alt="${esc(d.title)}">`}</div>` : ''}
+      ${demo(d)}
+      ${d.steps?.length ? `<div class="dt-sec"><h4>How to do it</h4><ol class="dt-steps">${d.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>` : ''}
+      ${d.cues?.length ? `<div class="dt-sec"><h4>Coach Mavae's cues</h4><ul class="dt-steps">${d.cues.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+      ${d.say ? `<div class="dt-links"><button class="btn sm" type="button" data-say>🔊 Read it to me</button></div>` : ''}
       ${d.stats?.length ? `<div class="dt-stats">${d.stats.map(([l, v, f]) => `<div><small>${esc(l)}</small><b>${show(v, f || d.fmt, f === 'count' && d.fmt !== 'duration' ? d.unit : '')}</b></div>`).join('')}</div>` : ''}
       ${d.about ? `<div class="dt-about">${esc(d.about)}</div>` : ''}
       ${(d.sections || []).map((s) => `<div class="dt-sec"><h4>${esc(s.title)}</h4>${s.rows.map(([a, b]) => `<div class="dt-row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`).join('')}
       ${(d.links || []).length ? `<div class="dt-links">${d.links.map((l) => `<a class="btn go sm" href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none">${esc(l.label)}</a>`).join('')}</div>` : ''}
       ${d.credit ? `<p class="dt-note">${esc(d.credit)}</p>` : ''}
       ${d.about ? `<p class="dt-note">${esc(d.disclaimer || '')}</p>` : ''}`;
+    const sayBtn = $('dtBody').querySelector('[data-say]');
+    if (sayBtn) sayBtn.onclick = () => { if (window.Mavae?.say) window.Mavae.say(d.say); else if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.say)); };   // asked for, so it speaks even with workout voice off
     const ask = d.ask || `Look at my ${d.title.toLowerCase()} for the last ${st.days} days. What should I do?`;
     $('dtFoot').innerHTML = d.title ? `<button class="btn hot" type="button" data-ask="${esc(ask)}">💬 Ask Coach Mavae about this</button>` : '';
   }

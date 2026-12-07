@@ -515,6 +515,18 @@ def fitness_exercise_image(eid: int):
     return send_from_directory(exercise_library.image_dir(current_app), e.image_file, max_age=7 * 86400)
 
 
+@main_bp.route('/fitness/howto-image/<ex_id>/<int:n>')
+def fitness_howto_image(ex_id: str, n: int):
+    """Start (0) and finish (1) photos for the in-app how-tos (free-exercise-db, cached on first use)."""
+    from ..services import exercise_howto
+    if not _viewer():
+        return ('', 404)
+    path = exercise_howto.image_path(os.path.join(exercise_library.image_dir(current_app), 'howto'), ex_id, n)
+    if not path:
+        return ('', 404)
+    return send_from_directory(os.path.dirname(path), os.path.basename(path), max_age=30 * 86400)
+
+
 @main_bp.route('/api/fitness/library', methods=['GET', 'POST'])
 def api_fitness_library():
     member, denied = _whose(None)

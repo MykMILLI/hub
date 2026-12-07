@@ -385,7 +385,7 @@ def test_profile_asks_where_you_train_and_mavae_knows_the_equipment(app):
     assert 'home and at a gym' in text and 'Pull-up bar' in text and 'Cable machine' in text
 
 
-def test_exercise_how_to_has_a_video_and_a_watch_link(app):
+def test_exercise_how_to_plays_in_the_app(app):
     from app.models import FitnessExercise
     with app.app_context():
         db.session.add(FitnessExercise(uuid='g1', name='Goblet squat', category='Legs', muscles='Quads', equipment='Dumbbell',
@@ -394,9 +394,11 @@ def test_exercise_how_to_has_a_video_and_a_watch_link(app):
     c = signed_in(app, 'Mykal')
     d = c.get('/api/fitness/detail?metric=howto:Goblet squat').get_json()
     assert d['ok'] and d['media']['video'] == 'https://wger.de/media/v.mp4'
-    assert any('youtube.com' in link['url'] for link in d['links'])
+    assert d['links'] == []                                                           # nothing sends you off to YouTube (TV remotes)
+    assert d['steps'] and d['media']['frames'] == ['/fitness/howto-image/Goblet_Squat/0', '/fitness/howto-image/Goblet_Squat/1']
+    assert 'Step 1' in d['say']
     unknown = c.get('/api/fitness/detail?metric=howto:Zercher carry').get_json()
-    assert unknown['ok'] and unknown['links']                                         # always a way to see it done
+    assert unknown['ok'] and unknown['links'] == [] and unknown['about']             # still a way to learn it, in the app
 
 
 def test_live_tv_says_to_update_millitop_when_the_route_is_missing(app, monkeypatch):
@@ -580,3 +582,24 @@ def test_movies_shows_and_playlists_from_millitop(app, monkeypatch):
     items = lists[0]['items']
     assert [i['kind'] for i in items] == ['movie', 'series'] and items[1]['show'] == shows[0]['key']   # the unplayable one is left out
     assert c.get(f"/api/tv/watch/{items[0]['key']}").get_json()['file']
+
+
+
+def test_howto_photos_are_fetched_once_and_cached(app, tmp_path):
+    from app.services import exercise_howto
+    calls = []
+
+    class Http:
+        def get(self, url, **k):
+            calls.append(url)
+
+            class R:
+                status_code = 200
+                content = b'\xff\xd8\xff' + b'0' * 100
+            return R()
+    p1 = exercise_howto.image_path(str(tmp_path), 'Goblet_Squat', 1, http=Http())
+    p2 = exercise_howto.image_path(str(tmp_path), 'Goblet_Squat', 1, http=Http())
+    assert p1 == p2 and len(calls) == 1 and calls[0].endswith('/exercises/Goblet_Squat/1.jpg')
+    assert exercise_howto.image_path(str(tmp_path), '../etc', 0, http=Http()) is None
+    assert exercise_howto.find('Wall push-ups') is None                              # never the wrong photos
+    assert exercise_howto.find('Incline push-ups (hands on bench)')['name'] == 'Incline Push-Up'

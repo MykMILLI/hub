@@ -375,7 +375,6 @@ def detail(member: str, metric: str, days: int) -> dict | None:
             out['sections'].append({'title': 'Sets', 'rows': [[s.get('exercise') or 'Set', ' × '.join(filter(None, [
                 f"{_conv('weight_kg', s['weight_kg'], imperial)[0]} {'lb' if imperial else 'kg'}" if s.get('weight_kg') else '', f"{s['reps']} reps" if s.get('reps') else '']))] for s in sets][:60]})
     elif metric.startswith('howto:'):
-        from urllib.parse import quote_plus
         from ..models import FitnessExercise
         from ..services import exercise_library
         name = metric[6:].strip()[:120]
@@ -394,12 +393,22 @@ def detail(member: str, metric: str, days: int) -> dict | None:
                 rows.append(['Equipment', ex.equipment])
             if ex.name.lower() != name.lower():
                 rows.append(['Closest match in the library', ex.name])
-        query = quote_plus(f'how to do {name} exercise proper form')
-        out.update(title=name, icon='🎥', unit='', series=[], stats=[], media=media,
-                   about=(ex.description if ex and ex.description else "Here's a quick way to learn it: watch a short demo below, start light, and move slowly until the form feels natural."),
-                   links=[{'label': '▶ Watch how-to videos', 'url': f'https://www.youtube.com/results?search_query={query}'}],
+        # Everything plays here (no links out): it has to work with a TV remote too.
+        from ..services import exercise_howto
+        from ..services import training as tr
+        how = exercise_howto.howto(name) or (exercise_howto.howto(ex.name) if ex else None)
+        cues = tr.cues_for(name)[1]
+        media['frames'] = how['frames'] if how else []
+        steps = (how or {}).get('steps') or []
+        credits = [c for c in [f"Exercise library from wger.de ({ex.license or 'CC-BY-SA 4.0'})" if ex and (ex.video_url or ex.image_file) else '',
+                               how['credit'] if how else ''] if c]
+        out.update(title=name, icon='🎥', unit='', series=[], stats=[], media=media, steps=steps, cues=cues,
+                   about=(ex.description if ex and ex.description and not steps else '' if steps else
+                          "No demo for this one yet. Follow the form cues, start light and move slowly until it feels natural, or ask Coach Mavae for a walkthrough."),
+                   links=[],
+                   say=' '.join([f'{name}.'] + [f'Step {i + 1}. {t}' for i, t in enumerate(steps[:6])] + (['Remember:'] + cues if cues else [])),
                    ask=f'How do I do {name} with good form? Any easier or harder versions?',
-                   credit=(f"Exercise library from wger.de ({ex.license or 'CC-BY-SA 4.0'})" if ex else ''),
+                   credit=' · '.join(credits),
                    disclaimer='Stop if anything hurts (sharp pain, not effort). Ask Coach Mavae for an easier version.')
         if rows:
             out['sections'].append({'title': 'About this exercise', 'rows': rows})

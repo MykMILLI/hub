@@ -100,6 +100,10 @@
   .ss-timed .t { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 4.5rem; }
   .ss-acts { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .5rem; }
   .ss-media { margin-top: .5rem; }
+  .ss-frames { position: relative; width: min(100%, 22rem); aspect-ratio: 4/3; background: #fff; border-radius: .6rem; overflow: hidden; }
+  .ss-frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .ss-frames img.b { animation: ssFlip 2.4s ease-in-out infinite; }
+  @keyframes ssFlip { 0%, 40% { opacity: 0; } 50%, 90% { opacity: 1; } 100% { opacity: 0; } }
   .ss-media video, .ss-media img { max-width: 100%; max-height: 14rem; border-radius: .6rem; background: #000; }
   .ss-rest { position: fixed; inset: auto 0 0 0; z-index: 2000; background: #140f2b; border-top: 1px solid rgba(139,92,246,.5); padding: .9rem 1rem 1.1rem; box-shadow: 0 -10px 30px rgba(0,0,0,.5); display: grid; gap: .35rem; justify-items: center; text-align: center; }
   .ss-rest[hidden] { display: none; }
@@ -266,8 +270,10 @@
 
   function blockHtml(b, i) {
     const cues = b.cues?.length ? `<ul class="ss-cues">${b.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
-    const media = b.video || b.image ? `<details class="ss-media"><summary class="muted" style="cursor:pointer">▶ Demo</summary>${b.video ? `<video src="${esc(b.video)}" controls muted playsinline preload="none"></video>` : `<img src="${esc(b.image)}" alt="">`}</details>`
-      : (window.FitnessHowto ? `<div class="ss-acts">${window.FitnessHowto(b.name)}</div>` : '');
+    const shot = b.video ? `<video src="${esc(b.video)}" controls muted playsinline loop preload="none"></video>`
+      : b.frames?.length === 2 ? `<div class="ss-frames" role="img" aria-label="Start and finish positions"><img src="${esc(b.frames[0])}" alt="" loading="lazy"><img class="b" src="${esc(b.frames[1])}" alt="" loading="lazy"></div>`
+        : b.image || b.frames?.[0] ? `<img src="${esc(b.image || b.frames[0])}" alt="" loading="lazy">` : '';
+    const media = shot || b.steps?.length ? `<details class="ss-media"><summary class="muted" style="cursor:pointer">▶ How to do it</summary>${shot}${b.steps?.length ? `<ol class="ss-cues">${b.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</details>` : '';
     if (b.type === 'timed') {
       const sec = SS.timed[i]?.left ?? b.seconds;
       return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${/warm/i.test(b.name) ? 'WARM-UP' : /cool/i.test(b.name) ? 'COOL-DOWN' : b.pattern === 'core' ? 'HOLD' : 'CARDIO'}</div>
