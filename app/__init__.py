@@ -768,6 +768,26 @@ def create_app(test_config: dict | None = None):
             return 'Access denied by permission scheme', 403
         return redirect(url_for('main.index'))
 
+    _asset_hashes: dict = {}
+
+    def asset_url(filename: str) -> str:
+        """/static/<filename>?v=<content hash>: a new address whenever the file changes, so
+        browsers and the offline cache (sw.js) can't keep running an old copy."""
+        import hashlib
+        path = os.path.join(app.static_folder, filename)
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return url_for('static', filename=filename)
+        hit = _asset_hashes.get(filename)
+        if not hit or hit[0] != mtime:
+            with open(path, 'rb') as fh:
+                hit = (mtime, hashlib.sha1(fh.read()).hexdigest()[:10])
+            _asset_hashes[filename] = hit
+        return url_for('static', filename=filename, v=hit[1])
+
+    app.jinja_env.globals['asset_url'] = asset_url
+
     @app.context_processor
     def inject_auth_state():
         from .utils import get_member_avatar_map

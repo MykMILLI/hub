@@ -9,6 +9,7 @@ main_bp = Blueprint('main', __name__)
 
 # Default SW cache version; can be overridden by env SW_CACHE_VERSION or git tag
 DEFAULT_SW_CACHE_VERSION = "1"
+_STARTED = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
 
 
 @main_bp.route('/healthz')
@@ -66,8 +67,10 @@ def service_worker():
                         version = version[1:]
             except Exception:
                 version = None
-        if not version:
-            version = DEFAULT_SW_CACHE_VERSION
+        if not version or version in ('dev', DEFAULT_SW_CACHE_VERSION):
+            # No real version (the Docker image defaults to "dev"): the start time of this server, so
+            # every deploy gets a fresh cache and the old one is deleted on activate.
+            version = f"{version or 'dev'}-{_STARTED}"
 
         sw_js = r"""
         const CACHE_NAME = 'homehub-v__VERSION__';
@@ -168,7 +171,18 @@ def service_worker():
             return;
           }
 
-          // Same-origin: stale-while-revalidate
+          // Scripts and styles: network first, so an update shows up on the next load; the cache is for offline.
+          if (url.origin === location.origin && /\.(js|css)$/.test(url.pathname)) {
+            event.respondWith(
+              fetch(req).then(networkRes => {
+                if (networkRes.ok) { const clone = networkRes.clone(); caches.open(CACHE_NAME).then(cache => cache.put(req, clone)); }
+                return networkRes;
+              }).catch(() => caches.match(req))
+            );
+            return;
+          }
+
+          // Other same-origin files (images, fonts): stale-while-revalidate
           if (url.origin === location.origin) {
             event.respondWith(
               caches.match(req).then(cached => {

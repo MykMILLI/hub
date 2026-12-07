@@ -152,3 +152,14 @@ def test_trainer_routes_need_sign_in_and_respect_kids(app):
     c = app.test_client()
     assert c.get('/api/fitness/roadmap').status_code == 401
     assert signed_in(app, 'Avery').get('/api/fitness/roadmap?member=Mykal').status_code == 403
+
+
+def test_scripts_are_never_served_stale_after_a_deploy(app, monkeypatch):
+    """Dec 6: the offline cache kept running the old treadmill script after a deploy."""
+    page = signed_in(app, 'Mykal').get('/fitness').get_data(as_text=True)
+    assert '/static/js/ifit_ble.js?v=' in page and '/static/js/fitness_treadmill.js?v=' in page
+    monkeypatch.setenv('SW_CACHE_VERSION', 'dev')            # what the Docker image sets
+    sw = app.test_client().get('/sw.js').get_data(as_text=True)
+    assert '(js|css)' in sw                                  # scripts and styles: network first
+    from app.blueprints import _STARTED
+    assert _STARTED in sw                                     # a fresh cache name for every server start
