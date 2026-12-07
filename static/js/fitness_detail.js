@@ -28,6 +28,13 @@
   .dt-row span:first-child { color: #94a3b8; }
   .dt-row span:last-child { text-align: right; font-weight: 700; }
   .dt-media { margin: .7rem 0; border-radius: .9rem; overflow: hidden; background: #fff; display: grid; place-items: center; }
+  .dt-yt { margin: .7rem 0 .3rem; border-radius: .9rem; overflow: hidden; background: #000; aspect-ratio: 16/9; }
+  .dt-yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .dt-ytbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .5rem; }
+  .dt-ytbar small { flex: 1 1 12rem; color: #94a3b8; }
+  .dt-ytform { display: flex; gap: .4rem; margin: .3rem 0 .6rem; }
+  .dt-ytform input { flex: 1; min-width: 0; background: #0b1020; border: 1px solid rgba(148,163,184,.25); color: #f8fafc; border-radius: .5rem; padding: .45rem .55rem; font: inherit; }
+  .dt-ytsetup { background: #0f1424; border-radius: .7rem; padding: .6rem .75rem; margin: .5rem 0; font-size: .85rem; color: #cbd5e1; }
   .dt-frames { position: relative; width: 100%; aspect-ratio: 4/3; max-height: 18rem; background: #fff; }
   .dt-frames img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .dt-frames img.b { animation: dtFlip 2.4s ease-in-out infinite; }
@@ -67,12 +74,29 @@
   }
 
   // An in-app demo: a video if the library has one, else the start and finish photos taking turns.
+  // YouTube plays inside the sheet (youtube-nocookie embed): starts muted so it just runs, sound is one tap.
+  const ytFrame = (id, auto) => `<div class="dt-yt"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1&playsinline=1${auto ? '&autoplay=1&mute=1' : ''}" title="How-to video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
+  window.FitnessYouTube = { frame: ytFrame };
+
+  function ytTools(m) {
+    if (!m.youtube_name) return '';
+    const v = m.youtube;
+    return `<div class="dt-ytbar">${v ? `<small>${v.title ? `${esc(v.title)}${v.channel ? ` · ${esc(v.channel)}` : ''}` : 'Video picked by the family'}</small>` : ''}
+        ${v?.more ? '<button class="btn sm" type="button" data-ytnext>↻ Another video</button>' : ''}
+        <button class="btn sm" type="button" data-ytpaste>${v ? 'Use a different video' : '＋ Add a YouTube video'}</button></div>
+      <form class="dt-ytform" data-ytform hidden><input type="url" inputmode="url" placeholder="Paste a YouTube link" aria-label="YouTube link" required><button class="btn go sm" type="submit">Save</button></form>
+      ${m.youtube_setup ? `<form class="dt-ytsetup" data-ytkey><b>Find form videos automatically</b><br>Paste a free YouTube Data API key (Google Cloud console → APIs &amp; Services → enable “YouTube Data API v3” → Credentials → Create API key). It's stored encrypted on the Hub and never sent to anyone's browser.
+        <div class="dt-ytform" style="margin-bottom:0"><input type="password" autocomplete="off" placeholder="YouTube API key" aria-label="YouTube API key" required><button class="btn go sm" type="submit">Save key</button></div></form>` : ''}`;
+  }
+
   function demo(d) {
     const m = d.media || {};
-    if (m.video) return `<div class="dt-media"><video src="${esc(m.video)}" controls playsinline loop muted autoplay ${m.image || m.frames?.[0] ? `poster="${esc(m.image || m.frames[0])}"` : ''}></video></div>`;
-    if (m.frames?.length === 2) return `<div class="dt-media"><div class="dt-frames" role="img" aria-label="${esc(d.title)}: start and finish positions"><img src="${esc(m.frames[0])}" alt=""><img class="b" src="${esc(m.frames[1])}" alt=""><span class="lab">start ⇄ finish</span></div></div>`;
+    if (m.youtube) return ytFrame(m.youtube.id, true) + ytTools(m);
+    const tools = ytTools(m);
+    if (m.video) return tools + `<div class="dt-media"><video src="${esc(m.video)}" controls playsinline loop muted autoplay ${m.image || m.frames?.[0] ? `poster="${esc(m.image || m.frames[0])}"` : ''}></video></div>`;
+    if (m.frames?.length === 2) return tools + `<div class="dt-media"><div class="dt-frames" role="img" aria-label="${esc(d.title)}: start and finish positions"><img src="${esc(m.frames[0])}" alt=""><img class="b" src="${esc(m.frames[1])}" alt=""><span class="lab">start ⇄ finish</span></div></div>`;
     const one = m.image || m.frames?.[0];
-    return one ? `<div class="dt-media"><img src="${esc(one)}" alt="${esc(d.title)}"></div>` : '';
+    return tools + (one ? `<div class="dt-media"><img src="${esc(one)}" alt="${esc(d.title)}"></div>` : '');
   }
 
   function chart(d) {
@@ -128,6 +152,16 @@
       ${(d.links || []).length ? `<div class="dt-links">${d.links.map((l) => `<a class="btn go sm" href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none">${esc(l.label)}</a>`).join('')}</div>` : ''}
       ${d.credit ? `<p class="dt-note">${esc(d.credit)}</p>` : ''}
       ${d.about ? `<p class="dt-note">${esc(d.disclaimer || '')}</p>` : ''}`;
+    const body = $('dtBody'), ytName = d.media?.youtube_name;
+    const ytPost = async (b) => { try { await api('/api/fitness/howto-video', { method: 'POST', body: JSON.stringify({ name: ytName, ...b }) }); load(); } catch (err) { toast(err.message); } };
+    body.querySelector('[data-ytnext]')?.addEventListener('click', () => ytPost({ another: true }));
+    body.querySelector('[data-ytpaste]')?.addEventListener('click', () => { const f = body.querySelector('[data-ytform]'); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); });
+    body.querySelector('[data-ytform]')?.addEventListener('submit', (e) => { e.preventDefault(); ytPost({ url: e.target.querySelector('input').value }); });
+    body.querySelector('[data-ytkey]')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = e.target.querySelector('input');
+      try { await api('/api/fitness/youtube-key', { method: 'POST', body: JSON.stringify({ key: input.value.trim() }) }); input.value = ''; toast('Saved. Finding a video…'); load(); } catch (err) { toast(err.message); }
+    });
     const sayBtn = $('dtBody').querySelector('[data-say]');
     if (sayBtn) sayBtn.onclick = () => { if (window.Mavae?.say) window.Mavae.say(d.say); else if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.say)); };   // asked for, so it speaks even with workout voice off
     const ask = d.ask || `Look at my ${d.title.toLowerCase()} for the last ${st.days} days. What should I do?`;

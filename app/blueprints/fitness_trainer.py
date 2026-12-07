@@ -240,11 +240,12 @@ def api_fitness_roadmap():
 # ---------------------------------------------------------------- the guided session
 def _media(name: str) -> dict:
     """The in-app demo for a move: the library's video, the start/finish photos and the steps."""
-    from ..services import exercise_howto
+    from ..services import exercise_howto, howto_video
     row = FitnessExercise.query.filter(db.func.lower(FitnessExercise.name) == (name or '').strip().lower()).first()
     how = exercise_howto.howto(name) or {}
     return {'video': (row.video_url or '') if row else '', 'image': (f'/fitness/exercise-image/{row.id}' if row and row.image_file else ''),
-            'frames': how.get('frames') or [], 'steps': how.get('steps') or []}
+            'frames': how.get('frames') or [], 'steps': how.get('steps') or [],
+            'youtube': howto_video.video_for(name, search_now=False)}   # saved ones only; the session asks for the rest when opened
 
 
 def session_plan(member: str, title: str, kind: str, exercises: list) -> dict:

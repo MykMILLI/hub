@@ -268,12 +268,24 @@
     markCurrent();
   }
 
+  // Opening "How to do it" finds a YouTube form video the first time (then it's saved for everyone).
+  document.addEventListener('toggle', async (e) => {
+    const box = e.target;
+    if (!box.matches?.('details[data-ythow]') || !box.open || !box.dataset.ythow) return;
+    const name = box.dataset.ythow; box.removeAttribute('data-ythow');
+    try {
+      const r = await api(`/api/fitness/howto-video?name=${encodeURIComponent(name)}`);
+      if (r.video && window.FitnessYouTube) box.querySelector('summary').insertAdjacentHTML('afterend', window.FitnessYouTube.frame(r.video.id, false));
+    } catch (_) { /* photos and steps are still there */ }
+  }, true);
+
   function blockHtml(b, i) {
     const cues = b.cues?.length ? `<ul class="ss-cues">${b.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
-    const shot = b.video ? `<video src="${esc(b.video)}" controls muted playsinline loop preload="none"></video>`
+    const yt = (id) => window.FitnessYouTube ? window.FitnessYouTube.frame(id, false) : '';
+    const shot = b.youtube ? yt(b.youtube.id) : b.video ? `<video src="${esc(b.video)}" controls muted playsinline loop preload="none"></video>`
       : b.frames?.length === 2 ? `<div class="ss-frames" role="img" aria-label="Start and finish positions"><img src="${esc(b.frames[0])}" alt="" loading="lazy"><img class="b" src="${esc(b.frames[1])}" alt="" loading="lazy"></div>`
         : b.image || b.frames?.[0] ? `<img src="${esc(b.image || b.frames[0])}" alt="" loading="lazy">` : '';
-    const media = shot || b.steps?.length ? `<details class="ss-media"><summary class="muted" style="cursor:pointer">▶ How to do it</summary>${shot}${b.steps?.length ? `<ol class="ss-cues">${b.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</details>` : '';
+    const media = shot || b.steps?.length ? `<details class="ss-media"${b.youtube ? '' : ` data-ythow="${esc(b.name || '')}"`}><summary class="muted" style="cursor:pointer">▶ How to do it</summary>${shot}${b.steps?.length ? `<ol class="ss-cues">${b.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</details>` : '';
     if (b.type === 'timed') {
       const sec = SS.timed[i]?.left ?? b.seconds;
       return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${/warm/i.test(b.name) ? 'WARM-UP' : /cool/i.test(b.name) ? 'COOL-DOWN' : b.pattern === 'core' ? 'HOLD' : 'CARDIO'}</div>

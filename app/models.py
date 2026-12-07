@@ -1878,3 +1878,26 @@ class FitnessPhoto(db.Model):
     filename = db.Column(db.String(200), nullable=False)
     caption = db.Column(db.String(120))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FitnessHowtoVideo(db.Model):
+    """The YouTube form video shown on an exercise's how-to (shared by the family)."""
+    id = db.Column(db.Integer, primary_key=True)
+    name_key = db.Column(db.String(150), unique=True, index=True, nullable=False)
+    video_id = db.Column(db.String(11), default='')
+    title = db.Column(db.String(200), default='')
+    channel = db.Column(db.String(120), default='')
+    candidates_json = db.Column(db.Text)                 # other search results, for "Another video"
+    source = db.Column(db.String(10), default='auto')    # auto | picked
+    chosen_by = db.Column(db.String(128))
+    checked_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FitnessSecret(db.Model):
+    """Server-only secrets for Fitness (e.g. the YouTube API key), Fernet-encrypted; never sent to a browser."""
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(60), unique=True, nullable=False)
+    value_enc = db.Column(db.Text)
+    updated_by = db.Column(db.String(128))
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -603,3 +603,49 @@ def test_howto_photos_are_fetched_once_and_cached(app, tmp_path):
     assert exercise_howto.image_path(str(tmp_path), '../etc', 0, http=Http()) is None
     assert exercise_howto.find('Wall push-ups') is None                              # never the wrong photos
     assert exercise_howto.find('Incline push-ups (hands on bench)')['name'] == 'Incline Push-Up'
+
+
+def test_youtube_howto_videos_play_in_the_app(app, monkeypatch):
+    from app.models import FitnessSecret
+    from app.services import howto_video as hv
+    monkeypatch.delenv('YOUTUBE_API_KEY', raising=False)
+    calls = []
+
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {'items': [{'id': {'videoId': f'vid{n}AAAAAAA'[:11]}, 'snippet': {'title': f'Goblet squat &amp; form {n}', 'channelTitle': 'Coach'}} for n in range(3)]}
+
+    class Http:
+        @staticmethod
+        def get(url, params=None, timeout=None):
+            calls.append(params)
+            return Resp()
+    monkeypatch.setattr(hv, 'requests', Http)
+    monkeypatch.setattr(hv.search, '__defaults__', (Http,))
+    monkeypatch.setattr(hv.video_for, '__defaults__', (True, Http, None))
+
+    member, admin = signed_in(app, 'Melody'), signed_in(app, 'Rachel')
+    d = member.get('/api/fitness/detail?metric=howto:Goblet squat').get_json()
+    assert d['media']['youtube'] is None and d['media']['youtube_setup'] is False and not calls      # no key: no search
+    assert admin.get('/api/fitness/detail?metric=howto:Goblet squat').get_json()['media']['youtube_setup'] is True
+    assert member.post('/api/fitness/youtube-key', json={'key': 'A' * 39}).status_code == 403
+    key = 'AIza' + 'b' * 35
+    r = admin.post('/api/fitness/youtube-key', json={'key': key}).get_json()
+    assert r == {'ok': True, 'configured': True, 'from_env': False} and key not in json.dumps(r)
+    with app.app_context():
+        assert key not in FitnessSecret.query.first().value_enc                    # stored encrypted
+
+    v = member.get('/api/fitness/detail?metric=howto:Goblet squat').get_json()['media']['youtube']
+    assert v['id'] == 'vid0AAAAAAA' and v['title'] == 'Goblet squat & form 0' and v['more'] == 2
+    assert calls[0]['safeSearch'] == 'strict' and calls[0]['videoEmbeddable'] == 'true' and calls[0]['key'] == key
+    member.get('/api/fitness/howto-video?name=goblet  SQUAT')
+    assert len(calls) == 1                                                        # saved: no second search
+
+    nxt = member.post('/api/fitness/howto-video', json={'name': 'Goblet squat', 'another': True}).get_json()['video']
+    assert nxt['id'] == 'vid1AAAAAAA'
+    mine = member.post('/api/fitness/howto-video', json={'name': 'Goblet squat', 'url': 'https://youtu.be/dQw4w9WgXcQ?t=3'}).get_json()['video']
+    assert mine['id'] == 'dQw4w9WgXcQ' and mine['source'] == 'picked'
+    assert member.post('/api/fitness/howto-video', json={'name': 'Goblet squat', 'url': 'https://evil.example/x'}).status_code == 400
+    assert hv.video_id('https://www.youtube.com/watch?feature=x&v=dQw4w9WgXcQ') == 'dQw4w9WgXcQ'

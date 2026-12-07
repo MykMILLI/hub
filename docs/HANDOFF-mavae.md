@@ -503,3 +503,16 @@ fetched once from raw.githubusercontent.com and cached by `/fitness/howto-image/
   OK on a game opens `LiveTvScreen(sportsGame:)`, which matches channels after loading and lists the options. Live TV app bar
   has a "Sports schedule" button (`_openSportsSchedule`, `_channelForGame`). `/api/device/sports` added to `postDevice`'s allowlist.
 - Not compiled here (no Flutter SDK in the agent's shells): the user builds the app.
+
+## 25. YouTube form videos inside the how-to (Dec 6, 23:55 ET)
+
+User wants real videos, just without leaving the app. `app/services/howto_video.py` + `app/blueprints/fitness_videos.py`:
+- `FitnessHowtoVideo` (one row per normalised exercise name, shared by the family): chosen video, title/channel, runners-up.
+- First open of a how-to searches YouTube Data API v3 (`safeSearch=strict`, `videoEmbeddable=true`, 6 results, 100 quota
+  units) and saves the result; misses retry after 7 days; API errors aren't saved. Later opens are free.
+- Key: `YOUTUBE_API_KEY` env, else an admin pastes it into the how-to sheet → `FitnessSecret` (Fernet, `_chat_cipher`).
+  `GET/POST /api/fitness/youtube-key` (admin only) returns only `{configured, from_env}`, never the key.
+- `GET /api/fitness/howto-video?name=`; `POST {name, url}` (paste your own link, any family member), `{another:true}` (next
+  saved result, cycles), `{clear:true}` (forget + search again).
+- Played with `youtube-nocookie.com/embed` (muted autoplay in the sheet; in the guided session the video is found when "How to
+  do it" is opened). Photos and steps still show when there's no video. Test: `test_youtube_howto_videos_play_in_the_app`.

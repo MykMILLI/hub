@@ -399,6 +399,12 @@ def detail(member: str, metric: str, days: int) -> dict | None:
         how = exercise_howto.howto(name) or (exercise_howto.howto(ex.name) if ex else None)
         cues = tr.cues_for(name)[1]
         media['frames'] = how['frames'] if how else []
+        # A YouTube form video, played right here (found once, then saved for everyone).
+        from ..permissions import is_admin_name
+        from ..services import howto_video
+        media['youtube'] = howto_video.video_for(name)
+        media['youtube_name'] = name
+        media['youtube_setup'] = not media['youtube'] and not howto_video.key_status()['configured'] and is_admin_name(_viewer())
         steps = (how or {}).get('steps') or []
         credits = [c for c in [f"Exercise library from wger.de ({ex.license or 'CC-BY-SA 4.0'})" if ex and (ex.video_url or ex.image_file) else '',
                                how['credit'] if how else ''] if c]
