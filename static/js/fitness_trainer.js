@@ -65,6 +65,8 @@
   .go-note { font-size: .82rem; color: #c4b5fd; margin: .6rem 0 0; }
   /* the guided session */
   #sessSheet .fx-sheet { max-width: 60rem; }
+  #detailSheet { z-index: 90; }   /* a how-to opened mid-workout sits on top of the session */
+  .ss-blk .howto-btn { margin: .15rem 0 .35rem; font-size: .8rem; padding: .25rem .7rem; }
   .ss-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; align-items: flex-start; }
   .ss-clock { font-size: 2.1rem; font-weight: 800; color: #a3e635; font-variant-numeric: tabular-nums; line-height: 1; }
   .ss-tools { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
@@ -279,6 +281,9 @@
     } catch (_) { /* photos and steps are still there */ }
   }, true);
 
+  // Every move gets a "How to" (video, photos, steps), even before anything is saved for it.
+  const howtoBtn = (name) => name ? `<button type="button" class="howto-btn" data-metric="howto:${esc(name)}" title="How to do ${esc(name)}">🎥 How to do it</button>` : '';
+
   function blockHtml(b, i) {
     const cues = b.cues?.length ? `<ul class="ss-cues">${b.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
     const yt = (id) => window.FitnessYouTube ? window.FitnessYouTube.frame(id, false) : '';
@@ -289,7 +294,7 @@
     if (b.type === 'timed') {
       const sec = SS.timed[i]?.left ?? b.seconds;
       return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${/warm/i.test(b.name) ? 'WARM-UP' : /cool/i.test(b.name) ? 'COOL-DOWN' : b.pattern === 'core' ? 'HOLD' : 'CARDIO'}</div>
-        <h4>${esc(b.name)} <small>${b.sets > 1 ? `${b.sets} × ` : ''}${mmss(b.seconds)}</small></h4>${cues}
+        <h4>${esc(b.name)} <small>${b.sets > 1 ? `${b.sets} × ` : ''}${mmss(b.seconds)}</small></h4>${howtoBtn(b.name)}${cues}
         <div class="ss-timed"><span class="t" data-tleft="${i}">${mmss(sec)}</span><button class="btn go sm" type="button" data-tgo="${i}">${SS.timed[i]?.run ? '⏸ Pause' : '▶ Start'}</button>
         <button class="btn sm" type="button" data-tdone="${i}">✓ Done${b.sets > 1 ? ` (${b.done.length}/${b.sets})` : ''}</button>
         ${b.pattern === 'cardio' ? `<span class="muted" style="font-size:.8rem;display:inline-flex;gap:.3rem;align-items:center">Distance <input type="number" step="0.01" min="0" data-tdist="${i}" aria-label="Distance in miles (optional)" style="width:5rem;background:#0b1020;border:1px solid rgba(148,163,184,.25);color:#f8fafc;border-radius:.5rem;padding:.35rem .45rem"> mi</span>` : ''}</div>${media}</div>`;
@@ -305,7 +310,7 @@
         <button class="ok" type="button" data-setdone>${done ? '✓' : 'Done'}</button></div>`;
     }).join('');
     return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${esc((b.pattern || '').toUpperCase() || 'STRENGTH')}</div>
-      <h4>${esc(b.name)} <small>${b.sets} × ${esc(b.reps)}${b.tempo ? ` · tempo ${esc(b.tempo)}` : ''} · RPE ${b.rpe} · rest ${b.rest_s}s</small></h4>
+      <h4>${esc(b.name)} <small>${b.sets} × ${esc(b.reps)}${b.tempo ? ` · tempo ${esc(b.tempo)}` : ''} · RPE ${b.rpe} · rest ${b.rest_s}s</small></h4>${howtoBtn(b.name)}
       ${b.was ? `<p class="ss-why">⬆ Level up from ${esc(b.was.toLowerCase())}</p>` : ''}${pr.why ? `<p class="ss-why">${esc(pr.why)}</p>` : ''}${pr.last ? `<p class="ss-last">Last time: ${esc(pr.last)}</p>` : ''}
       ${b.note ? `<p class="ss-last">${esc(b.note)}</p>` : ''}${cues}
       <div class="ss-sets">${rows}</div>
