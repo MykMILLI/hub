@@ -578,3 +578,4 @@ Rebuilding the image installed a new plaid-python (unpinned) whose imports fail;
 anyway (the ImportError guard only set PLAID_AVAILABLE) → NameError → gunicorn "Worker failed to boot". Fix: any import
 error disables Plaid with `[PLAID] library could not be loaded (...)` in the log, Home Hub keeps running. TODO: read that
 log line and pin plaid-python in requirements.txt to a version that imports. Test: tests/test_plaid_startup.py.
+Follow-up (user): Plaid is not used — plaid-python removed from requirements and init_app no longer called; money pages show banking as not connected.

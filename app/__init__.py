@@ -508,8 +508,8 @@ def create_app(test_config: dict | None = None):
             print(f"[SYNC LEGACY] Failed to map PhotoWatchFolder rows: {legacy_err}")
 
     # Initialize Plaid service
-    from .plaid_service import plaid_service
-    plaid_service.init_app(app)
+    # Plaid (bank linking) is switched off: it isn't used, and an unpinned plaid-python release
+    # took Home Hub down on Dec 8, 2026. The money pages treat banking as "not connected".
 
     from .blueprints import main_bp
     from .blueprints import money  # noqa: F401
