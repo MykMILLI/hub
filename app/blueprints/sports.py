@@ -48,9 +48,7 @@ def api_sports_teams():
     q = sanitize_text(request.args.get('q') or '').strip().lower()[:60]
     if q:
         teams = [t for t in teams if q in t['name'].lower() or q == t['abbr'].lower()]
-    if league in sp.TENNIS and not q:
-        teams = teams[:100]                      # top 100; search finds the rest of the ranked players
-    return jsonify({'ok': True, 'league': league, 'teams': [t | {'following': t['id'] in mine} for t in teams[:400]],
+    return jsonify({'ok': True, 'league': league, 'teams': [t | {'following': t['id'] in mine} for t in teams],
                     'error': '' if teams or q else f"Couldn't load that league's {'players' if league in sp.TENNIS else 'teams'} right now."})
 
 
@@ -66,9 +64,7 @@ def api_sports_follow():
         return jsonify({'ok': False, 'error': 'Pick a team.'}), 400
     row = SportsFollow.query.filter_by(member_name=viewer, league=league, team_id=team_id).first()
     if data.get('follow', True):
-        if not row:
-            if SportsFollow.query.filter_by(member_name=viewer).count() >= 40:
-                return jsonify({'ok': False, 'error': 'That’s 40 teams already. Unfollow one first.'}), 400
+        if not row:                              # no limit: follow as many teams and players as you like
             logo = str(data.get('logo') or '')
             db.session.add(SportsFollow(member_name=viewer, league=league, team_id=team_id, name=sanitize_text(str(data.get('name') or ''))[:120],
                                         abbr=sanitize_text(str(data.get('abbr') or ''))[:12], logo=logo[:400] if logo.startswith('https://') else ''))

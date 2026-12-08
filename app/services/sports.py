@@ -218,6 +218,7 @@ def games_for(follows: list[dict], now: datetime | None = None, tz_offset_min: i
     for f in follows:
         by_league.setdefault(f['league'], set()).add(str(f['team_id']))
     found: dict[str, dict] = {}
+    missing: list[tuple[str, str]] = []
     for league, ids in by_league.items():
         pool = scoreboard(league, local, http) + scoreboard(league, local - timedelta(days=1), http)
         seen_teams = set()
@@ -225,9 +226,13 @@ def games_for(follows: list[dict], now: datetime | None = None, tz_offset_min: i
             if ids & {t['id'] for t in g['teams']}:
                 found[g['id']] = g
                 seen_teams |= {t['id'] for t in g['teams']}
-        for tid in ids - seen_teams:                      # e.g. an unranked college team
-            for g in team_schedule(league, tid, http):
-                found.setdefault(g['id'], g)
+        missing += [(league, tid) for tid in ids - seen_teams]   # e.g. an unranked college team
+    if missing:                                   # no limit on follows, so look these up side by side
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for games in pool.map(lambda lt: team_schedule(lt[0], lt[1], http), missing):
+                for g in games:
+                    found.setdefault(g['id'], g)
     out = []
     for g in found.values():
         try:

@@ -559,5 +559,7 @@ Test: `test_home_piped_is_passed_through_home_hub`.
 `rank`, `country`). `scoreboard()` for tennis walks `events[].groupings[]` (singles only) → `_tennis()` matches with set
 scores (`_sets`, tiebreaks as superscripts), label "Tournament · Round", broadcasts as TV. `team_schedule()` is skipped for
 tennis. Leagues payloads (Fitness + TV bridge) carry `players: true`; the Fitness picker says "players" and shows ranks; the
-TV picker shows "Ranked #n". Picker lists the top 100 until you search. Doubles aren't followed (ESPN gives team ids there).
+TV picker shows "Ranked #n". Doubles aren't followed (ESPN gives team ids there).
 Test: `test_tennis_players_and_their_matches`. MILLITOP: SportsLeague.players, SportsPick.rank, tile label ellipsis.
+
+Follow limits removed (Dec 7, user request): any number of teams/players, Fitness and TV; pickers list every team/ranked player. games_for looks up off-scoreboard teams in parallel (8 at a time).

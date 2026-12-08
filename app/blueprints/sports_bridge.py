@@ -60,7 +60,7 @@ def answer():
         mine = {f.team_id for f in SportsFollow.query.filter_by(member_name=member, league=league)}
         q = sanitize_text(str(data.get('q') or '')).strip().lower()[:60]
         teams = [t for t in sp.teams(league) if not q or q in t['name'].lower() or q == t['abbr'].lower()]
-        return jsonify({'ok': True, 'found': True, 'teams': [t | {'following': t['id'] in mine} for t in teams[:400]]})
+        return jsonify({'ok': True, 'found': True, 'teams': [t | {'following': t['id'] in mine} for t in teams]})
     if action == 'follow':
         league = str(data.get('league') or '')
         team_id = re.sub(r'[^A-Za-z0-9_-]', '', str(data.get('team_id') or ''))[:30]
@@ -68,7 +68,7 @@ def answer():
             return jsonify({'ok': False, 'error': 'Pick a team.'}), 400
         row = SportsFollow.query.filter_by(member_name=member, league=league, team_id=team_id).first()
         if data.get('follow', True):
-            if not row and SportsFollow.query.filter_by(member_name=member).count() < 40:
+            if not row:                          # no limit on how many teams and players
                 logo = str(data.get('logo') or '')
                 db.session.add(SportsFollow(member_name=member, league=league, team_id=team_id, name=sanitize_text(str(data.get('team_name') or ''))[:120],
                                             abbr=sanitize_text(str(data.get('abbr') or ''))[:12], logo=logo[:400] if logo.startswith('https://') else ''))

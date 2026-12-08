@@ -234,3 +234,11 @@ def test_tennis_players_and_their_matches():
     assert g['label'] == 'Australian Open · Round 2' and g['state'] == 'in' and g['tv'] == ['ESPN2']
     assert [(t['name'], t['score'], t['mine']) for t in g['teams']] == [('Someone Else', '4 7⁷ 3', False), ('Coco Gauff', '6 6⁵ 2', True)]
     assert {'wta', 'atp'} <= set(sports.BY_KEY) and sports.BY_KEY['wta'][4] is True               # WTA sits with the women's sports
+
+
+def test_no_limit_on_teams_and_players_you_follow(app):
+    c = signed_in(app, 'Mykal')
+    for n in range(45):                                         # the old cap was 40
+        r = c.post('/api/sports/follow', json={'league': 'wta' if n % 2 else 'nba', 'team_id': f'p{n}', 'name': f'Player {n}'})
+        assert r.status_code == 200, r.get_json()
+    assert len(c.get('/api/sports/leagues').get_json()['follows']) == 45
