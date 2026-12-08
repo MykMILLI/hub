@@ -1,0 +1,2 @@
+*.sh text eol=lf
+piped/*.properties text eol=lf
