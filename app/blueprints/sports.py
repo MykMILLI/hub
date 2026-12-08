@@ -31,7 +31,7 @@ def api_sports_leagues():
     viewer, denied = _me()
     if denied:
         return denied
-    return jsonify({'ok': True, 'leagues': [{'key': k, 'label': label, 'emoji': e, 'women': w} for k, _p, label, e, w, _c in sp.LEAGUES],
+    return jsonify({'ok': True, 'leagues': [{'key': k, 'label': label, 'emoji': e, 'women': w, 'players': k in sp.TENNIS} for k, _p, label, e, w, _c in sp.LEAGUES],
                     'follows': _follows(viewer)})
 
 
@@ -48,8 +48,10 @@ def api_sports_teams():
     q = sanitize_text(request.args.get('q') or '').strip().lower()[:60]
     if q:
         teams = [t for t in teams if q in t['name'].lower() or q == t['abbr'].lower()]
+    if league in sp.TENNIS and not q:
+        teams = teams[:100]                      # top 100; search finds the rest of the ranked players
     return jsonify({'ok': True, 'league': league, 'teams': [t | {'following': t['id'] in mine} for t in teams[:400]],
-                    'error': '' if teams or q else "Couldn't load that league's teams right now."})
+                    'error': '' if teams or q else f"Couldn't load that league's {'players' if league in sp.TENNIS else 'teams'} right now."})
 
 
 @main_bp.route('/api/sports/follow', methods=['POST'])

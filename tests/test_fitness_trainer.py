@@ -193,3 +193,43 @@ def test_sports_bridge_for_millitop_tv(app, monkeypatch):
     assert signed_in(app, 'Mykal').get('/api/sports/leagues').get_json()['follows'][0]['name'] == 'New York Liberty'   # same list as Fitness
     t = c.post('/api/bridge/sports', json={'name': 'Mykal', 'action': 'teams', 'league': 'wnba'}, headers=key).get_json()
     assert t['teams'][0]['following'] is True
+
+
+def test_tennis_players_and_their_matches():
+    from datetime import datetime, timezone
+    from app.services import sports
+    sports._CACHE.clear()
+    rankings = {'rankings': [{'ranks': [
+        {'current': 1, 'athlete': {'id': '3126', 'displayName': 'Aryna Sabalenka', 'shortname': 'A. Sabalenka', 'flag': {'href': 'https://f/blr.png'}}},
+        {'current': 3, 'athlete': {'id': '5725', 'displayName': 'Coco Gauff', 'shortname': 'C. Gauff', 'headshot': {'href': 'https://h/gauff.png'}, 'flagAltText': 'USA'}}]}]}
+    board = {'events': [{'shortName': 'Australian Open', 'groupings': [
+        {'grouping': {'slug': 'womens-doubles'}, 'competitions': [{'id': 'd1', 'competitors': [{'id': '5725', 'type': 'team'}, {'id': '7', 'type': 'team'}]}]},
+        {'grouping': {'slug': 'womens-singles'}, 'competitions': [
+            {'id': 'm1', 'date': '2027-01-20T09:05Z', 'status': {'type': {'state': 'in', 'shortDetail': '3rd Set'}}, 'round': {'displayName': 'Round 2'},
+             'broadcasts': [{'names': ['ESPN2']}], 'competitors': [
+                {'id': '5725', 'order': 2, 'type': 'athlete', 'athlete': {'displayName': 'Coco Gauff', 'shortName': 'C. Gauff'}, 'linescores': [{'value': 6.0}, {'value': 6.0, 'tiebreak': 5}, {'value': 2.0}]},
+                {'id': '999', 'order': 1, 'type': 'athlete', 'athlete': {'displayName': 'Someone Else', 'shortName': 'S. Else'}, 'linescores': [{'value': 4.0}, {'value': 7.0, 'tiebreak': 7}, {'value': 3.0}]}]},
+            {'id': 'm2', 'date': '2027-01-20T11:00Z', 'status': {'type': {'state': 'pre'}}, 'competitors': [
+                {'id': '1', 'order': 1, 'type': 'athlete', 'athlete': {'displayName': 'A'}}, {'id': '2', 'order': 2, 'type': 'athlete', 'athlete': {'displayName': 'B'}}]}]}]}]}
+
+    class R:
+        def __init__(self, d):
+            self.status_code, self.d = 200, d
+
+        def json(self):
+            return self.d
+
+    class Http:
+        @staticmethod
+        def get(url, params=None, headers=None, timeout=None):
+            assert 'tennis/wta' in url
+            return R(rankings if url.endswith('/rankings') else board)
+
+    ps = sports.teams('wta', Http)
+    assert [p['name'] for p in ps] == ['Aryna Sabalenka', 'Coco Gauff'] and ps[1]['logo'] == 'https://h/gauff.png' and ps[1]['rank'] == 3
+    games = sports.games_for([{'league': 'wta', 'team_id': '5725'}], now=datetime(2027, 1, 20, 10, tzinfo=timezone.utc), http=Http)
+    assert [g['id'] for g in games] == ['m1']                                             # her singles match only
+    g = games[0]
+    assert g['label'] == 'Australian Open · Round 2' and g['state'] == 'in' and g['tv'] == ['ESPN2']
+    assert [(t['name'], t['score'], t['mine']) for t in g['teams']] == [('Someone Else', '4 7⁷ 3', False), ('Coco Gauff', '6 6⁵ 2', True)]
+    assert {'wta', 'atp'} <= set(sports.BY_KEY) and sports.BY_KEY['wta'][4] is True               # WTA sits with the women's sports

@@ -551,3 +551,13 @@ and never sent to the browser. Settings: `piped/config.template.properties` → 
 `docker compose pull` for the three Piped images on every deploy (Piped only ships :latest). Piped's backend is Java:
 expect ~0.5–1 GB RAM. Check after deploy: `docker logs homehub-piped --tail 50`.
 Test: `test_home_piped_is_passed_through_home_hub`.
+
+## 28. Tennis in Game Day (Dec 7, 2026)
+
+`sports.LEAGUES` gains `wta` ('WTA Tennis', women's group) and `atp`. `sports.TENNIS` = both: you follow **players**.
+`players()` reads ESPN `tennis/<tour>/rankings` (id = athlete id = the competitor id in scoreboards; logo = headshot or flag;
+`rank`, `country`). `scoreboard()` for tennis walks `events[].groupings[]` (singles only) → `_tennis()` matches with set
+scores (`_sets`, tiebreaks as superscripts), label "Tournament · Round", broadcasts as TV. `team_schedule()` is skipped for
+tennis. Leagues payloads (Fitness + TV bridge) carry `players: true`; the Fitness picker says "players" and shows ranks; the
+TV picker shows "Ranked #n". Picker lists the top 100 until you search. Doubles aren't followed (ESPN gives team ids there).
+Test: `test_tennis_players_and_their_matches`. MILLITOP: SportsLeague.players, SportsPick.rank, tile label ellipsis.

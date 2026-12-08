@@ -25,15 +25,18 @@ LEAGUES = [
     ('softball', 'baseball/college-softball', 'NCAA Softball', '🥎', True, True),
     ('wsl', 'soccer/eng.w.1', "Women's Super League (England)", '⚽', True, False),
     ('uwcl', 'soccer/uefa.wchampions', "Women's Champions League", '⚽', True, False),
+    ('wta', 'tennis/wta', 'WTA Tennis', '🎾', True, False),
     ('nfl', 'football/nfl', 'NFL', '🏈', False, False),
     ('nba', 'basketball/nba', 'NBA', '🏀', False, False),
     ('mlb', 'baseball/mlb', 'MLB', '⚾', False, False),
     ('nhl', 'hockey/nhl', 'NHL', '🏒', False, False),
     ('mls', 'soccer/usa.1', 'MLS', '⚽', False, False),
+    ('atp', 'tennis/atp', 'ATP Tennis', '🎾', False, False),
     ('cfb', 'football/college-football', 'College Football', '🏈', False, True),
     ('mcbb', 'basketball/mens-college-basketball', "NCAA Men's Basketball", '🏀', False, True),
 ]
 BY_KEY = {l[0]: l for l in LEAGUES}
+TENNIS = {'wta', 'atp'}          # people follow players, not teams; matches come from each tournament
 FINAL_HOURS = 18
 
 _CACHE: dict = {}
@@ -65,10 +68,28 @@ def _logo(team: dict) -> str:
     return str(logos[0].get('href') or '') if logos else ''
 
 
+def players(league: str, http=requests) -> list[dict]:
+    """Tennis: the ranked players (WTA / ATP singles rankings), best first."""
+    data = _get(f'{BASE}/{BY_KEY[league][1]}/rankings', None, 12 * 3600, http) or {}
+    out, seen = [], set()
+    for ranking in (data.get('rankings') or [])[:1]:
+        for r in ranking.get('ranks') or []:
+            a = r.get('athlete') or {}
+            if not a.get('id') or str(a['id']) in seen:
+                continue
+            seen.add(str(a['id']))
+            pic = (a.get('headshot') or {}).get('href') or (a.get('flag') or {}).get('href') or ''
+            out.append({'id': str(a['id']), 'name': a.get('displayName') or '', 'abbr': a.get('shortname') or a.get('shortName') or a.get('lastName') or '',
+                        'logo': str(pic), 'color': '', 'rank': r.get('current') or '', 'country': a.get('flagAltText') or ''})
+    return out
+
+
 def teams(league: str, http=requests) -> list[dict]:
     spec = BY_KEY.get(league)
     if not spec:
         return []
+    if league in TENNIS:
+        return players(league, http)
     data = _get(f'{BASE}/{spec[1]}/teams', {'limit': 1000}, 6 * 3600, http) or {}
     out = []
     for sport in data.get('sports') or []:
@@ -107,10 +128,61 @@ def _game(event: dict, league: str) -> dict | None:
             'start': event.get('date') or comp.get('date') or '', 'tv': tv[:3], 'teams': sides}
 
 
+def _sets(c: dict) -> str:
+    """Games per set, e.g. '6 3 7' (a tiebreak shows as 7⁵)."""
+    out = []
+    for ls in c.get('linescores') or []:
+        try:
+            games = str(int(float(ls.get('value'))))
+        except (TypeError, ValueError):
+            continue
+        tb = ls.get('tiebreak')
+        if tb not in (None, ''):
+            try:
+                games += str(int(float(tb))).translate(str.maketrans('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹'))
+            except (TypeError, ValueError):
+                pass
+        out.append(games)
+    return ' '.join(out)
+
+
+def _tennis(event: dict, league: str) -> list[dict]:
+    """Singles matches of one tournament. A player's id is the competitor id (the same one the rankings use)."""
+    out = []
+    name = event.get('shortName') or event.get('name') or BY_KEY[league][2]
+    for grouping in event.get('groupings') or []:
+        if 'singles' not in str((grouping.get('grouping') or {}).get('slug') or ''):
+            continue
+        for comp in grouping.get('competitions') or []:
+            status = (comp.get('status') or {}).get('type') or {}
+            sides = []
+            for c in sorted(comp.get('competitors') or [], key=lambda c: c.get('order') or 0):
+                a = c.get('athlete') or {}
+                if not c.get('id') or c.get('type', 'athlete') != 'athlete':
+                    continue
+                full = a.get('displayName') or a.get('fullName') or ''
+                sides.append({'id': str(c['id']), 'abbr': a.get('shortName') or full.split(' ')[-1], 'name': full,
+                              'logo': str((a.get('flag') or {}).get('href') or ''), 'home': c.get('homeAway') == 'home',
+                              'score': _sets(c), 'winner': bool(c.get('winner'))})
+            if len(sides) != 2:
+                continue
+            tv = []
+            for b in comp.get('broadcasts') or []:
+                tv += [n for n in (b.get('names') or []) if n and n not in tv]
+            rnd = (comp.get('round') or {}).get('displayName') or ''
+            out.append({'id': str(comp.get('id') or ''), 'league': league, 'label': f"{name[:24]}{' · ' + rnd if rnd else ''}",
+                        'emoji': '🎾', 'state': status.get('state') or 'pre', 'detail': status.get('shortDetail') or status.get('detail') or '',
+                        'start': comp.get('date') or comp.get('startDate') or event.get('date') or '', 'tv': tv[:3], 'teams': sides})
+    return out
+
+
 def scoreboard(league: str, day: datetime, http=requests) -> list[dict]:
     spec = BY_KEY.get(league)
     if not spec:
         return []
+    if league in TENNIS:
+        data = _get(f'{BASE}/{spec[1]}/scoreboard', {'dates': day.strftime('%Y%m%d')}, 45, http) or {}
+        return [m for e in data.get('events') or [] for m in _tennis(e, league)]
     params = {'dates': day.strftime('%Y%m%d'), 'limit': 400}
     if spec[5]:
         params['groups'] = 50 if 'basketball' in spec[1] else 80 if 'football' in spec[1] else ''
@@ -123,7 +195,7 @@ def scoreboard(league: str, day: datetime, http=requests) -> list[dict]:
 def team_schedule(league: str, team_id: str, http=requests) -> list[dict]:
     """A team's season (for college teams a division scoreboard may leave out)."""
     spec = BY_KEY.get(league)
-    if not spec:
+    if not spec or league in TENNIS:            # tennis players only show up in tournament scoreboards
         return []
     data = _get(f'{BASE}/{spec[1]}/teams/{team_id}/schedule', None, 1800, http) or {}
     return [g for g in (_game(e, league) for e in data.get('events') or []) if g]

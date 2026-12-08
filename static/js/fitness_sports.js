@@ -95,7 +95,7 @@
 
   function paintMine() {
     const f = st.leagues?.follows || [];
-    $('tpMine').innerHTML = f.length ? `<div class="lg-head">YOUR TEAMS</div><div class="my-teams">${f.map((t) => `<span>${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(t.name)} <small class="muted">${esc(t.league_label)}</small><button type="button" data-unf="${esc(t.league)}|${esc(t.team_id)}" aria-label="Unfollow">✕</button></span>`).join('')}</div>` : '';
+    $('tpMine').innerHTML = f.length ? `<div class="lg-head">YOUR TEAMS &amp; PLAYERS</div><div class="my-teams">${f.map((t) => `<span>${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(t.name)} <small class="muted">${esc(t.league_label)}</small><button type="button" data-unf="${esc(t.league)}|${esc(t.team_id)}" aria-label="Unfollow">✕</button></span>`).join('')}</div>` : '';
   }
   async function openPicker() {
     sheet.hidden = false;
@@ -108,12 +108,14 @@
   }
   let qt = null;
   async function teams() {
-    $('tpTeams').innerHTML = '<p class="muted">Loading teams…</p>';
+    const isPlayers = !!(st.leagues?.leagues || []).find((l) => l.key === st.league)?.players;   // tennis: follow players
+    $('tpQ').placeholder = isPlayers ? 'Search players (e.g. Gauff)…' : 'Search teams in this league…';
+    $('tpTeams').innerHTML = `<p class="muted">Loading ${isPlayers ? 'players' : 'teams'}…</p>`;
     const q = $('tpQ').value.trim();
     let r; try { r = await api(`/api/sports/teams?league=${st.league}${q ? `&q=${encodeURIComponent(q)}` : ''}`); } catch (err) { $('tpTeams').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
     st.teams = r.teams;
-    $('tpTeams').innerHTML = r.teams.map((t, i) => `<button type="button" class="team ${t.following ? 'on' : ''}" data-t="${i}">${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<span></span>'}<span>${esc(t.name)}${t.following ? ' ✓' : ''}</span></button>`).join('')
-      || `<p class="muted">${esc(r.error || 'No teams match.')}</p>`;
+    $('tpTeams').innerHTML = r.teams.map((t, i) => `<button type="button" class="team ${t.following ? 'on' : ''}" data-t="${i}">${t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<span></span>'}<span>${t.rank ? `<small class="muted">#${esc(t.rank)}</small> ` : ''}${esc(t.name)}${t.following ? ' ✓' : ''}</span></button>`).join('')
+      || `<p class="muted">${esc(r.error || (isPlayers ? 'No ranked players match.' : 'No teams match.'))}</p>`;
   }
   $('tpQ').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(teams, 300); });
   sheet.addEventListener('click', async (e) => {
@@ -121,7 +123,7 @@
     if (lg) { st.league = lg.dataset.lg; $('tpQ').value = ''; sheet.querySelectorAll('[data-lg]').forEach((b) => b.classList.toggle('on', b === lg)); teams(); }
     if (tb) { const t = st.teams[Number(tb.dataset.t)];
       try { const r = await api('/api/sports/follow', { method: 'POST', body: JSON.stringify({ league: st.league, team_id: t.id, name: t.name, abbr: t.abbr, logo: t.logo, follow: !t.following }) });
-        t.following = !t.following; tb.classList.toggle('on', t.following); tb.querySelector('span:last-child').textContent = t.name + (t.following ? ' ✓' : ''); st.leagues.follows = r.follows; paintMine(); } catch (err) { toast(err.message); } }
+        t.following = !t.following; tb.classList.toggle('on', t.following); tb.querySelector('span:last-child').innerHTML = `${t.rank ? `<small class="muted">#${esc(t.rank)}</small> ` : ''}${esc(t.name)}${t.following ? ' ✓' : ''}`; st.leagues.follows = r.follows; paintMine(); } catch (err) { toast(err.message); } }
     if (un) { const [league, team_id] = un.dataset.unf.split('|');
       try { const r = await api('/api/sports/follow', { method: 'POST', body: JSON.stringify({ league, team_id, follow: false }) }); st.leagues.follows = r.follows; paintMine(); if (league === st.league) teams(); } catch (err) { toast(err.message); } }
   });

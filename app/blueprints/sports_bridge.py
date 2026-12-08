@@ -52,7 +52,7 @@ def answer():
     action = str(data.get('action') or 'scores')
     if action == 'leagues':
         return jsonify({'ok': True, 'found': True, 'member': member, 'follows': _follows(member),
-                        'leagues': [{'key': k, 'label': label, 'emoji': e, 'women': w} for k, _p, label, e, w, _c in sp.LEAGUES]})
+                        'leagues': [{'key': k, 'label': label, 'emoji': e, 'women': w, 'players': k in sp.TENNIS} for k, _p, label, e, w, _c in sp.LEAGUES]})
     if action == 'teams':
         league = str(data.get('league') or '')
         if league not in sp.BY_KEY:
