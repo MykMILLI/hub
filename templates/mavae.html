@@ -310,6 +310,9 @@
     textarea, input[type=text], input[type=time], input[type=password], select { width: 100%; font: inherit; padding: .65rem .8rem; border: 2px solid var(--border); border-radius: .9rem; background: rgba(255,255,255,.9); color: #2e1065; }
     .rec { border: 0; border-radius: 999px; padding: .8em 1.2em; font-weight: 900; cursor: pointer; background: #fee2e2; color: #b91c1c; }
     .rec.live { background: #dc2626; color: #fff; animation: pulse 1s ease-in-out infinite; }
+    .vrec { border: 0; border-radius: 999px; padding: .8em 1.2em; font-weight: 900; cursor: pointer; background: #ede9fe; color: #6d28d9; }
+    .vrec.ready { background: #7c3aed; color: #fff; }
+    #inVideo { width: 100%; max-height: 55dvh; border-radius: 1rem; background: #000; margin-bottom: .8rem; }
     @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, .2); } }
     .primary { border: 0; border-radius: 1rem; padding: .85em 1.3em; font-weight: 900; cursor: pointer; background: var(--purple); color: #fff; }
     .secondary { border: 0; border-radius: 1rem; padding: .85em 1.3em; font-weight: 800; cursor: pointer; background: rgba(124,58,237,.14); color: var(--text); }
@@ -455,14 +458,15 @@
         <div class="grid2">
           <div>
             <div class="panel plain" style="margin-bottom:var(--gap)"><h2>💬 Messages <small>here on <span id="devName">this device</span> and for you on every device</small></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
+            <div class="panel plain" style="margin-bottom:var(--gap)"><h2>📹 Video call <small>rings them here, on Mavae or in Family Hub</small></h2><div class="chips" id="callPeople"><span class="muted">Loading family…</span></div></div>
             <div class="panel plain"><h2>🔔 Notifications <button class="link" type="button" id="notesAllRead" hidden>Mark all read</button></h2><div id="notes"><div class="muted">You're all caught up.</div></div></div>
           </div>
           <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
-            <p class="muted" id="kindHelp" style="margin:0">A message pops up on the devices you choose. Text, voice or both.</p>
+            <p class="muted" id="kindHelp" style="margin:0">A message pops up on the devices you choose. Text, voice, video (up to 3 minutes) or a mix.</p>
             <label class="lbl">To which device?</label><div class="chips" id="sendTo"></div>
             <label class="lbl">From</label><div class="chips" id="sendFrom"></div>
             <label class="lbl">Message</label><textarea id="sendText" rows="3" maxlength="500" placeholder="e.g. Dinner's ready!"></textarea>
-            <div class="row"><button class="rec" id="recBtn" type="button">🎙️ Hold to record</button><span class="muted" id="recInfo"></span></div>
+            <div class="row"><button class="rec" id="recBtn" type="button">🎙️ Hold to record</button><button class="vrec" id="vidBtn" type="button">🎥 Record video</button><span class="muted" id="recInfo"></span></div>
             <div class="row"><button class="primary" id="sendBtn" type="button">Send</button><span class="err" id="sendErr"></span></div>
           </div>
         </div>
@@ -498,6 +502,7 @@
 
   <div class="incoming" id="incoming"><div class="card">
     <h3 id="inFrom">Message</h3>
+    <video id="inVideo" playsinline controls hidden></video>
     <p id="inText"></p>
     <div class="row" style="justify-content:center"><button class="secondary" id="inReplay" hidden>▶ Play again</button><button class="primary" id="inOk">OK</button></div>
   </div></div>
@@ -612,6 +617,8 @@
 
   <script src="{{ url_for('static', filename='js/family_album_player.js') }}"></script>
   <script src="{{ url_for('static', filename='js/cam_player.js') }}"></script>
+  <script src="{{ asset_url('js/mavae_video.js') }}"></script>
+  <script src="{{ asset_url('js/family_call.js') }}"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -1802,7 +1809,10 @@
         + (others.length ? `<button class="chip" data-to="all">📣 All other devices</button>` : '')
         + others.map((d) => `<button class="chip" data-to="${esc(d.key)}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('');
       $('sendFrom').innerHTML = state.people.map((n) => `<button class="chip ${n === state.me.name ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
+      $('callPeople').innerHTML = !state.me.name ? '<span class="muted">Choose who you are (👋) to make video calls.</span>'
+        : people.map((n) => `<button class="chip" type="button" data-call="${esc(n)}">📹 ${esc(n)}</button>`).join('') || '<span class="muted">No one else in the family yet.</span>';
     }
+    $('callPeople').addEventListener('click', (e) => { const c = e.target.closest('[data-call]'); if (c) window.FamilyCall?.call(c.dataset.call); });
     $('sendTo').addEventListener('click', (e) => {
       const c = e.target.closest('[data-to]'); if (!c) return;
       if (c.dataset.to === 'all') { document.querySelectorAll('#sendTo .chip:not([data-to^="person:"])').forEach((x) => x.classList.toggle('on', x === c && !c.classList.contains('on'))); return; }
@@ -1814,7 +1824,7 @@
       document.querySelectorAll('#sendKind button').forEach((x) => x.classList.toggle('on', x === b));
       $('kindHelp').textContent = state.kind === 'memo'
         ? 'A memo pops up on the devices you choose AND goes on the Home Screen memo board, where people tap "Got it".'
-        : 'A message pops up on the devices you choose. Text, voice or both.';
+        : 'A message pops up on the devices you choose. Text, voice, video (up to 3 minutes) or a mix.';
     });
     $('sendFrom').addEventListener('click', (e) => { const c = e.target.closest('[data-from]'); if (!c) return; document.querySelectorAll('#sendFrom .chip').forEach((x) => x.classList.toggle('on', x === c)); });
 
@@ -1832,6 +1842,13 @@
       } catch (_) { toast('Microphone not available. Allow it in the browser.'); }
     });
     const stopRec = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('recBtn').classList.remove('live'); $('recBtn').textContent = '🎙️ Hold to record'; };
+    const vid = { blob: null, seconds: 0 };
+    const vidLabel = () => { $('vidBtn').classList.toggle('ready', !!vid.blob); $('vidBtn').textContent = vid.blob ? `🎥 ${Math.floor(vid.seconds / 60)}:${String(vid.seconds % 60).padStart(2, '0')} video ready · redo` : '🎥 Record video'; };
+    $('vidBtn').addEventListener('click', async () => {
+      const got = await window.MavaeVideo.record();
+      if (got) { vid.blob = got.blob; vid.seconds = got.seconds; }
+      vidLabel();
+    });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('recBtn').addEventListener(ev, stopRec));
     $('sendBtn').addEventListener('click', async () => {
       $('sendErr').textContent = '';
@@ -1844,11 +1861,14 @@
       fd.append('from', document.querySelector('#sendFrom .chip.on')?.dataset.from || '');
       fd.append('from_device', state.device?.key || '');
       if (rec.blob) fd.append('audio', rec.blob, `voice.${rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm'}`);
+      if (vid.blob) { fd.append('video', vid.blob, `video.${window.MavaeVideo.ext(vid.blob)}`); fd.append('video_seconds', String(vid.seconds)); }
+      $('sendBtn').disabled = true; if (vid.blob) $('sendErr').textContent = 'Sending the video…';
       try {
         const body = await api('/api/mavae/messages', { method: 'POST', body: fd });
         toast(`Sent to ${body.sent_to.join(', ')} ✉️`);
-        $('sendText').value = ''; rec.blob = null; $('recInfo').textContent = '';
-      } catch (err) { $('sendErr').textContent = err.message; }
+        $('sendText').value = ''; rec.blob = null; $('recInfo').textContent = ''; vid.blob = null; vidLabel(); $('sendErr').textContent = '';
+      } catch (err) { $('sendErr').textContent = /413|too large/i.test(err.message) ? 'That video is too big for the server to take. Try a shorter one.' : err.message; }
+      $('sendBtn').disabled = false;
     });
 
     let inboxCache = [], sentCache = [], notesCache = { unread: 0, items: [] };
@@ -1931,9 +1951,9 @@
       const notes = notesCache.items || [];
       $('bellClear').hidden = !msgs.length && !notes.length;
       $('bellList').innerHTML = [
-        ...msgs.map((m) => `<div class="note-item"><div>${m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
+        ...msgs.map((m) => `<div class="note-item"><div>${m.kind === 'memo' ? '📌' : m.video_url ? '🎥' : m.audio_url ? '🎤' : '💬'}</div>
           <div><b>${m.kind === 'memo' ? 'Memo' : 'Message'} from ${esc(m.from || 'someone')}${m.to ? ` <small class="muted">to ${esc(m.to)}</small>` : ''}</b>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(when(m.created_at))}</div></div>
-          <div class="note-acts"><button class="play" type="button" data-msg-open="${m.id}">${m.audio_url ? '▶ Play' : 'Open'}</button><button class="play" type="button" data-msg-done="${m.id}" title="Clear">✓</button></div></div>`),
+          <div class="note-acts"><button class="play" type="button" data-msg-open="${m.id}">${m.video_url ? '▶ Watch' : m.audio_url ? '▶ Play' : 'Open'}</button><button class="play" type="button" data-msg-done="${m.id}" title="Clear">✓</button></div></div>`),
         ...notes.map((n) => `<div class="note-item"><div>🔔</div><div><b>${esc(n.title)}</b>${n.message ? `<div>${esc(n.message)}</div>` : ''}<div class="when">${esc(when(n.created_at))}</div></div>
           <div class="note-acts">${n.url ? `<button class="play" type="button" data-note-open="${n.id}">Open</button>` : ''}<button class="play" type="button" data-note-read="${n.id}" title="Clear">✓</button></div></div>`),
       ].join('') + (notesCache.unread > notes.length ? `<div class="muted" style="margin-top:.5rem">…and ${notesCache.unread - notes.length} more. Clear all to start fresh.</div>` : '')
@@ -1950,27 +1970,40 @@
       const mine = sentCache.map((m) => ({ ...m, sent: true, read: true }));
       const all = [...inboxCache, ...mine].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 40);
       $('inbox').innerHTML = all.map((m) => `<div class="msg-item ${m.read ? '' : 'unread'} ${m.sent ? 'sent' : ''}">
-          <div>${m.sent ? '📤' : m.kind === 'memo' ? '📌' : m.audio_url ? '🎤' : '💬'}</div>
+          <div>${m.sent ? '📤' : m.kind === 'memo' ? '📌' : m.video_url ? '🎥' : m.audio_url ? '🎤' : '💬'}</div>
           <div><div class="who">${m.sent ? `You sent${m.to ? ` to ${esc(m.to)}` : ''}` : `${m.kind === 'memo' ? 'Memo from ' : ''}${esc(m.from || 'Someone')}${m.to ? ` → ${esc(m.to)}` : ''}`}</div>${m.text ? `<div>${esc(m.text)}</div>` : ''}<div class="when">${esc(new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</div></div>
-          <div>${m.audio_url ? `<button class="play" data-play="${esc(m.audio_url)}">▶ Play</button>` : ''}</div></div>`).join('') || '<div class="muted">No messages yet.</div>';
+          <div>${m.video_url ? `<button class="play" data-watch="${esc(m.video_url)}" data-who="${esc(m.from || '')}">▶ Watch</button>` : ''}${m.audio_url ? `<button class="play" data-play="${esc(m.audio_url)}">▶ Play</button>` : ''}${!m.sent && m.from && m.from !== state.me.name && state.people.includes(m.from) && state.me.name ? `<button class="play" data-call="${esc(m.from)}" title="Video call ${esc(m.from)}">📹</button>` : ''}</div></div>`).join('') || '<div class="muted">No messages yet.</div>';
     }
-    $('inbox').addEventListener('click', (e) => { const p = e.target.closest('[data-play]'); if (p) new Audio(p.dataset.play).play().catch(() => {}); });
+    $('inbox').addEventListener('click', (e) => {
+      const p = e.target.closest('[data-play]'); if (p) new Audio(p.dataset.play).play().catch(() => {});
+      const w = e.target.closest('[data-watch]'); if (w) window.MavaeVideo.play(w.dataset.watch, w.dataset.who ? `🎥 From ${w.dataset.who}` : '🎥 Video message');
+      const c = e.target.closest('[data-call]'); if (c) window.FamilyCall?.call(c.dataset.call);
+    });
     let current = null, currentAudio = null;
     function showIncoming(m) {
       if (current) return;
       current = m; state.seenIds.add(m.id); store.set('mavaeSeen', JSON.stringify([...state.seenIds].slice(-200)));
       state.lastTouch = Date.now(); lightsOut(false);
-      $('inFrom').textContent = m.kind === 'memo' ? `📌 Memo from ${m.from || 'someone'}` : `${m.audio_url ? '🎤' : '💬'} Message from ${m.from || 'someone'}`;
+      $('inFrom').textContent = m.kind === 'memo' ? `📌 Memo from ${m.from || 'someone'}` : m.video_url ? `🎥 Video from ${m.from || 'someone'}` : `${m.audio_url ? '🎤' : '💬'} Message from ${m.from || 'someone'}`;
       $('inOk').textContent = m.kind === 'memo' ? '👍 Got it' : 'OK';
-      $('inText').textContent = m.text || (m.audio_url ? 'Voice message' : '');
-      $('inReplay').hidden = !m.audio_url;
+      $('inText').textContent = m.text || (m.video_url ? '' : m.audio_url ? 'Voice message' : '');
+      $('inReplay').hidden = !m.audio_url || !!m.video_url;
+      const iv = $('inVideo');
+      iv.hidden = !m.video_url;
+      if (m.video_url) {
+        iv.src = m.video_url;
+        // Plays with sound after the chime; a screen nobody has touched yet only allows muted autoplay.
+        setTimeout(() => iv.play().catch(() => { iv.muted = true; iv.play().catch(() => {}); }), 900);
+        iv.onplay = () => api(`/api/mavae/messages/${m.id}/played`, { method: 'POST' }).catch(() => {});
+      }
       $('incoming').classList.add('open');
       if (P().chime) chime();
-      if (m.audio_url) setTimeout(() => { currentAudio = new Audio(m.audio_url); currentAudio.play().then(() => api(`/api/mavae/messages/${m.id}/played`, { method: 'POST' }).catch(() => {})).catch(() => {}); }, 900);
+      if (m.audio_url && !m.video_url) setTimeout(() => { currentAudio = new Audio(m.audio_url); currentAudio.play().then(() => api(`/api/mavae/messages/${m.id}/played`, { method: 'POST' }).catch(() => {})).catch(() => {}); }, 900);
     }
     $('inReplay').addEventListener('click', () => { if (current?.audio_url) new Audio(current.audio_url).play().catch(() => {}); });
     $('inOk').addEventListener('click', async () => {
       if (currentAudio) currentAudio.pause();
+      { const iv = $('inVideo'); iv.pause(); iv.removeAttribute('src'); iv.load(); iv.hidden = true; iv.muted = false; }
       $('incoming').classList.remove('open');
       if (current) await api(`/api/mavae/messages/${current.id}/read`, { method: 'POST' }).catch(() => {});
       if (current && current.kind === 'memo' && current.memo_id) await api(`/api/home-screen/memos/${current.memo_id}/ack`, { method: 'POST' }).catch(() => {});
@@ -1985,6 +2018,7 @@
     // ================================================================ who's here
     function applyMe(me, switched) {
       if (!me) return;
+      window.FamilyCall?.init({ me: me.name });            // video calls ring for whoever is signed in on this screen
       const changed = me.name !== state.me.name;
       const looksDifferent = JSON.stringify([state.me.prefs?.layouts, state.me.prefs?.cam_autoplay]) !== JSON.stringify([me.prefs?.layouts, me.prefs?.cam_autoplay]);
       state.me = me;

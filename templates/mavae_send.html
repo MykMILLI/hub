@@ -26,23 +26,33 @@
     .kind button { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: .55em; font-weight: 800; font-size: 1rem; }
     .kind button.on { background: var(--purple); color: #fff; }
     a { color: var(--purple); font-weight: 700; }
+    .vrec { width: 100%; border: 2px dashed var(--border); border-radius: 1rem; padding: .9rem; font-weight: 800; font-size: 1rem; background: #f5f3ff; color: #6d28d9; margin-top: .6rem; cursor: pointer; }
+    .vrec.ready { background: #7c3aed; color: #fff; border-style: solid; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>📣 Message a Mavae device</h1>
-    <p class="sub">Send a note or your voice to a screen at home.</p>
+    <p class="sub">Send a note, your voice or a video to a screen at home.</p>
     <div class="kind" id="kind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></div>
-    <p class="sub" id="kindHelp" style="margin:.5rem 0 0">Pops up on the devices you choose. Type it, record it, or both.</p>
+    <p class="sub" id="kindHelp" style="margin:.5rem 0 0">Pops up on the devices you choose. Type it, say it, film it (up to 3 minutes), or a mix.</p>
     <label>To which device?</label><div class="chips" id="to"><span class="info">Loading devices…</span></div>
     <label>From</label><div class="chips" id="from"></div>
     <label for="text">Message</label><textarea id="text" rows="3" maxlength="500" placeholder="e.g. Home in 10 minutes!"></textarea>
     <button class="rec" id="rec" type="button">🎙️ Hold to record a voice message</button>
+    <button class="vrec" id="vid" type="button">🎥 Record a video message (up to 3 min)</button>
     <div class="info" id="recInfo"></div>
     <button class="send" id="send" type="button">Send</button>
     <div class="err" id="err"></div>
+  </div>
+  <div class="card" id="call" style="margin-top:1rem">
+    <h2 style="margin:0 0 .3rem">📹 Video call</h2>
+    <p class="sub">Rings them on a Mavae screen or in Family Hub, wherever they're signed in.</p>
+    <div class="chips" id="callPeople"><span class="info">Loading family…</span></div>
     <p class="sub" style="margin-top:1rem"><a href="/">← Home Hub</a></p>
   </div>
+  <script src="{{ asset_url('js/mavae_video.js') }}"></script>
+  <script src="{{ asset_url('js/family_call.js') }}"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -64,6 +74,8 @@
       try {
         const s = await api('/api/home-screen/summary');
         $('from').innerHTML = (s.household || []).map((n) => `<button class="chip ${n === ME ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
+        const others = (s.household || []).filter((n) => n !== ME && !/^(administrator|admin)$/i.test(n));
+        $('callPeople').innerHTML = others.map((n) => `<button class="chip" type="button" data-call="${esc(n)}">📹 ${esc(n)}</button>`).join('') || '<span class="info">No one else in the family yet.</span>';
       } catch (_) {}
     })();
     $('to').addEventListener('click', (e) => {
@@ -96,6 +108,11 @@
         rec.mr.start(); $('rec').classList.add('live'); $('rec').textContent = '🔴 Recording… let go to stop';
       } catch (_) { $('err').textContent = 'Microphone not available. Allow it for this site (needs https).'; }
     });
+    $('callPeople').addEventListener('click', (e) => { const c = e.target.closest('[data-call]'); if (c) window.FamilyCall.call(c.dataset.call); });
+    window.FamilyCall.init({ me: ME });
+    const vid = { blob: null, seconds: 0 };
+    const vidLabel = () => { $('vid').classList.toggle('ready', !!vid.blob); $('vid').textContent = vid.blob ? `🎥 ${Math.floor(vid.seconds / 60)}:${String(vid.seconds % 60).padStart(2, '0')} video ready · tap to redo` : '🎥 Record a video message (up to 3 min)'; };
+    $('vid').addEventListener('click', async () => { const got = await window.MavaeVideo.record(); if (got) { vid.blob = got.blob; vid.seconds = got.seconds; } vidLabel(); });
     const stop = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('rec').classList.remove('live'); $('rec').textContent = '🎙️ Hold to record a voice message'; };
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('rec').addEventListener(ev, stop));
     $('send').addEventListener('click', async () => {
@@ -108,12 +125,13 @@
       fd.append('text', $('text').value.trim());
       fd.append('from', document.querySelector('#from .chip.on')?.dataset.from || '');
       if (rec.blob) fd.append('audio', rec.blob, `voice.${rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm'}`);
+      if (vid.blob) { fd.append('video', vid.blob, `video.${window.MavaeVideo.ext(vid.blob)}`); fd.append('video_seconds', String(vid.seconds)); $('recInfo').textContent = 'Sending the video…'; }
       $('send').disabled = true;
       try {
         const body = await api('/api/mavae/messages', { method: 'POST', body: fd });
         $('recInfo').textContent = `✅ Sent to ${body.sent_to.join(', ')}`;
-        $('text').value = ''; rec.blob = null;
-      } catch (e) { $('err').textContent = e.message; }
+        $('text').value = ''; rec.blob = null; vid.blob = null; vidLabel();
+      } catch (e) { $('err').textContent = /413|too large/i.test(e.message) ? 'That video is too big for the server to take. Try a shorter one.' : e.message; }
       $('send').disabled = false;
     });
   })();

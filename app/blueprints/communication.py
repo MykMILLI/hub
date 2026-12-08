@@ -659,6 +659,17 @@ def api_send_message():
     return jsonify({'ok': True, 'message': message_payload})
 
 
+@main_bp.route('/api/calls/ice', methods=['GET'])
+def api_call_ice_servers():
+    """STUN/TURN servers for video calls started outside Family Hub's pages (the Mavae screens).
+    The same list Family Hub's messages page already puts in its HTML."""
+    if not sanitize_text(session.get('current_member') or '').strip():
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
+    resp = jsonify({'ok': True, 'ice_servers': _webrtc_ice_servers()})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 @main_bp.route('/api/calls/session/start', methods=['POST'])
 def api_start_call_session():
     data = request.get_json(silent=True) or {}

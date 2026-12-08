@@ -151,7 +151,8 @@
     <div class="convos" id="convos"></div>
     <div class="links">
       <a href="/mavae">📟 Mavae Home screen</a>
-      <a href="/mavae/send">📣 Message a Mavae device</a>
+      <a href="/mavae/send">📣 Message a Mavae device (text, voice or video)</a>
+      <a href="/mavae/send#call">📹 Video call someone</a>
       <a href="/download/mavae-android" id="getAndroid">📱 Get the Android app</a>
       <a href="#" id="driveBtn">📁 Connect my Drive</a>
       <a href="/">☰ Home Hub</a>
@@ -168,6 +169,7 @@
   {% if actor_name %}{% include '_mavae.html' %}{% endif %}
   <script src="/static/js/mavae_orb.js"></script>
   <script src="/static/js/mavae_stream.js"></script>
+  <script src="{{ asset_url('js/family_call.js') }}"></script>
   <script>
   (() => {
     const $ = (id) => document.getElementById(id);
@@ -175,6 +177,7 @@
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
     if (!ME) { location.href = '/login?next=/mavae/app'; return; }
+    window.FamilyCall?.init({ me: ME });          // video calls ring here too
     // Your picture (the same one as in MILLITOP TV) and one-tap, already-signed-in links to the other apps.
     (() => {
       const btn = $('meBtn'), menu = $('appMenu');

@@ -573,3 +573,37 @@ def test_device_check_in_carries_the_signed_in_persons_unread_notifications(app)
     notes = c.get(f'/api/mavae/devices/{key}/poll').get_json()['notifications']
     assert notes['unread'] == 2 and {n['title'] for n in notes['items']} == {'New memo from Mykal', 'For everyone'}
     assert next(n for n in notes['items'] if n['title'].startswith('New memo'))['url'] == '/home-screen?memo=3'
+
+
+def test_video_messages_up_to_three_minutes(app):
+    kitchen, kids = app.test_client(), app.test_client()
+    as_member(kitchen, 'Rachel')
+    as_member(kids, 'Mykal')
+    kitchen_key = register(kitchen, 'Kitchen')['device']['key']
+    kids_key = register(kids, "Kids' room")['device']['key']
+    clip = b'\x1aE\xdf\xa3' + bytes(range(256)) * 40          # ~10 KB "webm"
+
+    def send(data):
+        return kitchen.post('/api/mavae/messages', data=data, content_type='multipart/form-data')
+    r = send({'to': kids_key, 'from_device': kitchen_key, 'video_seconds': '42', 'video': (io.BytesIO(clip), 'video.webm', 'video/webm')})
+    assert r.status_code == 200, r.get_json()
+    msg = next(m for m in kids.get(f'/api/mavae/devices/{kids_key}/poll').get_json()['messages'] if m['video_url'])
+    assert msg['video_seconds'] == 42 and msg['audio_url'] == ''
+    whole = kids.get(msg['video_url'])
+    assert whole.status_code == 200 and whole.data == clip
+    part = kids.get(msg['video_url'], headers={'Range': 'bytes=0-99'})        # seeking works
+    assert part.status_code == 206 and part.data == clip[:100]
+
+    assert send({'to': kids_key, 'video_seconds': '200', 'video': (io.BytesIO(clip), 'v.webm', 'video/webm')}).status_code == 400   # over 3 minutes
+    assert send({'to': kids_key, 'video': (io.BytesIO(clip), 'v.exe', 'application/octet-stream')}).status_code == 400
+    assert send({'to': kids_key, 'video': (io.BytesIO(b'tiny'), 'v.webm', 'video/webm')}).status_code == 400
+    assert kids.get('/api/mavae/video/../app.db').status_code == 404
+    assert kids.get('/api/mavae/video/v20260101-nothere.webm').status_code == 404
+
+
+def test_video_calls_get_their_servers_only_when_signed_in(app, monkeypatch):
+    monkeypatch.setenv('WEBRTC_STUN_URLS', 'stun:stun.example:3478')
+    c = app.test_client()
+    assert c.get('/api/calls/ice').status_code == 401
+    as_member(c, 'Mykal')
+    assert c.get('/api/calls/ice').get_json()['ice_servers'] == [{'urls': ['stun:stun.example:3478']}]

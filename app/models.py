@@ -1474,6 +1474,8 @@ class MavaeMessage(db.Model):
     text = db.Column(db.String(500), default='')
     audio_filename = db.Column(db.String(128), nullable=True)
     audio_seconds = db.Column(db.Integer, nullable=True)
+    video_filename = db.Column(db.String(128), nullable=True)   # a video message (up to 3 minutes)
+    video_seconds = db.Column(db.Integer, nullable=True)
     kind = db.Column(db.String(16), default='message')  # message | memo
     to_member = db.Column(db.String(128), index=True, default='')  # sent to a person: follows them to any device
     memo_id = db.Column(db.Integer, nullable=True)  # the Home Screen memo, when kind == memo

@@ -219,6 +219,8 @@ def create_app(test_config: dict | None = None):
                 ensure_column('mavae_device', 'fingerprint', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_device', 'agent', "TEXT DEFAULT ''", '')
                 ensure_column('mavae_message', 'to_member', "TEXT DEFAULT ''", '')
+                ensure_column('mavae_message', 'video_filename', 'TEXT', None)
+                ensure_column('mavae_message', 'video_seconds', 'INTEGER', None)
                 ensure_column('fitness_profile', 'auto_share', 'INTEGER DEFAULT 1', 1)
                 ensure_column('fitness_quote', 'to_member', 'TEXT', None)
                 ensure_column('fitness_exercise', 'video_url', 'TEXT', None)
@@ -718,6 +720,7 @@ def create_app(test_config: dict | None = None):
             '/api/mavae/me': 'home_screen',
             '/api/mavae/messages': 'home_screen',
             '/api/mavae/audio': 'home_screen',
+            '/api/mavae/video': 'home_screen',
             '/api/mavae/routines': 'home_screen',
             '/api/mavae/weather': 'home_screen',
             '/api/mavae/news': 'home_screen',

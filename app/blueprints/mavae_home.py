@@ -37,6 +37,9 @@ AUDIO_TYPES = {
     'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
 }
 MAX_AUDIO_BYTES = 6 * 1024 * 1024  # ~ a few minutes of speech
+VIDEO_TYPES = {'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv'}
+MAX_VIDEO_SECONDS = 180                   # video messages: up to 3 minutes
+MAX_VIDEO_BYTES = 40 * 1024 * 1024        # the page records ~0.8 Mbps, so 3 minutes is ~20 MB
 DEFAULT_SCHEDULE = {'morning': '06:30', 'day': '09:00', 'bedtime': '19:00', 'night': '20:30'}
 ONLINE_SECONDS = 90
 PAGES = ('home', 'routines', 'album', 'cameras', 'sounds', 'messages')
@@ -205,6 +208,8 @@ def _message_dict(msg: MavaeMessage) -> dict:
         'from': msg.from_name or '',
         'text': msg.text or '',
         'audio_url': f'/api/mavae/audio/{msg.audio_filename}' if msg.audio_filename else '',
+        'video_url': f'/api/mavae/video/{msg.video_filename}' if msg.video_filename else '',
+        'video_seconds': msg.video_seconds or 0,
         'kind': msg.kind or 'message',
         'to': msg.to_member or '',
         'memo_id': msg.memo_id,
@@ -882,12 +887,13 @@ def deliver_memo_to_devices(note, to_raw, from_name: str) -> list:
     return [d.name for d in targets]
 
 
-def _push_to_devices(targets, kind: str, from_name: str, text: str, voice: bool) -> None:
+def _push_to_devices(targets, kind: str, from_name: str, text: str, voice: bool, video: bool = False) -> None:
     """A notification on each device, even when its Mavae Screen isn't open."""
     try:
         from ..services.web_push import dispatch_mavae_push_async
-        title = {'memo': f'📌 Memo from {from_name}', 'message': f'{"🎤 Voice message" if voice else "💬 Message"} from {from_name}'}[kind]
-        body = text or ('Tap to listen.' if voice else '')
+        what = '🎥 Video message' if video else '🎤 Voice message' if voice else '💬 Message'
+        title = {'memo': f'📌 Memo from {from_name}', 'message': f'{what} from {from_name}'}[kind]
+        body = text or ('Tap to watch.' if video else 'Tap to listen.' if voice else '')
         dispatch_mavae_push_async([d.device_key for d in targets], {
             'title': title, 'body': body, 'url': '/mavae', 'tag': f'mavae-{kind}-{secrets.token_hex(4)}',
             'kind': 'mavae', 'sticky': True,
@@ -938,7 +944,28 @@ def api_mavae_send():
         audio_name = f'{datetime.utcnow():%Y%m%d}-{secrets.token_hex(10)}.{ext}'
         with open(os.path.join(_audio_dir(), audio_name), 'wb') as fh:
             fh.write(blob)
-    if not text and not audio_name:
+    video_name, video_seconds = None, None
+    clip = request.files.get('video')
+    if clip and clip.filename is not None:
+        mime = (clip.mimetype or '').split(';')[0].strip().lower()
+        ext = VIDEO_TYPES.get(mime)
+        if not ext:
+            return jsonify({'ok': False, 'error': 'That video format is not supported.'}), 400
+        try:
+            video_seconds = max(0, min(MAX_VIDEO_SECONDS, int(float(form.get('video_seconds') or 0))))
+        except (TypeError, ValueError):
+            video_seconds = 0
+        if float(form.get('video_seconds') or 0) > MAX_VIDEO_SECONDS + 3:
+            return jsonify({'ok': False, 'error': 'Video messages can be up to 3 minutes.'}), 400
+        blob = clip.read(MAX_VIDEO_BYTES + 1)
+        if len(blob) > MAX_VIDEO_BYTES:
+            return jsonify({'ok': False, 'error': 'That video is too big (3 minutes at most).'}), 400
+        if len(blob) < 1000:
+            return jsonify({'ok': False, 'error': 'The video was empty. Try again.'}), 400
+        video_name = f'v{datetime.utcnow():%Y%m%d}-{secrets.token_hex(10)}.{ext}'
+        with open(os.path.join(_audio_dir(), video_name), 'wb') as fh:
+            fh.write(blob)
+    if not text and not audio_name and not video_name:
         return jsonify({'ok': False, 'error': 'Type a message or record one.'}), 400
     if kind == 'memo' and not text:
         return jsonify({'ok': False, 'error': 'A memo needs some words (it also goes on the memo board).'}), 400
@@ -950,7 +977,8 @@ def api_mavae_send():
         memo_id = create_memo(actor, from_name if not from_device or from_name != from_device.name else actor, text).id
     batch = secrets.token_hex(8)
     common = dict(batch=batch, from_name=from_name, from_device_id=from_device.id if from_device else None,
-                  text=text, audio_filename=audio_name, kind=kind, memo_id=memo_id)
+                  text=text, audio_filename=audio_name, video_filename=video_name, video_seconds=video_seconds,
+                  kind=kind, memo_id=memo_id)
     for device in targets:
         db.session.add(MavaeMessage(device_id=device.id, **common))
     # To a person: it pops up on the Mavae devices they're signed in on now, and waits in
@@ -966,7 +994,7 @@ def api_mavae_send():
         pushed += [d for d in on if d not in pushed]
     db.session.commit()
     if pushed:
-        _push_to_devices(pushed, kind, from_name, text, bool(audio_name))
+        _push_to_devices(pushed, kind, from_name, text, bool(audio_name), bool(video_name))
     return jsonify({'ok': True, 'sent_to': people + [d.name for d in targets]})
 
 
@@ -998,6 +1026,18 @@ def api_mavae_played(msg_id: int):
 def api_mavae_audio(filename: str):
     safe = os.path.basename(filename)
     if safe != filename or not MavaeMessage.query.filter_by(audio_filename=safe).first():
+        return jsonify({'ok': False, 'error': 'Not found'}), 404
+    resp = send_from_directory(_audio_dir(), safe, conditional=True)
+    resp.headers['Cache-Control'] = 'private, max-age=86400'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
+@main_bp.route('/api/mavae/video/<path:filename>', methods=['GET'])
+def api_mavae_video(filename: str):
+    """A video message, with seeking. Only people signed in to Home Hub reach this (Mavae screens are)."""
+    safe = os.path.basename(filename)
+    if safe != filename or not MavaeMessage.query.filter_by(video_filename=safe).first():
         return jsonify({'ok': False, 'error': 'Not found'}), 404
     resp = send_from_directory(_audio_dir(), safe, conditional=True)
     resp.headers['Cache-Control'] = 'private, max-age=86400'
