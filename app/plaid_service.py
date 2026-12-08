@@ -15,8 +15,10 @@ try:
     from plaid.model.link_token_create_request import LinkTokenCreateRequest
     from plaid.model.products import Products
     PLAID_AVAILABLE = True
-except ImportError:
+    PLAID_IMPORT_ERROR = ''
+except Exception as _plaid_error:  # noqa: BLE001 - a plaid-python release that won't import must not stop Home Hub
     PLAID_AVAILABLE = False
+    PLAID_IMPORT_ERROR = f'{type(_plaid_error).__name__}: {_plaid_error}'
 
 from .models import db, PlaidAccount, PlaidTransaction, TransactionCategoryRule
 from datetime import datetime, timedelta
@@ -93,6 +95,10 @@ class PlaidService:
 
         if not client_id or not secret:
             logger.warning("Plaid credentials not configured. Plaid features disabled.")
+            return
+        if not PLAID_AVAILABLE:
+            logger.error("Plaid library could not be loaded (%s). Banking features are off; Home Hub keeps running.", PLAID_IMPORT_ERROR)
+            print(f"[PLAID] library could not be loaded ({PLAID_IMPORT_ERROR}); banking features are off", flush=True)
             return
 
         # Set up Plaid API client

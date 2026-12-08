@@ -572,3 +572,9 @@ Follow limits removed (Dec 7, user request): any number of teams/players, Fitnes
 else the Home Hub member avatar, else the initial. **It was first written as `/api/mavae/me` with function `api_mavae_me`,
 which clashes with mavae_home's settings route (same URL, same endpoint name → Flask refuses to start). Renamed.**
 Needs the MILLITOP dashboard's `/api/hub/avatar` (hub-mavae-routes.mjs) deployed first. Tests: `tests/test_mavae_me.py`.
+
+## 30. Outage Dec 8, 2026 (Bad Gateway) — plaid-python
+Rebuilding the image installed a new plaid-python (unpinned) whose imports fail; `plaid_service.init_app` used `Configuration`
+anyway (the ImportError guard only set PLAID_AVAILABLE) → NameError → gunicorn "Worker failed to boot". Fix: any import
+error disables Plaid with `[PLAID] library could not be loaded (...)` in the log, Home Hub keeps running. TODO: read that
+log line and pin plaid-python in requirements.txt to a version that imports. Test: tests/test_plaid_startup.py.
