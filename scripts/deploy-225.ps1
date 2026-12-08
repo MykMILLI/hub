@@ -39,7 +39,7 @@ Write-Host "[deploy] Applying release on remote host..."
 $previousPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
-    ssh $HostAlias "set -e; mkdir -p $RemoteDir; tar -xzf /tmp/$ArtifactName -C $RemoteDir; rm -f /tmp/$ArtifactName; cd $RemoteDir; mkdir -p data uploads media pdfs; [ -f .env ] || cp .env.example .env; [ -f config.yml ] || cp config-example.yml config.yml; docker compose -f docker-compose.prod.yml --env-file .env up -d --build; docker compose -f docker-compose.prod.yml --env-file .env ps" 2>&1
+    ssh $HostAlias "set -e; mkdir -p $RemoteDir; tar -xzf /tmp/$ArtifactName -C $RemoteDir; rm -f /tmp/$ArtifactName; cd $RemoteDir; mkdir -p data uploads media pdfs; [ -f .env ] || cp .env.example .env; [ -f config.yml ] || cp config-example.yml config.yml; sh scripts/piped-setup.sh; docker compose -f docker-compose.prod.yml --env-file .env pull -q piped-backend piped-proxy bg-helper || echo '[piped] could not pull new Piped images; using the ones already here'; docker compose -f docker-compose.prod.yml --env-file .env up -d --build; docker compose -f docker-compose.prod.yml --env-file .env ps" 2>&1
     $remoteExit = $LASTEXITCODE
 } finally {
     $ErrorActionPreference = $previousPreference

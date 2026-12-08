@@ -694,3 +694,43 @@ def test_piped_finds_and_streams_videos_without_youtubes_player(app, monkeypatch
     assert p == {'src': 'https://proxy.example/720', 'poster': 'https://p.example/t.jpg', 'quality': '720p'}   # picture and sound together, ≤720p
     member.get('/api/fitness/howto-video/play?id=abcdefghijk')
     assert sum(1 for u in asked if '/streams/' in u) == 1                                         # cached
+
+
+def test_home_piped_is_passed_through_home_hub(app, monkeypatch):
+    from app.blueprints import fitness_videos
+    from app.services import howto_video as hv
+    monkeypatch.delenv('YOUTUBE_API_KEY', raising=False)
+    monkeypatch.setenv('PIPED_API_URL', 'http://piped-backend:8080')      # the containers on mfin-225
+    hv._STREAMS.clear()
+
+    class Api:
+        status_code = 200
+
+        def json(self):
+            return {'thumbnailUrl': 'http://piped-proxy:8080/vi/abcdefghijk/hq.jpg', 'videoStreams': [
+                {'url': 'http://piped-proxy:8080/videoplayback?id=1&host=rr1.googlevideo.com', 'quality': '480p', 'videoOnly': False, 'mimeType': 'video/mp4'}]}
+    monkeypatch.setattr(hv.piped_stream, '__defaults__', (type('H', (), {'get': staticmethod(lambda url, **k: Api())}),))
+    monkeypatch.setattr(hv._piped_raw, '__defaults__', (type('H', (), {'get': staticmethod(lambda url, **k: Api())}),))
+    fetched = []
+
+    class Up:
+        status_code = 206
+        headers = {'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-3/4', 'Content-Length': '4', 'Set-Cookie': 'x=1'}
+
+        def iter_content(self, n):
+            yield b'MP4!'
+
+        def close(self):
+            pass
+    monkeypatch.setattr(fitness_videos.requests, 'get', lambda url, headers=None, **k: fetched.append((url, headers)) or Up())
+
+    c = signed_in(app, 'Melody')
+    p = c.get('/api/fitness/howto-video/play?id=abcdefghijk').get_json()['piped']
+    assert p['src'] == '/fitness/howto-stream/abcdefghijk' and p['poster'] == '/fitness/howto-stream/abcdefghijk?poster=1'
+    assert 'piped-proxy' not in json.dumps(p)                                  # the internal address stays on the server
+    r = c.get('/fitness/howto-stream/abcdefghijk', headers={'Range': 'bytes=0-3'})
+    assert r.status_code == 206 and r.data == b'MP4!' and r.headers['Content-Range'] == 'bytes 0-3/4' and 'x=1' not in r.headers.get('Set-Cookie', '')
+    assert fetched[0] == ('http://piped-proxy:8080/videoplayback?id=1&host=rr1.googlevideo.com', {'User-Agent': 'HomeHub-Fitness/1', 'Range': 'bytes=0-3'})
+    c.get('/fitness/howto-stream/abcdefghijk?poster=1')
+    assert fetched[1][0] == 'http://piped-proxy:8080/vi/abcdefghijk/hq.jpg'
+    assert app.test_client().get('/fitness/howto-stream/abcdefghijk').status_code in (302, 401)   # signed-in family only

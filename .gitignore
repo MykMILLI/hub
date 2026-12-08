@@ -7,3 +7,6 @@ data/vapid_keys.json
 # Python bytecode (rebuilt automatically; never commit)
 __pycache__/
 *.pyc
+
+# made on the server by scripts/piped-setup.sh (holds the database password)
+piped/config.properties

@@ -31,6 +31,8 @@ services:
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
       - SUPABASE_SCHEMA=${SUPABASE_SCHEMA:-public}
       - TZ=${TZ:-UTC}
+      # How-to videos through the Piped containers below (internal network only).
+      - PIPED_API_URL=${PIPED_API_URL:-http://piped-backend:8080}
     volumes:
       - ./uploads:/app/uploads
       - ./media:/app/media
@@ -52,6 +54,67 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # ---- Piped: plays YouTube how-to videos without YouTube's player (no "confirm you're not a bot").
+  # No ports are published; only Home Hub talks to these, and it passes the video on to the browser.
+  # Piped only publishes :latest, so the deploy pulls fresh images each time (YouTube changes often).
+  piped-db:
+    image: postgres:16-alpine
+    container_name: homehub-piped-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=piped
+      - POSTGRES_USER=piped
+      - POSTGRES_PASSWORD=${PIPED_DB_PASSWORD:?run scripts/piped-setup.sh first}
+    volumes:
+      - piped-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U piped -d piped"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  piped-backend:
+    image: 1337kavin/piped:latest
+    container_name: homehub-piped
+    restart: unless-stopped
+    volumes:
+      - ./piped/config.properties:/app/config.properties:ro
+    depends_on:
+      piped-db:
+        condition: service_healthy
+      bg-helper:
+        condition: service_started
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  piped-proxy:
+    image: 1337kavin/piped-proxy:latest
+    container_name: homehub-piped-proxy
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  bg-helper:
+    image: 1337kavin/bg-helper-server:latest
+    container_name: homehub-piped-bg-helper
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
 
   turn:
     image: coturn/coturn:4.6.3
@@ -93,3 +156,6 @@ services:
       - CURL_TIMEOUT=10
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  piped-db:

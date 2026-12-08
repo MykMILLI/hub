@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 
-from flask import jsonify, request
+import requests
+
+from flask import Response, abort, jsonify, request, stream_with_context
 
 from . import main_bp
 from ..permissions import is_admin_name
@@ -64,3 +66,33 @@ def api_fitness_howto_video_play():
         return jsonify({'ok': False, 'error': 'Please sign in'}), 401
     vid = re.sub(r'[^A-Za-z0-9_-]', '', request.args.get('id', ''))[:11]
     return jsonify({'ok': True, 'id': vid, 'piped': hv.piped_stream(vid)})
+
+
+@main_bp.route('/fitness/howto-stream/<vid>')
+def fitness_howto_stream(vid):
+    """Passes a Piped video (or its picture) from the containers on mfin-225 to the browser, seeking included."""
+    if not _viewer():
+        abort(401)
+    url = hv.stream_upstream(re.sub(r'[^A-Za-z0-9_-]', '', vid)[:11], poster=request.args.get('poster') == '1')
+    if not url:
+        abort(404)
+    headers = {'User-Agent': 'HomeHub-Fitness/1'}
+    if request.headers.get('Range'):
+        headers['Range'] = request.headers['Range'][:100]
+    try:
+        up = requests.get(url, headers=headers, stream=True, timeout=(5, 30))
+    except requests.RequestException:
+        abort(502)
+    if up.status_code not in (200, 206):
+        up.close()
+        abort(502)
+    keep = {k: up.headers[k] for k in ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges') if k in up.headers}
+
+    def body():
+        try:
+            yield from up.iter_content(64 * 1024)
+        finally:
+            up.close()
+    resp = Response(stream_with_context(body()), status=up.status_code, headers=keep, direct_passthrough=True)
+    resp.headers['Cache-Control'] = 'private, max-age=3600'
+    return resp

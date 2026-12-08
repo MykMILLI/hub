@@ -12,6 +12,7 @@ import json
 import os
 import re
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 
 import requests
 
@@ -125,8 +126,34 @@ def piped_search(name: str, api: str, http=requests) -> list[dict] | None:
     return out[:6]
 
 
+def _internal(url: str) -> bool:
+    """A Piped address only Home Hub can reach (the containers on mfin-225), so Home Hub passes the video on."""
+    host = urlparse(url).hostname or ''
+    return not url.startswith('https://') or '.' not in host
+
+
+def stream_upstream(vid: str, poster: bool = False) -> str:
+    """The Piped address behind /fitness/howto-stream/<vid> (never sent to a browser)."""
+    _piped_raw(vid)
+    hit = _STREAMS.get(f'{piped_api()}|{vid}')
+    raw = (hit[1] or {}) if hit else {}
+    return raw.get('poster' if poster else 'src', '') if raw else ''
+
+
 def piped_stream(vid: str, http=requests) -> dict | None:
-    """A plain video file (sound and picture together, up to 720p) streamed through Piped, or None to use YouTube's player."""
+    """How the page plays `vid` through Piped: a direct link, or Home Hub's relay when Piped is internal; None → YouTube's player."""
+    raw = _piped_raw(vid, http)
+    if not raw or not raw.get('src'):
+        return None if not raw or not raw.get('hls') or _internal(raw['hls']) else {'hls': raw['hls'], 'poster': raw.get('poster', '')}
+    out = dict(raw)
+    if _internal(raw['src']):
+        out['src'] = f'/fitness/howto-stream/{vid}'
+        out['poster'] = f'/fitness/howto-stream/{vid}?poster=1' if raw.get('poster') else ''
+    return out
+
+
+def _piped_raw(vid: str, http=requests) -> dict | None:
+    """Piped's own answer for `vid`: a muxed (picture + sound) stream up to 720p. Cached 1 h (5 min when it failed)."""
     import time
     api = piped_api()
     if not api or not re.fullmatch(r'[A-Za-z0-9_-]{11}', vid or ''):

@@ -538,3 +538,16 @@ Routes (mavae_home.py): `/api/mavae/news` → `{desks, headlines}` (feeds in par
 (admin) lists each feed's status — run it after deploying; some default feed URLs weren't verified from here.
 Card (templates/mavae.html): tabs + horizontal swipe (scroll-snap), auto-advances every 20 s and loops, pauses a minute
 after a touch; tapping opens the reader sheet with "Next story". Test: `test_headline_desks_mix_outlets_skip_blocked_ones_and_open_in_the_reader`.
+
+## 27. Piped self-hosted on mfin-225 (Dec 7, 2026, evening)
+
+Four containers added to `docker-compose.prod.yml`: `piped-db` (postgres:16-alpine, named volume `piped-db`),
+`piped-backend` (1337kavin/piped), `piped-proxy` (1337kavin/piped-proxy), `bg-helper` (1337kavin/bg-helper-server, PoTokens).
+**No ports published** — Home Hub reaches them on the Compose network (`PIPED_API_URL=http://piped-backend:8080` is set for
+the homehub service) and relays the video: `/fitness/howto-stream/<vid>` (Range/seek passthrough, signed-in only; `?poster=1`
+for the thumbnail). Stream/poster URLs that are http or have a dotless host are treated as internal (`howto_video._internal`)
+and never sent to the browser. Settings: `piped/config.template.properties` → `piped/config.properties` (gitignored) by
+`scripts/piped-setup.sh`, which makes `PIPED_DB_PASSWORD` in .env once (never printed). `deploy-225.ps1` runs that script and
+`docker compose pull` for the three Piped images on every deploy (Piped only ships :latest). Piped's backend is Java:
+expect ~0.5–1 GB RAM. Check after deploy: `docker logs homehub-piped --tail 50`.
+Test: `test_home_piped_is_passed_through_home_hub`.
