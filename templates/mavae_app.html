@@ -26,6 +26,14 @@
     header h1 { flex: 1; margin: 0; font-size: 1.15rem; letter-spacing: .02em; display: flex; align-items: center; gap: .5rem; }
     .ibtn { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; cursor: pointer; font-size: 1.05rem; }
     .ibtn.on { background: var(--purple); border-color: var(--purple); }
+    .ibtn.me { overflow: hidden; padding: 0; font-weight: 700; background: linear-gradient(135deg, var(--purple), var(--pink)); border-color: transparent; }
+    .ibtn.me img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .appmenu { position: fixed; z-index: 30; right: .9rem; top: calc(3.7rem + env(safe-area-inset-top)); min-width: 15rem; padding: .5rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+    .appmenu .who { padding: .5rem .7rem .6rem; color: var(--muted); font-size: .8rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
+    .appmenu .who b { display: block; color: var(--text); font-size: .95rem; }
+    .appmenu a { display: block; padding: .65rem .7rem; border-radius: .7rem; color: var(--text); text-decoration: none; }
+    .appmenu a:hover, .appmenu a:focus-visible { background: var(--panel2); outline: none; }
+    .appmenu a small { display: block; color: var(--muted); }
     .orb { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, var(--purple) 55%, var(--pink) 100%); box-shadow: 0 0 18px rgba(139,92,246,.7); }
     .orbc { display: inline-block; width: 2.5rem; height: 2.5rem; flex: 0 0 auto; }
     .orbc.hero { display: block; width: min(13rem, 56vw); height: min(13rem, 56vw); margin: 0 auto .4rem; }
@@ -100,7 +108,14 @@
     <h1><span class="orbc" id="faceSm" aria-hidden="true"></span> Mavae</h1>
     <button class="ibtn" type="button" id="voiceBtn" aria-label="Read answers aloud" title="Read answers aloud">🔈</button>
     <button class="ibtn" type="button" id="newBtn" aria-label="New chat" title="New chat">＋</button>
+    <button class="ibtn me" type="button" id="meBtn" aria-label="Your account and apps" aria-haspopup="true" aria-expanded="false"></button>
   </header>
+  <nav class="appmenu" id="appMenu" hidden aria-label="Your apps">
+    <div class="who">Signed in as <b id="appMenuName"></b></div>
+    <a href="/go/millitop">MILLITOP TV<small>Live TV, movies and series</small></a>
+    <a href="/">Family Hub<small>Calendar, chores, lists</small></a>
+    <a href="/go/drive">Drive<small>Files and documents</small></a>
+  </nav>
 
   <main id="main"><div class="wrap" id="thread">
     <section class="hello" id="hello">
@@ -160,6 +175,22 @@
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
     if (!ME) { location.href = '/login?next=/mavae/app'; return; }
+    // Your picture (the same one as in MILLITOP TV) and one-tap, already-signed-in links to the other apps.
+    (() => {
+      const btn = $('meBtn'), menu = $('appMenu');
+      btn.textContent = (ME.trim()[0] || '?').toUpperCase();
+      $('appMenuName').textContent = ME;
+      fetch('/api/mavae/avatar', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        if (!d || !d.ok || !d.avatar) return;
+        const img = document.createElement('img');
+        img.alt = ''; img.src = d.avatar;
+        btn.textContent = ''; btn.appendChild(img);
+      }).catch(() => {});
+      const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+      btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
+      document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); } });
+    })();
     const embedded = document.body.dataset.mavaeEmbedded === 'true' && window.parent !== window;
     const appUrl = (id) => `/mavae/app${embedded ? '?embed=1' : ''}${id ? `${embedded ? '&' : '?'}c=${id}` : ''}`;
     if (embedded) {

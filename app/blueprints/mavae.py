@@ -224,6 +224,33 @@ def api_mavae_voice_forget():
     return jsonify(body), status
 
 
+_ME_CACHE: dict = {}
+
+
+# Not /api/mavae/me: that address is the Mavae home screen's personal settings (mavae_home.py).
+@main_bp.route('/api/mavae/avatar', methods=['GET'])
+def api_mavae_avatar():
+    """Who is signed in, for the Mavae app's picture. It is the same picture they use in
+    MILLITOP TV when they have one there, else their Home Hub picture, else their initial."""
+    member = (session.get('current_member') or '').strip()
+    if not member:
+        return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
+    from ..models import FamilyMember
+    row = FamilyMember.query.filter_by(name=member).first()
+    hit = _ME_CACHE.get(member)
+    if hit and time.time() - hit[0] < 300:
+        avatar = hit[1]
+    else:
+        body, status = _ears_call('/api/hub/avatar', member, {}, timeout=6)
+        got = str(body.get('avatar') or '') if status == 200 else ''
+        avatar = got if got.startswith('data:image/png;base64,') and len(got) < 800000 else ''
+        _ME_CACHE[member] = (time.time(), avatar)
+    own = str(getattr(row, 'avatar', '') or '')
+    if not avatar and own.startswith('data:image/') and len(own) <= 500000:
+        avatar = own
+    return jsonify({'ok': True, 'name': member, 'avatar': avatar, 'one_click': bool(session.get('supabase_email'))})
+
+
 @main_bp.route('/api/mavae/ears/ticket', methods=['POST'])
 def api_mavae_ears_ticket():
     """A one-time ticket for this page to stream its microphone to Mavae's ears."""

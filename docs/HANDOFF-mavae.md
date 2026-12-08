@@ -563,3 +563,12 @@ TV picker shows "Ranked #n". Doubles aren't followed (ESPN gives team ids there)
 Test: `test_tennis_players_and_their_matches`. MILLITOP: SportsLeague.players, SportsPick.rank, tile label ellipsis.
 
 Follow limits removed (Dec 7, user request): any number of teams/players, Fitness and TV; pickers list every team/ranked player. games_for looks up off-scoreboard teams in parallel (8 at a time).
+
+## 29. Mavae app avatar + app menu (from another session, merged Dec 8, 2026)
+
+`templates/mavae_app.html`: round profile button (`#meBtn`) top right with a menu → `/go/millitop`, `/` (Family Hub),
+`/go/drive` (existing one-time Supabase sign-in links; PIN-only members get the other app's normal login). Picture from
+`GET /api/mavae/avatar` (mavae.py): MILLITOP's `/api/hub/avatar` via `_ears_call` (5-min cache, PNG data URL only),
+else the Home Hub member avatar, else the initial. **It was first written as `/api/mavae/me` with function `api_mavae_me`,
+which clashes with mavae_home's settings route (same URL, same endpoint name → Flask refuses to start). Renamed.**
+Needs the MILLITOP dashboard's `/api/hub/avatar` (hub-mavae-routes.mjs) deployed first. Tests: `tests/test_mavae_me.py`.
