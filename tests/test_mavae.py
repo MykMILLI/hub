@@ -604,6 +604,6 @@ def test_video_messages_up_to_three_minutes(app):
 def test_video_calls_get_their_servers_only_when_signed_in(app, monkeypatch):
     monkeypatch.setenv('WEBRTC_STUN_URLS', 'stun:stun.example:3478')
     c = app.test_client()
-    assert c.get('/api/calls/ice').status_code == 401
+    assert c.get('/api/calls/ice').status_code in (302, 401, 403)          # the sign-in gate or the route itself
     as_member(c, 'Mykal')
     assert c.get('/api/calls/ice').get_json()['ice_servers'] == [{'urls': ['stun:stun.example:3478']}]

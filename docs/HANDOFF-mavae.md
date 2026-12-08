@@ -579,3 +579,22 @@ anyway (the ImportError guard only set PLAID_AVAILABLE) → NameError → gunico
 error disables Plaid with `[PLAID] library could not be loaded (...)` in the log, Home Hub keeps running. TODO: read that
 log line and pin plaid-python in requirements.txt to a version that imports. Test: tests/test_plaid_startup.py.
 Follow-up (user): Plaid is not used — plaid-python removed from requirements and init_app no longer called; money pages show banking as not connected.
+
+## 31. Video messages + live video calls in Mavae (Dec 8, 2026)
+
+**Video messages (≤ 3 min).** `MavaeMessage.video_filename/video_seconds` (ensure_column). `POST /api/mavae/messages`
+accepts `video` (webm/mp4/mov/mkv, ≤ 40 MB, `video_seconds` ≤ 180) next to `audio`/`text`; stored with the voice clips
+(uploads/mavae, `v…` names); `GET /api/mavae/video/<file>` (home_screen permission, Range/seek). `static/js/mavae_video.js`:
+`MavaeVideo.record()` (full-screen recorder: preview, 3:00 countdown + auto-stop, review/retake, front/back flip; ~0.8 Mbps
+so 3 min ≈ 20 MB) and `MavaeVideo.play(url, title)`. Used on the home screen (Messages → Send "🎥 Record video"; inbox
+"▶ Watch"; the arrival card plays it, muted-autoplay fallback) and on /mavae/send. A 413 on upload means the reverse
+proxy's body-size limit is below ~25 MB.
+**Live calls.** `static/js/family_call.js` speaks Family Hub's existing call protocol (base.html: /api/calls/session/start,
+/signal offer|answer|ice|reject|end, /signals polling; shares the `homehub:lastCallSignalId:<member>` cursor), so Mavae and
+Family Hub ring each other. `FamilyCall.init({me})` listens (home screen follows whoever is signed in on it; Mavae app;
+/mavae/send); `FamilyCall.call(name)` rings. Ring tone, Answer focused by default (remote OK never declines), mute / camera /
+hang up, busy → reject, 45 s no-answer. New `GET /api/calls/ice` (signed in) returns `_webrtc_ice_servers()`.
+Entry points: home screen Messages → "📹 Video call" + 📹 on inbox rows; /mavae/send#call; Mavae app menu link.
+Checked in headless Chrome with a fake camera: record → blob; A calls B → ring → answer → connected both ways → hang up.
+Pre-existing, unchanged: /api/calls/* trust the `sender`/`member` the browser sends.
+Tests: `test_video_messages_up_to_three_minutes`, `test_video_calls_get_their_servers_only_when_signed_in`.
