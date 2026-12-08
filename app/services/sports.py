@@ -68,19 +68,26 @@ def _logo(team: dict) -> str:
     return str(logos[0].get('href') or '') if logos else ''
 
 
+def _href(v) -> str:
+    """ESPN gives pictures either as {'href': url} or as the url itself (rankings' `flag`)."""
+    if isinstance(v, dict):
+        v = v.get('href')
+    return str(v) if isinstance(v, str) and v.startswith('http') else ''
+
+
 def players(league: str, http=requests) -> list[dict]:
     """Tennis: the ranked players (WTA / ATP singles rankings), best first."""
     data = _get(f'{BASE}/{BY_KEY[league][1]}/rankings', None, 12 * 3600, http) or {}
     out, seen = [], set()
     for ranking in (data.get('rankings') or [])[:1]:
         for r in ranking.get('ranks') or []:
-            a = r.get('athlete') or {}
-            if not a.get('id') or str(a['id']) in seen:
+            a = r.get('athlete') if isinstance(r, dict) else None
+            if not isinstance(a, dict) or not a.get('id') or str(a['id']) in seen:
                 continue
             seen.add(str(a['id']))
-            pic = (a.get('headshot') or {}).get('href') or (a.get('flag') or {}).get('href') or ''
+            pic = _href(a.get('headshot')) or _href(a.get('flag'))
             out.append({'id': str(a['id']), 'name': a.get('displayName') or '', 'abbr': a.get('shortname') or a.get('shortName') or a.get('lastName') or '',
-                        'logo': str(pic), 'color': '', 'rank': r.get('current') or '', 'country': a.get('flagAltText') or ''})
+                        'logo': pic, 'color': '', 'rank': r.get('current') or '', 'country': str(a.get('flagAltText') or '')})
     return out
 
 
@@ -162,7 +169,7 @@ def _tennis(event: dict, league: str) -> list[dict]:
                     continue
                 full = a.get('displayName') or a.get('fullName') or ''
                 sides.append({'id': str(c['id']), 'abbr': a.get('shortName') or full.split(' ')[-1], 'name': full,
-                              'logo': str((a.get('flag') or {}).get('href') or ''), 'home': c.get('homeAway') == 'home',
+                              'logo': _href(a.get('flag')), 'home': c.get('homeAway') == 'home',
                               'score': _sets(c), 'winner': bool(c.get('winner'))})
             if len(sides) != 2:
                 continue

@@ -200,7 +200,7 @@ def test_tennis_players_and_their_matches():
     from app.services import sports
     sports._CACHE.clear()
     rankings = {'rankings': [{'ranks': [
-        {'current': 1, 'athlete': {'id': '3126', 'displayName': 'Aryna Sabalenka', 'shortname': 'A. Sabalenka', 'flag': {'href': 'https://f/blr.png'}}},
+        {'current': 1, 'athlete': {'id': '3126', 'displayName': 'Aryna Sabalenka', 'shortname': 'A. Sabalenka', 'flag': 'https://f/blr.png'}},   # rankings give the flag as a plain url
         {'current': 3, 'athlete': {'id': '5725', 'displayName': 'Coco Gauff', 'shortname': 'C. Gauff', 'headshot': {'href': 'https://h/gauff.png'}, 'flagAltText': 'USA'}}]}]}
     board = {'events': [{'shortName': 'Australian Open', 'groupings': [
         {'grouping': {'slug': 'womens-doubles'}, 'competitions': [{'id': 'd1', 'competitors': [{'id': '5725', 'type': 'team'}, {'id': '7', 'type': 'team'}]}]},
@@ -227,6 +227,7 @@ def test_tennis_players_and_their_matches():
 
     ps = sports.teams('wta', Http)
     assert [p['name'] for p in ps] == ['Aryna Sabalenka', 'Coco Gauff'] and ps[1]['logo'] == 'https://h/gauff.png' and ps[1]['rank'] == 3
+    assert ps[0]['logo'] == 'https://f/blr.png'
     games = sports.games_for([{'league': 'wta', 'team_id': '5725'}], now=datetime(2027, 1, 20, 10, tzinfo=timezone.utc), http=Http)
     assert [g['id'] for g in games] == ['m1']                                             # her singles match only
     g = games[0]
