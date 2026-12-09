@@ -46,7 +46,8 @@
     <button class="send" id="send" type="button">Send</button>
     <div class="err" id="err"></div>
     </div>
-    <div id="callBox" hidden><label>Who do you want to call?</label><div class="chips" id="callPeople"><span class="info">Loading family…</span></div></div>
+    <div id="callBox" hidden><label>Who do you want to call? <span class="info">one person or a few</span></label><div class="chips" id="callPeople"><span class="info">Loading family…</span></div>
+      <button class="send" id="callVideo" type="button" disabled>📹 Video call</button><button class="vrec" id="callVoice" type="button" disabled>📞 Voice call</button></div>
     <p class="sub" style="margin-top:1rem"><a href="/">← Home Hub</a></p>
   </div>
   <script src="{{ asset_url('js/mavae_video.js') }}"></script>
@@ -73,7 +74,7 @@
         const s = await api('/api/home-screen/summary');
         $('from').innerHTML = (s.household || []).map((n) => `<button class="chip ${n === ME ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
         const others = (s.household || []).filter((n) => n !== ME && !/^(administrator|admin)$/i.test(n));
-        $('callPeople').innerHTML = others.map((n) => `<button class="chip" type="button" data-call="${esc(n)}">📹 ${esc(n)}</button>`).join('') || '<span class="info">No one else in the family yet.</span>';
+        $('callPeople').innerHTML = others.map((n) => `<button class="chip" type="button" data-call="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join('') || '<span class="info">No one else in the family yet.</span>';
       } catch (_) {}
     })();
     $('to').addEventListener('click', (e) => {
@@ -88,7 +89,7 @@
       const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind;
       document.querySelectorAll('#kind button').forEach((x) => x.classList.toggle('on', x === b));
       $('sendForm').hidden = kind === 'call'; $('callBox').hidden = kind !== 'call';
-      $('kindHelp').textContent = kind === 'call' ? 'Rings them face to face on a Mavae screen or in Family Hub, wherever they\'re signed in (their phone too, if notifications are on).'
+      $('kindHelp').textContent = kind === 'call' ? 'Pick one person or a few, then video or voice. It rings them on Mavae, in Family Hub, MILLITOP TV or their phone.'
         : kind === 'memo' ? 'Pops up on the devices you choose and goes on the Home Screen memo board, where people tap "Got it".'
         : 'Pops up on the devices you choose. Type it, say it, film it (up to 3 minutes), or a mix.';
     });
@@ -110,7 +111,15 @@
         rec.mr.start(); $('rec').classList.add('live'); $('rec').textContent = '🔴 Recording… let go to stop';
       } catch (_) { $('err').textContent = 'Microphone not available. Allow it for this site (needs https).'; }
     });
-    $('callPeople').addEventListener('click', (e) => { const c = e.target.closest('[data-call]'); if (c) window.FamilyCall.call(c.dataset.call); });
+    const callChosen = () => [...document.querySelectorAll('#callPeople .chip.on')].map((c) => c.dataset.call);
+    const callPicked = () => { const none = !callChosen().length; $('callVideo').disabled = none; $('callVoice').disabled = none; };
+    $('callPeople').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-call]'); if (!c) return;
+      if (!c.classList.contains('on') && callChosen().length >= 5) return;
+      c.classList.toggle('on'); c.setAttribute('aria-pressed', String(c.classList.contains('on'))); callPicked();
+    });
+    $('callVideo').addEventListener('click', () => window.FamilyCall.call(callChosen(), { voice: false }));
+    $('callVoice').addEventListener('click', () => window.FamilyCall.call(callChosen(), { voice: true }));
     window.FamilyCall.init({ me: ME });
     const vid = { blob: null, seconds: 0 };
     const vidLabel = () => { $('vid').classList.toggle('ready', !!vid.blob); $('vid').textContent = vid.blob ? `🎥 ${Math.floor(vid.seconds / 60)}:${String(vid.seconds % 60).padStart(2, '0')} video ready · tap to redo` : '🎥 Record a video message (up to 3 min)'; };

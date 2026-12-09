@@ -42,7 +42,11 @@
           <div id="chatHeader" class="font-bold">Select a family member to start chatting.</div>
           <div id="chatSubheader" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Private, encrypted family conversation</div>
         </div>
-        <button id="startVideoChatBtn" type="button" class="btn btn-secondary text-xs hidden"><i class="fa-solid fa-video mr-1"></i>Video chat</button>
+        <div class="flex items-center gap-2 flex-wrap justify-end">
+          <button id="startVoiceCallBtn" type="button" class="btn btn-secondary text-xs hidden"><i class="fa-solid fa-phone mr-1"></i>Voice call</button>
+          <button id="startVideoChatBtn" type="button" class="btn btn-secondary text-xs hidden"><i class="fa-solid fa-video mr-1"></i>Video chat</button>
+          <button id="groupCallBtn" type="button" class="btn btn-secondary text-xs" title="Call a few people at once"><i class="fa-solid fa-users mr-1"></i>Group call</button>
+        </div>
       </div>
       <div id="typingIndicator" class="hidden px-5 py-1 text-xs text-indigo-600 dark:text-indigo-300 border-b border-slate-100 dark:border-slate-800">
         <span id="typingIndicatorText"></span>
@@ -640,6 +644,7 @@
       document.getElementById('chatSubheader').textContent = 'Private, encrypted family conversation';
       chatMessages.innerHTML = '';
       startVideoChatBtn.classList.add('hidden');
+      document.getElementById('startVoiceCallBtn').classList.add('hidden');
       chatMessageInput.disabled = true;
       chatAttachmentInput.disabled = true;
       sendMessageBtn.disabled = true;
@@ -650,6 +655,7 @@
     chatHeader.textContent = `Chat with ${selectedMember}`;
     document.getElementById('chatSubheader').textContent = 'Private, encrypted direct message';
     startVideoChatBtn.classList.remove('hidden');
+    document.getElementById('startVoiceCallBtn').classList.remove('hidden');
     chatMessageInput.disabled = false;
     chatAttachmentInput.disabled = false;
     sendMessageBtn.disabled = false;
@@ -876,6 +882,13 @@
     } catch (err) {
       toast(err.message || 'Failed to send message', 'error');
     }
+  });
+
+  document.getElementById('startVoiceCallBtn').addEventListener('click', () => {
+    if (selectedMember && window.FamilyCall) window.FamilyCall.call([selectedMember], { voice: true });
+  });
+  document.getElementById('groupCallBtn').addEventListener('click', () => {
+    if (window.FamilyCall) window.FamilyCall.pick();
   });
 
   startVideoChatBtn.addEventListener('click', () => {

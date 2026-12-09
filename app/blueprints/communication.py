@@ -800,9 +800,14 @@ def api_get_call_signals():
         .all()
     )
 
+    from ..services.call_rooms import pending_for
+    room_keep = {r.id for r in pending_for(member, [r for r in rows if (r.session_id or '').startswith('room_')])}
     items = []
     for row in rows:
-        if row.signal_type == 'offer':
+        if (row.session_id or '').startswith('room_'):
+            if row.id not in room_keep:          # a group-call invite that's over, answered or declined
+                continue
+        elif row.signal_type == 'offer':
             age_seconds = (now - (row.created_at or now)).total_seconds()
             if age_seconds > CALL_OFFER_TTL_SECONDS:
                 continue

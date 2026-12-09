@@ -1903,3 +1903,17 @@ class FitnessSecret(db.Model):
     value_enc = db.Column(db.Text)
     updated_by = db.Column(db.String(128))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FamilyCallRoom(db.Model):
+    """A voice or video call between two or more family members (each pair connects directly; see services/call_rooms.py)."""
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.String(64), unique=True, index=True, nullable=False)
+    created_by = db.Column(db.String(128), nullable=False)
+    kind = db.Column(db.String(10), default='video')          # video | voice
+    invited_json = db.Column(db.Text, default='[]')           # everyone asked, not counting the caller
+    joined_json = db.Column(db.Text, default='{}')            # name -> last heartbeat (iso)
+    answered_json = db.Column(db.Text, default='[]')          # everyone who ever joined
+    declined_json = db.Column(db.Text, default='[]')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    ended_at = db.Column(db.DateTime, nullable=True)

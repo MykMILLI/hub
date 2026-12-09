@@ -469,7 +469,8 @@
             <div class="row"><button class="rec" id="recBtn" type="button">🎙️ Hold to record</button><button class="vrec" id="vidBtn" type="button">🎥 Record video</button><span class="muted" id="recInfo"></span></div>
             <div class="row"><button class="primary" id="sendBtn" type="button">Send</button><span class="err" id="sendErr"></span></div>
             </div>
-            <div id="callBox" hidden><label class="lbl">Who do you want to call?</label><div class="chips" id="callPeople"><span class="muted">Loading family…</span></div></div>
+            <div id="callBox" hidden><label class="lbl">Who do you want to call? <small class="muted">one person or a few</small></label><div class="chips" id="callPeople"><span class="muted">Loading family…</span></div>
+              <div class="row"><button class="primary" id="callVideo" type="button" disabled>📹 Video call</button><button class="secondary" id="callVoice" type="button" disabled>📞 Voice call</button></div></div>
           </div>
         </div>
       </div></section>
@@ -1812,9 +1813,20 @@
         + others.map((d) => `<button class="chip" data-to="${esc(d.key)}">${d.online ? '🟢' : '⚪'} ${esc(d.name)}${d.room && d.room !== d.name ? ` · ${esc(d.room)}` : ''}${d.signed_in ? ` (${esc(d.signed_in)})` : ''}</button>`).join('');
       $('sendFrom').innerHTML = state.people.map((n) => `<button class="chip ${n === state.me.name ? 'on' : ''}" data-from="${esc(n)}">${esc(n)}</button>`).join('');
       $('callPeople').innerHTML = !state.me.name ? '<span class="muted">Choose who you are (👋) to make video calls.</span>'
-        : people.map((n) => `<button class="chip" type="button" data-call="${esc(n)}">📹 ${esc(n)}</button>`).join('') || '<span class="muted">No one else in the family yet.</span>';
+        : people.map((n) => `<button class="chip" type="button" data-call="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join('') || '<span class="muted">No one else in the family yet.</span>';
+      callPicked();
     }
-    $('callPeople').addEventListener('click', (e) => { const c = e.target.closest('[data-call]'); if (c) window.FamilyCall?.call(c.dataset.call); });
+    const callChosen = () => [...document.querySelectorAll('#callPeople .chip.on')].map((c) => c.dataset.call);
+    const callPicked = () => { const none = !callChosen().length; $('callVideo').disabled = none; $('callVoice').disabled = none; };
+    $('callPeople').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-call]'); if (!c) return;
+      if (!c.classList.contains('on') && callChosen().length >= 5) { toast('Calls can have up to 6 people.'); return; }
+      c.classList.toggle('on'); c.setAttribute('aria-pressed', String(c.classList.contains('on'))); callPicked();
+    });
+    const startCall = (voice) => { const names = callChosen(); if (!names.length) return; window.FamilyCall?.call(names, { voice });
+      document.querySelectorAll('#callPeople .chip.on').forEach((c) => { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }); callPicked(); };
+    $('callVideo').addEventListener('click', () => startCall(false));
+    $('callVoice').addEventListener('click', () => startCall(true));
     $('sendTo').addEventListener('click', (e) => {
       const c = e.target.closest('[data-to]'); if (!c) return;
       if (c.dataset.to === 'all') { document.querySelectorAll('#sendTo .chip:not([data-to^="person:"])').forEach((x) => x.classList.toggle('on', x === c && !c.classList.contains('on'))); return; }
@@ -1826,7 +1838,7 @@
       document.querySelectorAll('#sendKind button').forEach((x) => x.classList.toggle('on', x === b));
       $('sendForm').hidden = state.kind === 'call'; $('callBox').hidden = state.kind !== 'call';
       $('kindHelp').textContent = state.kind === 'call'
-        ? 'Rings them face to face, here on Mavae or in Family Hub, wherever they\'re signed in (their phone too, if notifications are on).'
+        ? 'Pick one person or a few, then video or voice. It rings them on Mavae, in Family Hub, MILLITOP TV or their phone, wherever they are.'
         : state.kind === 'memo'
         ? 'A memo pops up on the devices you choose AND goes on the Home Screen memo board, where people tap "Got it".'
         : 'A message pops up on the devices you choose. Text, voice, video (up to 3 minutes) or a mix.';
