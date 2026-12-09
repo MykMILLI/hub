@@ -616,3 +616,30 @@ Tests: `test_video_messages_up_to_three_minutes`, `test_video_calls_get_their_se
   family to call instead of the form); `/mavae/send#call` opens on it. The separate call panel/card is gone.
 - Known, not changed: text chat (`/api/messages/*`) still trusts `sender`/`member` from the page.
 Tests: `tests/test_calls.py`.
+
+## 33. Group calls on one engine + Hub notifications and calls in MILLITOP TV (Dec 8, 2026, night)
+
+**Rooms (Hub).** `models.FamilyCallRoom`, `services/call_rooms.py`, `blueprints/call_rooms.py`. Every call — 1:1 or group,
+`kind` video|voice — is a room: `POST /api/calls/rooms {invite, kind}` (caller auto-joins; each invitee gets an `invite`
+signal + push ring), `/api/calls/rooms/<room>/join|heartbeat|leave|decline|invite|signal`, `GET /api/calls/family`.
+Whoever joins offers to everyone already in (no glare); pair signals offer/answer/ice/end are FamilyCallSignal rows with
+session_id = room id (`room_…`), only between the room's people. Heartbeat every 5 s, stale after 25 s; the room ends when
+the last person leaves (or everyone invited declines) → `room-end` to non-answerers + missed-call push/notice. MAX 6 people.
+`/api/calls/signals` skips the old "resolved session" filter for rooms and uses `call_rooms.pending_for` (invites expire
+after 60 s / when answered, declined or over). Old pair endpoints (`/api/calls/session/start`, `/signal`) still exist.
+**Engine (pages).** `static/js/family_call.js` rewritten: rooms, grid, voice calls, "Audio only" answer, ➕ Add someone,
+busy → decline, `FamilyCall.pick()` family picker. Family Hub: base.html's inline call engine + call modal removed; it loads
+family_call.js and calls `FamilyCall.init({me})`; `window.HomeHubRealtimeComms.startOutgoingCall` now goes to the shared
+engine (messages.html keeps its old code but never runs it). Messages header: Voice call, Video chat, 👥 Group call.
+Mavae Send (home screen + /mavae/send): Video call mode = multi-select people → 📹 Video / 📞 Voice.
+Checked in headless Chrome (fake cameras, stand-in server): 3-way call with a late joiner and a leaver; voice call.
+**TV bridge.** `POST /api/bridge/calls {name, action}` (x-hub-key, before the sign-in gate; person = sports_bridge._member):
+poll (call signals for rooms + new AppNotifications for them or everyone; first look without `after_note` only starts the
+cursor; 30-min window, unread), family, ice, create/join/heartbeat/leave/decline/invite/signal, note_read.
+**MILLITOP (feat/mavae-drive 4c31bcc + 1 fix).** Dashboard `server/hub-tv-routes-calls.mjs` → `/api/device/hub-calls`
+(device credential, HOME_HOUSEHOLD only, forwards with the bridge key; tests pass). Flutter: `lib/services/hub_calls.dart`
+(polls every 2 s per profile; flutter_webrtc in the rooms protocol; ICE as `{candidate:{candidate,sdpMid,sdpMLineIndex}}`
+like browsers), `lib/widgets/hub_alerts_layer.dart` in MaterialApp.builder (corner notifications, ringing, call grid; Android
+TV: "answer it on your phone…" + Dismiss/Decline). Launcher sets the profile. Android CAMERA permission (camera hardware
+optional); iOS/macOS camera + mic descriptions/entitlements. Not compiled here — the user builds.
+Tests: tests/test_call_rooms.py (+ test_calls.py for the pair endpoints).
