@@ -103,8 +103,19 @@ def service_worker():
             badge: '/static/icons/icon-192.png',
             data: { url: data.url || '/notifications' },
             requireInteraction: !!data.sticky,
-            renotify: false
+            renotify: data.kind === 'call-missed',
+            vibrate: data.kind === 'call' ? [400, 200, 400, 200, 400] : undefined
           });
+          if (data.kind === 'call') {
+            // A video call: an open Home Hub or Mavae page on screen is already ringing, so only alert when none is.
+            event.waitUntil(
+              self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+                const open = list.filter((c) => c.visibilityState === 'visible' && new URL(c.url).origin === self.location.origin);
+                return open.length ? null : show();
+              })
+            );
+            return;
+          }
           if (data.kind !== 'mavae') { event.waitUntil(show()); return; }
           // Mavae device message: if a Home Hub page is showing on the device, it pops the message itself.
           event.waitUntil(

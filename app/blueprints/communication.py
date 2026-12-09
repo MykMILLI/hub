@@ -670,14 +670,37 @@ def api_call_ice_servers():
     return resp
 
 
+def _call_member() -> str:
+    """Who is calling / being called: always the person signed in to Home Hub, never a name the page sends."""
+    return sanitize_text(session.get('current_member') or '').strip()
+
+
+def _call_parties(session_id: str) -> tuple[str, str] | None:
+    """The two people in a call, from its first signal (the caller's offer, or an early network route)."""
+    first = FamilyCallSignal.query.filter_by(session_id=session_id).order_by(FamilyCallSignal.id.asc()).first()
+    return (first.sender, first.recipient) if first else None
+
+
+def _ring(callee: str, caller: str, session_id: str, missed: bool = False) -> None:
+    """Push the call to the callee's devices so it rings even when no Home Hub page is open."""
+    from ..services.web_push import dispatch_call_push_async
+    if missed:
+        payload = {'title': f'📹 Missed call from {caller}', 'body': 'Tap to call back from Messages.', 'tag': f'call-{session_id}',
+                   'url': '/messages', 'kind': 'call-missed'}
+    else:
+        payload = {'title': f'📹 {caller} is calling', 'body': 'Tap to answer.', 'tag': f'call-{session_id}',
+                   'url': '/messages', 'kind': 'call', 'sticky': True}
+    dispatch_call_push_async(callee, payload)
+
+
 @main_bp.route('/api/calls/session/start', methods=['POST'])
 def api_start_call_session():
     data = request.get_json(silent=True) or {}
-    caller = sanitize_text(data.get('caller') or '').strip() or _current_member_name()
+    caller = _call_member()
     callee = sanitize_text(data.get('callee') or '').strip()
 
     if not caller:
-        return jsonify({'ok': False, 'error': 'Caller is required'}), 400
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
     if not callee:
         return jsonify({'ok': False, 'error': 'Callee is required'}), 400
     if caller == callee:
@@ -693,7 +716,7 @@ def api_start_call_session():
 def api_send_call_signal():
     data = request.get_json(silent=True) or {}
     session_id = sanitize_text(data.get('session_id') or '').strip()
-    sender = sanitize_text(data.get('sender') or '').strip() or _current_member_name()
+    sender = _call_member()
     recipient = sanitize_text(data.get('recipient') or '').strip()
     signal_type = sanitize_text(data.get('signal_type') or '').strip().lower()
     payload = data.get('payload') if isinstance(data.get('payload'), dict) else {}
@@ -702,13 +725,21 @@ def api_send_call_signal():
     if not session_id:
         return jsonify({'ok': False, 'error': 'Session id is required'}), 400
     if not sender:
-        return jsonify({'ok': False, 'error': 'Sender is required'}), 400
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
     if not recipient:
         return jsonify({'ok': False, 'error': 'Recipient is required'}), 400
     if signal_type not in allowed_types:
         return jsonify({'ok': False, 'error': 'Invalid signal type'}), 400
     if not _member_exists(recipient):
         return jsonify({'ok': False, 'error': 'Recipient not found'}), 404
+    if recipient == sender:
+        return jsonify({'ok': False, 'error': 'Select another family member'}), 400
+    parties = _call_parties(session_id)
+    if parties and {sender, recipient} != set(parties):
+        return jsonify({'ok': False, 'error': 'That call is between other people.'}), 403
+    already_offered = parties is not None and FamilyCallSignal.query.filter_by(session_id=session_id, signal_type='offer').count() > 0
+    answered = parties is not None and FamilyCallSignal.query.filter(FamilyCallSignal.session_id == session_id,
+                                                                    FamilyCallSignal.signal_type.in_(['answer', 'reject'])).count() > 0
 
     row = FamilyCallSignal(
         session_id=session_id,
@@ -720,15 +751,29 @@ def api_send_call_signal():
     db.session.add(row)
     db.session.commit()
     _cleanup_old_call_signals()
+    if signal_type == 'offer' and not already_offered:
+        _ring(recipient, sender, session_id)
+    elif signal_type == 'end' and parties and sender == parties[0] and not answered:
+        _ring(recipient, sender, session_id, missed=True)                 # the caller gave up before an answer
+        try:
+            from ..services.notification_service import publish_notification
+            publish_notification(event_type='video_call', title=f'📹 Missed call from {sender}', message='Call back from Messages.',
+                                 target_members=[recipient], created_by=sender, payload={'url': '/messages'})
+            db.session.commit()
+        except Exception as err:  # noqa: BLE001 - the call itself already worked
+            current_app.logger.info('Missed-call notice: %s', err)
     return jsonify({'ok': True, 'signal_id': row.id})
 
 
 @main_bp.route('/api/calls/signals', methods=['GET'])
 def api_get_call_signals():
-    member = sanitize_text(request.args.get('member') or '').strip() or _current_member_name()
+    member = _call_member()                      # only your own calls; `member` from the page is ignored
     after_id = request.args.get('after_id', type=int) or 0
 
     if not member:
+        return jsonify({'ok': True, 'items': []})
+    asked = sanitize_text(request.args.get('member') or '').strip()
+    if asked and asked != member:                # an older page still listening for someone who signed out
         return jsonify({'ok': True, 'items': []})
 
     _cleanup_old_call_signals()

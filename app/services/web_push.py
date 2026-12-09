@@ -207,3 +207,76 @@ def dispatch_push_async(notification_ids: list[int]) -> None:
                     db.session.rollback()
 
     threading.Thread(target=_run, name='webpush-dispatch', daemon=True).start()
+
+
+# ---------------------------------------------------------------- video calls
+CALL_PUSH_TTL = 60          # seconds: a ring that arrives later than this is useless
+
+
+def call_push_targets(member_name: str) -> list[WebPushSubscription]:
+    """Where to ring `member_name`: their own devices (if they allow browser notifications for calls)
+    and any Mavae screen they're signed in on right now. One entry per push endpoint."""
+    from datetime import datetime, timedelta
+    from ..models import MavaeDevice
+    subs: list[WebPushSubscription] = []
+    if _push_allowed(member_name, 'video_call'):
+        subs += WebPushSubscription.query.filter_by(member_name=member_name, enabled=True).all()
+    recent = datetime.utcnow() - timedelta(minutes=10)
+    keys = [d.device_key for d in MavaeDevice.query.filter(MavaeDevice.current_member == member_name).all()
+            if d.last_seen_at and d.last_seen_at > recent]
+    if keys:
+        subs += WebPushSubscription.query.filter(WebPushSubscription.mavae_device_key.in_(keys),
+                                                WebPushSubscription.enabled.is_(True)).all()
+    seen, out = set(), []
+    for s in subs:
+        if s.endpoint not in seen:
+            seen.add(s.endpoint)
+            out.append(s)
+    return out
+
+
+def send_call_push(member_name: str, payload: dict) -> int:
+    try:
+        from pywebpush import WebPushException, webpush
+    except Exception:
+        return 0
+    keys = get_vapid_keys()
+    if not keys:
+        return 0
+    body, sent = json.dumps(payload), 0
+    for sub in call_push_targets(member_name):
+        try:
+            webpush(subscription_info={'endpoint': sub.endpoint, 'keys': {'p256dh': sub.p256dh, 'auth': sub.auth}},
+                    data=body, vapid_private_key=keys['private'], vapid_claims={'sub': keys['subject']},
+                    ttl=CALL_PUSH_TTL, headers={'Urgency': 'high'}, timeout=10)
+            sent += 1
+        except WebPushException as err:
+            status = getattr(getattr(err, 'response', None), 'status_code', None)
+            if status in (404, 410):
+                db.session.delete(sub)
+            else:
+                print(f'[WEBPUSH] call push failed ({status}): {err}')
+        except Exception as err:
+            print(f'[WEBPUSH] call push error: {err}')
+    db.session.commit()
+    return sent
+
+
+def dispatch_call_push_async(member_name: str, payload: dict) -> None:
+    """Ring off the request thread: the caller's offer mustn't wait on push services."""
+    app = current_app._get_current_object()
+    if app.config.get('TESTING') and not app.config.get('CALL_PUSH_INLINE'):
+        return
+    if app.config.get('CALL_PUSH_INLINE'):          # tests: run now, with the fake push installed
+        send_call_push(member_name, payload)
+        return
+
+    def _run():
+        with app.app_context():
+            try:
+                send_call_push(member_name, payload)
+            except Exception as err:
+                print(f'[WEBPUSH] call dispatch error: {err}')
+                db.session.rollback()
+
+    threading.Thread(target=_run, name='webpush-call', daemon=True).start()

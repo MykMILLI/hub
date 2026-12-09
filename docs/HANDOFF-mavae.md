@@ -598,3 +598,21 @@ Entry points: home screen Messages → "📹 Video call" + 📹 on inbox rows; /
 Checked in headless Chrome with a fake camera: record → blob; A calls B → ring → answer → connected both ways → hang up.
 Pre-existing, unchanged: /api/calls/* trust the `sender`/`member` the browser sends.
 Tests: `test_video_messages_up_to_three_minutes`, `test_video_calls_get_their_servers_only_when_signed_in`.
+
+## 32. Calls: signed-in person only, ring by push, Video call next to Message/Memo (Dec 8, 2026 evening)
+
+- `/api/calls/session/start|signal|signals` (communication.py) use `session['current_member']` (`_call_member`); the
+  page's `caller`/`sender`/`member` are ignored (signals for another `member` → empty list). A call's two people come from
+  its first signal (`_call_parties`); anyone else signalling into it → 403. Family Hub's own pages already keep
+  localStorage `username` = the session (synced from /api/current-member; switching goes through /api/member-login),
+  and the Mavae "Who's here?" switch signs in too, so nothing on those pages changed.
+- Ringing without an open page: first `offer` → `_ring()` → `web_push.dispatch_call_push_async(callee, {kind:'call',
+  sticky, tag:'call-<sid>', url:'/messages'})` → the callee's own push subscriptions (if browser notifications + the
+  `video_call` event are on) + Mavae screens they're signed in on (seen < 10 min). TTL 60 s, `Urgency: high`.
+  Caller `end` before any answer/reject → same tag replaced by "📹 Missed call from X" + an in-app `video_call` notice.
+  sw.js: `kind:'call'` shows a sticky, vibrating alert only when no Home Hub/Mavae page is visible (an open page rings itself).
+  Not covered: the MILLITOP TV app (it has no web push).
+- Home screen Messages → Send and /mavae/send: "📹 Video call" is the third choice after 💬 Message / 📌 Memo (shows the
+  family to call instead of the form); `/mavae/send#call` opens on it. The separate call panel/card is gone.
+- Known, not changed: text chat (`/api/messages/*`) still trusts `sender`/`member` from the page.
+Tests: `tests/test_calls.py`.

@@ -458,16 +458,18 @@
         <div class="grid2">
           <div>
             <div class="panel plain" style="margin-bottom:var(--gap)"><h2>💬 Messages <small>here on <span id="devName">this device</span> and for you on every device</small></h2><div id="inbox"><div class="muted">No messages yet.</div></div></div>
-            <div class="panel plain" style="margin-bottom:var(--gap)"><h2>📹 Video call <small>rings them here, on Mavae or in Family Hub</small></h2><div class="chips" id="callPeople"><span class="muted">Loading family…</span></div></div>
             <div class="panel plain"><h2>🔔 Notifications <button class="link" type="button" id="notesAllRead" hidden>Mark all read</button></h2><div id="notes"><div class="muted">You're all caught up.</div></div></div>
           </div>
-          <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></span></h2>
+          <div class="panel plain"><h2>📣 Send <span class="kind" id="sendKind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button><button type="button" data-kind="call">📹 Video call</button></span></h2>
             <p class="muted" id="kindHelp" style="margin:0">A message pops up on the devices you choose. Text, voice, video (up to 3 minutes) or a mix.</p>
+            <div id="sendForm">
             <label class="lbl">To which device?</label><div class="chips" id="sendTo"></div>
             <label class="lbl">From</label><div class="chips" id="sendFrom"></div>
             <label class="lbl">Message</label><textarea id="sendText" rows="3" maxlength="500" placeholder="e.g. Dinner's ready!"></textarea>
             <div class="row"><button class="rec" id="recBtn" type="button">🎙️ Hold to record</button><button class="vrec" id="vidBtn" type="button">🎥 Record video</button><span class="muted" id="recInfo"></span></div>
             <div class="row"><button class="primary" id="sendBtn" type="button">Send</button><span class="err" id="sendErr"></span></div>
+            </div>
+            <div id="callBox" hidden><label class="lbl">Who do you want to call?</label><div class="chips" id="callPeople"><span class="muted">Loading family…</span></div></div>
           </div>
         </div>
       </div></section>
@@ -1822,9 +1824,13 @@
       const b = e.target.closest('[data-kind]'); if (!b) return;
       state.kind = b.dataset.kind;
       document.querySelectorAll('#sendKind button').forEach((x) => x.classList.toggle('on', x === b));
-      $('kindHelp').textContent = state.kind === 'memo'
+      $('sendForm').hidden = state.kind === 'call'; $('callBox').hidden = state.kind !== 'call';
+      $('kindHelp').textContent = state.kind === 'call'
+        ? 'Rings them face to face, here on Mavae or in Family Hub, wherever they\'re signed in (their phone too, if notifications are on).'
+        : state.kind === 'memo'
         ? 'A memo pops up on the devices you choose AND goes on the Home Screen memo board, where people tap "Got it".'
         : 'A message pops up on the devices you choose. Text, voice, video (up to 3 minutes) or a mix.';
+      if (state.kind === 'call') $('callPeople').querySelector('button')?.focus();
     });
     $('sendFrom').addEventListener('click', (e) => { const c = e.target.closest('[data-from]'); if (!c) return; document.querySelectorAll('#sendFrom .chip').forEach((x) => x.classList.toggle('on', x === c)); });
 

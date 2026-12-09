@@ -34,8 +34,9 @@
   <div class="card">
     <h1>📣 Message a Mavae device</h1>
     <p class="sub">Send a note, your voice or a video to a screen at home.</p>
-    <div class="kind" id="kind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></div>
+    <div class="kind" id="kind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button><button type="button" data-kind="call">📹 Video call</button></div>
     <p class="sub" id="kindHelp" style="margin:.5rem 0 0">Pops up on the devices you choose. Type it, say it, film it (up to 3 minutes), or a mix.</p>
+    <div id="sendForm">
     <label>To which device?</label><div class="chips" id="to"><span class="info">Loading devices…</span></div>
     <label>From</label><div class="chips" id="from"></div>
     <label for="text">Message</label><textarea id="text" rows="3" maxlength="500" placeholder="e.g. Home in 10 minutes!"></textarea>
@@ -44,11 +45,8 @@
     <div class="info" id="recInfo"></div>
     <button class="send" id="send" type="button">Send</button>
     <div class="err" id="err"></div>
-  </div>
-  <div class="card" id="call" style="margin-top:1rem">
-    <h2 style="margin:0 0 .3rem">📹 Video call</h2>
-    <p class="sub">Rings them on a Mavae screen or in Family Hub, wherever they're signed in.</p>
-    <div class="chips" id="callPeople"><span class="info">Loading family…</span></div>
+    </div>
+    <div id="callBox" hidden><label>Who do you want to call?</label><div class="chips" id="callPeople"><span class="info">Loading family…</span></div></div>
     <p class="sub" style="margin-top:1rem"><a href="/">← Home Hub</a></p>
   </div>
   <script src="{{ asset_url('js/mavae_video.js') }}"></script>
@@ -89,8 +87,12 @@
     $('kind').addEventListener('click', (e) => {
       const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind;
       document.querySelectorAll('#kind button').forEach((x) => x.classList.toggle('on', x === b));
-      $('kindHelp').textContent = kind === 'memo' ? 'Pops up on the devices you choose and goes on the Home Screen memo board, where people tap "Got it".' : 'Pops up on the devices you choose. Type it, record it, or both.';
+      $('sendForm').hidden = kind === 'call'; $('callBox').hidden = kind !== 'call';
+      $('kindHelp').textContent = kind === 'call' ? 'Rings them face to face on a Mavae screen or in Family Hub, wherever they\'re signed in (their phone too, if notifications are on).'
+        : kind === 'memo' ? 'Pops up on the devices you choose and goes on the Home Screen memo board, where people tap "Got it".'
+        : 'Pops up on the devices you choose. Type it, say it, film it (up to 3 minutes), or a mix.';
     });
+    if (location.hash === '#call') document.querySelector('#kind [data-kind="call"]').click();   // from the Mavae app's "Video call someone"
     const rec = { mr: null, chunks: [], blob: null, started: 0 };
     $('rec').addEventListener('pointerdown', async (e) => {
       e.preventDefault();
