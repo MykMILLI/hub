@@ -607,6 +607,7 @@ def api_mavae_speech():
     body = request.get_json(silent=True) or {}
     text = str(body.get('text') or '').strip()[:600]
     mood = str(body.get('mood') or '').strip().lower()
+    fast = body.get('fast') is True   # live conversation: answer instantly, skip the slow GPU voice
     if not text:
         return Response(status=204)
     url, key = _bridge()
@@ -615,11 +616,11 @@ def api_mavae_speech():
     try:
         upstream = requests.post(
             f"{url}/api/hub/mavae/speech",
-            json={'text': text, **({'mood': mood} if mood in _MOODS else {})},
+            json={'text': text, **({'mood': mood} if mood in _MOODS else {}), **({'fast': True} if fast else {})},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             # Her expressive voice can take a while on a long sentence; the dashboard
             # falls back to her usual voice after 45 s, so wait a little longer than that.
-            timeout=(10, 60),
+            timeout=(10, 20 if fast else 60),
         )
     except requests.RequestException:
         return Response(status=204)

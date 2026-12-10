@@ -202,6 +202,45 @@ def api_supabase_auth_login():
     return jsonify({'ok': True, **_current_account_payload(), 'supabase_sync': supabase_sync})
 
 
+_FORGOT_SEEN: dict = {}
+
+
+@main_bp.route('/api/supabase/auth/forgot-password', methods=['POST'])
+def api_supabase_auth_forgot_password():
+    """Forgot password: one reset for every connected app.
+
+    The family's apps (MILLITOP TV, Mavae, Home Hub, Drive) all sign in with the same
+    account, so the reset is done in one place: MILLITOP emails a link, and the new
+    password it saves works everywhere. This route only hands the email over, and always
+    answers the same way so it never reveals which emails have an account."""
+    import time
+    import requests
+    from .mavae import _bridge
+    generic = {'ok': True, 'message': 'If that email has an account, a reset link is on its way. Check your inbox.'}
+    data = request.get_json(silent=True) or {}
+    email = str(data.get('email') or '').strip()
+    if email and '@' not in email:
+        by_name = _find_member_by_name(email)
+        email = (by_name.email or '').strip() if by_name and by_name.email else ''
+    if not email or len(email) > 254 or '@' not in email:
+        return jsonify({'ok': False, 'error': 'Enter the email you sign in with.'}), 400
+    # Gentle limit: one request per address (and per visitor) every 30 seconds.
+    now = time.time()
+    for key in (email.lower(), request.remote_addr or ''):
+        if now - _FORGOT_SEEN.get(key, 0) < 30:
+            return jsonify(generic)
+        _FORGOT_SEEN[key] = now
+    if len(_FORGOT_SEEN) > 2000:
+        _FORGOT_SEEN.clear()
+    url, _key = _bridge()
+    try:
+        requests.post(f"{url}/api/account/password-reset", json={'email': email}, timeout=15,
+                      headers={'User-Agent': 'HomeHub-Reset/1'})
+    except requests.RequestException:
+        current_app.logger.warning('Password reset could not reach MILLITOP.')
+    return jsonify(generic)
+
+
 @main_bp.route('/api/supabase/auth/me', methods=['GET'])
 def api_supabase_auth_me():
     payload = _current_account_payload()

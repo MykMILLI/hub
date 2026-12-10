@@ -65,11 +65,11 @@
     }
   }
 
-  function browserVoice(speechUrl, getMood) {
+  function browserVoice(speechUrl, getMood, fast) {
     var current = null;
     return {
       prepare: async function (text) {
-        var r = await fetch(speechUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, mood: getMood() || null }) });
+        var r = await fetch(speechUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, mood: getMood() || null, fast: fast ? true : undefined }) });
         if (r.status !== 200) return null;
         return URL.createObjectURL(await r.blob());
       },
@@ -92,7 +92,7 @@
     var queued = 0;        // how much of the written text has gone to the pipe
     var mood = null;
     var state = function (s) { if (o.onState) o.onState(s); };
-    var voice = o.voice ? (o.engine || browserVoice(o.speechUrl, function () { return mood; })) : null;
+    var voice = o.voice ? (o.engine || browserVoice(o.speechUrl, function () { return mood; }, o.fast)) : null;
     var pipe = createPipe({
       prepare: function (t) { return voice ? voice.prepare(t) : null; },
       play: function (item) { return voice.play(item); },

@@ -318,6 +318,12 @@
     <button type="button" class="tk-add" id="tkAdd" title="Add your own motivation" aria-label="Add your own motivation">＋</button>
   </div>
 
+  <!-- scoreboards for the teams you follow (static/js/fitness_sports.js) -->
+  <div class="sboard" id="scores" aria-label="Game day scores">
+    <div class="sb-head"><span>🏆 GAME <b>DAY</b></span><button type="button" class="sb-pick" id="scPick" title="Pick your teams">⚙ Teams</button></div>
+    <div class="sb-strip" id="scTrack"></div>
+  </div>
+
   <!-- =============================== TODAY =============================== -->
   <div data-tab="today">
     <div class="grid g-hero">
@@ -445,11 +451,6 @@
   <div data-tab="family" hidden>
     <!-- family feed (static/js/fitness_social.js) -->
     <section class="card" id="feedCard"></section>
-    <!-- scoreboards for the teams you follow (static/js/fitness_sports.js) -->
-    <div class="sboard" id="scores" aria-label="Game day scores" style="margin-top:1rem">
-      <div class="sb-head"><span>🏆 GAME <b>DAY</b></span><button type="button" class="sb-pick" id="scPick" title="Pick your teams">⚙ Teams</button></div>
-      <div class="sb-strip" id="scTrack"></div>
-    </div>
     <section class="card" style="margin-top:1rem">
       <h2>📸 Photo wall <small>pictures that fire you up · they also roll by in the ticker · only your family sees them</small></h2>
       <div class="wall" id="wall"></div>

@@ -88,6 +88,7 @@ def reload_config_and_auth():
         'main.api_member_login',
         'main.api_member_set_pin',
         'main.api_supabase_auth_login',
+        'main.api_supabase_auth_forgot_password',
         'main.api_supabase_auth_me',
         'main.api_supabase_auth_logout',
         'main.api_supabase_client_config',

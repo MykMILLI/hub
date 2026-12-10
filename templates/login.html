@@ -36,7 +36,36 @@
                 <span>Sign In</span>
             </button>
         </form>
+        <div class="px-6 pb-6 -mt-2">
+            <button id="forgotToggle" type="button" class="text-sm text-gray-500 dark:text-gray-400 underline">Forgot password?</button>
+            <form id="forgotForm" class="hidden mt-3 space-y-3">
+                <p class="text-sm text-gray-600 dark:text-gray-300">Enter your email and we will send a link to choose a new password. It changes your password everywhere you use MILLITOP, Mavae, Home Hub and Drive.</p>
+                <input id="forgotEmail" type="email" autocapitalize="none" autocomplete="email" placeholder="Your email" class="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+                <button id="forgotBtn" type="submit" class="w-full btn btn-primary justify-center gap-2 py-2.5"><span>Email me a reset link</span></button>
+                <div id="forgotMsg" class="text-sm text-gray-700 dark:text-gray-200"></div>
+            </form>
+        </div>
         <script>
+        (function(){
+            const toggle = document.getElementById('forgotToggle');
+            const forgot = document.getElementById('forgotForm');
+            if (toggle && forgot) {
+                toggle.addEventListener('click', () => forgot.classList.toggle('hidden'));
+                forgot.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    const msg = document.getElementById('forgotMsg');
+                    const btn = document.getElementById('forgotBtn');
+                    const typed = String(document.getElementById('forgotEmail').value || '').trim() || String((document.getElementById('email') || {}).value || '').trim();
+                    btn.disabled = true; msg.textContent = 'Sending...';
+                    try {
+                        const r = await fetch('/api/supabase/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: typed }) });
+                        const d = await r.json().catch(() => ({}));
+                        msg.textContent = d.message || d.error || 'Something went wrong. Try again.';
+                    } catch (_) { msg.textContent = 'Could not send right now. Try again in a moment.'; }
+                    btn.disabled = false;
+                });
+            }
+        })();
         (function(){
             const form = document.getElementById('supabaseLoginForm');
             const emailEl = document.getElementById('email');

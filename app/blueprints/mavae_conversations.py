@@ -188,8 +188,8 @@ def mavae_app_manifest():
         'display': 'standalone', 'background_color': '#0b0716', 'theme_color': '#0b0716',
         'description': "Talk to Mavae, the family's assistant, anywhere.",
         'icons': [
-            {'src': '/static/icons/icon-192.png', 'type': 'image/png', 'sizes': '192x192', 'purpose': 'any'},
-            {'src': '/static/icons/icon-512.png', 'type': 'image/png', 'sizes': '512x512', 'purpose': 'any'},
+            {'src': '/static/icons/mavae-192.png', 'type': 'image/png', 'sizes': '192x192', 'purpose': 'any maskable'},
+            {'src': '/static/icons/mavae-512.png', 'type': 'image/png', 'sizes': '512x512', 'purpose': 'any maskable'},
         ],
     }
     return Response(json.dumps(manifest), mimetype='application/manifest+json')
