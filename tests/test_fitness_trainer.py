@@ -242,3 +242,44 @@ def test_no_limit_on_teams_and_players_you_follow(app):
         r = c.post('/api/sports/follow', json={'league': 'wta' if n % 2 else 'nba', 'team_id': f'p{n}', 'name': f'Player {n}'})
         assert r.status_code == 200, r.get_json()
     assert len(c.get('/api/sports/leagues').get_json()['follows']) == 45
+
+
+def test_shape_workout_gives_every_session_a_trainers_order():
+    """Warm-up for today's moves -> main lift -> supersets -> finisher -> cool-down; a pull move when a
+    day only pushes; treadmill segments for treadmill cardio."""
+    ex = [{'name': 'Wall Push-Ups', 'sets': 3, 'reps': '10-15'}, {'name': 'Plank', 'sets': 3, 'reps': '30 seconds'},
+          {'name': 'Dumbbell shoulder press', 'sets': 3, 'reps': '10-12'}, {'name': 'Goblet squat', 'sets': 3, 'reps': '10-12'},
+          {'name': 'Romanian deadlift', 'sets': 3, 'reps': '10'}, {'name': 'Treadmill intervals', 'reps': '10 minutes'}]
+    paces = {'walk': 3.0, 'steady': 4.2, 'push': 5.2, 'sprint': 6.5, 'incline': 1.0}
+    s = tr.shape_workout([tr.classify(x) for x in ex], 'strength', None, paces)
+    b = s['blocks']
+    assert b[0]['section'] == 'warmup' and b[-1]['section'] == 'cooldown'
+    assert any('squat' in c.lower() for c in b[0]['cues'])                         # the warm-up preps today's moves
+    main = [x for x in b if x['section'] == 'main']
+    assert main[0]['name'] == 'Goblet squat' and main[0]['label'] == 'A'          # compound lower-body lift first
+    assert main[-1]['pattern'] == 'core'                                          # core last
+    assert any(x['name'] == 'Band face pull' for x in main)                       # pushing balanced with a pull
+    assert any(x.get('group') for x in main)                                      # 5+ moves: supersets
+    fin = next(x for x in b if x['section'] == 'finisher')
+    assert fin['treadmill'] and sum(x['secs'] for x in fin['treadmill']) == fin['seconds']
+    rows = tr.outline(s)
+    assert any('/' in r['label'] for r in rows) and s['minutes'] > 20
+
+
+def test_track_run_is_in_the_treadmill_library():
+    lib = tr.treadmill_workouts(tr.default_paces('some', 40))
+    track = next(w for w in lib if w['id'] == 'track')
+    assert track['track'] and track['minutes'] >= 60
+
+
+def test_summary_outline_and_progress(app):
+    _seed(app)
+    c = signed_in(app, 'Mykal')
+    today = c.get('/api/fitness/summary').get_json()['plan']['today']
+    assert today['outline'][0]['section'] == 'warmup' and today['outline'][-1]['section'] == 'cooldown'
+    assert today['minutes'] > 0
+    p = c.get('/api/fitness/progress').get_json()
+    assert p['ok'] and len(p['calendar']) >= 77
+    squat = next(x for x in p['lifts'] if x['name'] == 'Goblet squat')
+    assert squat['best'].startswith('12 × 25')
+    assert signed_in(app, 'Avery').get('/api/fitness/progress?member=Mykal').status_code == 403

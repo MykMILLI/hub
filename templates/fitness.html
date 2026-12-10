@@ -236,50 +236,175 @@
   .vital .d { font-size: .7rem; color: #64748b; }
   .fx-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1e293b; color: #fff; padding: .65rem 1.1rem; border-radius: 999px; font-weight: 700; z-index: 90; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .fx-toast.show { opacity: 1; }
+  /* ---------- layout v2: tabs, the Today session card, tools row ---------- */
+  .fx [data-tab][hidden] { display: none !important; }
+  .fx-top { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; margin-bottom: .9rem; }
+  .fx-hello { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  .fx-hello h1 { margin: 0; font-size: 1.4rem; font-weight: 900; }
+  .fx-hello #heroTitle { color: var(--muted); font-weight: 700; }
+  .fx-hello .hi { color: var(--lime); font-weight: 800; font-size: .85rem; }
+  .fx-tabs { display: flex; flex-wrap: wrap; gap: .25rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .25rem; }
+  .fx-tabs button { border: 0; background: transparent; color: #cbd5e1; border-radius: 999px; padding: .6rem 1.1rem; font-weight: 700; cursor: pointer; min-height: 2.75rem; }
+  .fx-tabs button.on { background: var(--lime); color: #0b1a05; font-weight: 900; }
+  .fx-tools { margin-left: auto; display: flex; gap: .5rem; align-items: center; }
+  .fx-more { position: relative; }
+  .fx-more summary { list-style: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; padding: 0; font-weight: 900; }
+  .fx-more summary::-webkit-details-marker { display: none; }
+  .fx-menu { position: absolute; right: 0; top: 3.1rem; z-index: 40; background: #0f1424; border: 1px solid var(--line); border-radius: 1rem; padding: .4rem; display: grid; min-width: 16rem; box-shadow: 0 14px 40px rgba(0,0,0,.5); }
+  .fx-menu button { text-align: left; background: transparent; border: 0; border-radius: .7rem; padding: .7rem .8rem; font-weight: 700; cursor: pointer; }
+  .fx-menu button:hover { background: var(--card2); }
+  .fx .today-card { background: linear-gradient(160deg, #182238, var(--card) 55%); border-color: rgba(163,230,53,.35); padding: 1.4rem; display: flex; flex-direction: column; gap: .8rem; }
+  .fx .kick { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .14em; color: var(--lime); text-transform: uppercase; }
+  .fx h2.big { font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 900; line-height: 1.1; display: block; }
+  .fx .outline { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+  .fx .outline li { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; background: #0f1424; border-radius: .8rem; padding: .6rem .85rem; }
+  .fx .outline .lb { font-size: .72rem; font-weight: 900; letter-spacing: .05em; }
+  .fx .outline small { display: block; color: var(--muted); font-size: .8rem; margin-top: .1rem; }
+  .fx .outline .dose { font-weight: 800; white-space: nowrap; }
+  .fx .today-card .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .fx .btn.big { padding: .85rem 1.6rem; font-size: 1.05rem; }
+  .fx .btn.ghost { background: transparent; border-color: transparent; color: #cbd5e1; }
+  .fx .coach .ready { margin-left: auto; font-size: .75rem; font-weight: 800; border-radius: 999px; padding: .25rem .6rem; background: rgba(163,230,53,.12); color: var(--lime); }
+  .fx .wkstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; margin-top: .7rem; }
+  .fx .wkstrip div { background: #0f1424; border: 1px solid transparent; border-radius: .7rem; padding: .45rem .2rem; text-align: center; font-size: .72rem; color: var(--muted); line-height: 1.25; min-width: 0; overflow: hidden; }
+  .fx .wkstrip div.today { border-color: var(--lime); background: rgba(163,230,53,.1); }
+  .fx .wkstrip b { display: block; font-size: 1rem; margin: .15rem 0; color: var(--text); }
+  .fx .wkstrip .done b { color: var(--lime); } .fx .wkstrip .missed b { color: var(--orange); }
+  .fx .toolrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem 1rem; }
+  .fx .toolrow b { font-size: .85rem; }
+  .fx .toolrow .sep { width: 1px; height: 1.6rem; background: var(--line); margin: 0 .3rem; }
+  .fx .pg-cal { display: grid; grid-template-columns: 1.6rem repeat(12, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(7, auto); gap: .3rem; margin-top: .7rem; font-size: .7rem; color: var(--muted); }
+  .fx .pg-cal i { aspect-ratio: 1; border-radius: .3rem; background: #1b2338; display: block; }
+  .fx .pg-cal i.done { background: var(--lime); } .fx .pg-cal i.missed { background: var(--orange); } .fx .pg-cal i.today { outline: 2px solid var(--lime); }
+  .fx .pg-cal i.future { background: rgba(148,163,184,.06); }
+  .fx .pg-t { width: 100%; border-collapse: collapse; font-size: .9rem; margin-top: .5rem; }
+  .fx .pg-t th, .fx .pg-t td { text-align: left; padding: .55rem .4rem; border-bottom: 1px solid var(--line); }
+  .fx .pg-t th { font-size: .7rem; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .fx .pg-t td.up { color: var(--lime); font-weight: 800; }
+  .fx .g-prog { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.2rem; }
+  @media (max-width: 900px) { .fx .g-prog { grid-template-columns: 1fr; } .fx .outline li { grid-template-columns: 3.4rem minmax(0, 1fr); } .fx .outline .dose { grid-column: 2; } }
 </style>
 
 <div class="fx" id="fx">
+  <!-- ======================= header: greeting, tabs, whose page, more ======================= -->
+  <header class="fx-top">
+    <div class="fx-hello"><h1>Fitness</h1><span id="heroTitle"></span> <span class="hi" id="heroHi"></span></div>
+    <nav class="fx-tabs" id="fxTabs" role="tablist" aria-label="Fitness sections">
+      <button type="button" role="tab" data-tabbtn="today">Today</button>
+      <button type="button" role="tab" data-tabbtn="train">Train</button>
+      <button type="button" role="tab" data-tabbtn="progress">Progress</button>
+      <button type="button" role="tab" data-tabbtn="food" id="foodTabBtn">Food</button>
+      <button type="button" role="tab" data-tabbtn="family">Family</button>
+    </nav>
+    <div class="fx-tools">
+      <select class="btn" id="fxWho" aria-label="Whose fitness" hidden></select>
+      <details class="fx-more" id="fxMore">
+        <summary class="btn" aria-label="More: report, connect, profile">⋯</summary>
+        <div class="fx-menu" role="menu">
+          <button type="button" data-fx="build">＋ Build my own workout</button>
+          <button type="button" data-fx="goal">🎯 Add a goal</button>
+          <button type="button" data-fx="report" id="reportBtn">📄 Report for a trainer or doctor</button>
+          <button type="button" data-fx="connect">⌚ Connect watch &amp; app</button>
+          <button type="button" data-fx="profile">🩺 Health profile</button>
+        </div>
+      </details>
+    </div>
+  </header>
+
   <!-- ======================= motivation ticker ======================= -->
   <div class="ticker" id="ticker" aria-label="Motivation ticker">
     <div class="tk-badge"><span>🔥</span> FIT<b>HUB</b></div>
     <div class="tk-view" id="tkView"><div class="tk-track" id="tkTrack"></div></div>
     <button type="button" class="tk-add" id="tkAdd" title="Add your own motivation" aria-label="Add your own motivation">＋</button>
   </div>
-  <!-- scoreboards for the teams you follow (static/js/fitness_sports.js) -->
-  <div class="sboard" id="scores" aria-label="Game day scores">
-    <div class="sb-head"><span>🏆 GAME <b>DAY</b></span><button type="button" class="sb-pick" id="scPick" title="Pick your teams">⚙ Teams</button></div>
-    <div class="sb-strip" id="scTrack"></div>
+
+  <!-- =============================== TODAY =============================== -->
+  <div data-tab="today">
+    <div class="grid g-hero">
+      <section class="card today-card" aria-label="Today's session">
+        <div class="hero-bits" hidden><div id="heroPhoto"></div><div id="heroQuote"></div><div id="heroBadges"></div></div>
+        <p class="kick" id="planPhase"></p>
+        <h2 class="big" id="planTitle">Today</h2>
+        <div class="muted" id="planSub"></div>
+        <ol class="outline" id="planList"></ol>
+        <div class="acts">
+          <button class="btn go big" type="button" data-fx="start" id="startBtn">▶ Start session</button>
+          <button class="btn" type="button" data-fx="swap">🔁 Easier / harder today</button>
+          <button class="btn ghost" type="button" data-fx="routines">Do a saved workout instead</button>
+        </div>
+      </section>
+
+      <div class="grid" style="align-content:start">
+        <section class="card coach">
+          <div class="who"><div class="face" aria-hidden="true"></div><div><b>Coach Mavae</b><div class="muted" style="font-size:.78rem">Personal trainer &amp; nutrition coach</div></div><span class="ready" id="readyChip" hidden></span></div>
+          <div class="say" id="coachSay"></div>
+          <form class="ask" id="coachForm"><input id="coachInput" maxlength="600" placeholder="Ask your coach anything…" autocomplete="off" aria-label="Ask Coach Mavae"><button class="btn hot sm" type="submit">Ask</button></form>
+          <div class="prompts" id="coachPrompts"></div>
+        </section>
+        <section class="card" id="weekCard" hidden>
+          <h2>🗓️ This week <small id="weekSub"></small></h2>
+          <div class="wkstrip" id="weekStrip"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="grid g-stats" style="margin-top:1rem" id="stats"></div>
+
+    <section class="card toolrow" style="margin-top:1rem" aria-label="Log and media">
+      <b>Log</b>
+      <button class="btn sm" type="button" data-fx="food" id="foodBtn">🍽️ Food</button>
+      <button class="btn sm" type="button" data-fx="weigh" id="weighBtn">⚖️ Weight</button>
+      <span class="sep" aria-hidden="true"></span>
+      <b>Watch or listen</b>
+      <button class="btn sm" type="button" data-fx="music">🎵 Music</button>
+      <button class="btn sm" type="button" data-fx="tv">📺 Live TV</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="btn sm ghost" type="button" data-fx="treadmill">🏃 Treadmill workouts</button>
+      <span class="muted" id="syncNote" style="margin-left:auto;font-size:.8rem"></span>
+    </section>
   </div>
 
-  <!-- ======================= hero + today's burn ======================= -->
-  <div class="grid g-hero">
-    <section class="hero">
-      <div class="photo" id="heroPhoto"></div>
-      <div class="stripes" aria-hidden="true"></div>
-      <div>
-        <div class="hi" id="heroHi">Fitness</div>
-        <h1 id="heroTitle">Let's get after it.</h1>
-        <div class="quote" id="heroQuote"></div>
-        <div class="badges" id="heroBadges"></div>
-      </div>
-      <div class="acts">
-        <button class="btn go" type="button" data-fx="start">▶ Start today's workout</button>
-        <button class="btn hot" type="button" data-fx="coach">💬 Ask Coach Mavae</button>
-        <button class="btn" type="button" data-fx="build">＋ Custom workout</button>
-        <button class="btn" type="button" data-fx="food" id="foodBtn">🍽️ Log food</button>
-        <button class="btn" type="button" data-fx="music">🎵 Workout music</button>
-        <button class="btn" type="button" data-fx="treadmill">🏃 Treadmill</button>
-        <button class="btn" type="button" data-fx="tv">📺 Live TV</button>
-        <button class="btn" type="button" data-fx="weigh" id="weighBtn">⚖️ Log weight</button>
-        <button class="btn" type="button" data-fx="report" id="reportBtn">📄 Report</button>
-        <button class="btn" type="button" data-fx="connect">⚙️ Connect</button>
-        <button class="btn" type="button" data-fx="profile">🩺 Profile</button>
-        <select class="btn" id="fxWho" aria-label="Whose fitness" hidden></select>
-      </div>
+  <!-- =============================== TRAIN =============================== -->
+  <div data-tab="train" hidden>
+    <!-- program roadmap (static/js/fitness_trainer.js) -->
+    <section class="card" id="roadmapCard" hidden></section>
+    <section class="card" style="margin-top:1rem" id="rtCard">
+      <h2>📋 Saved workouts <small><button class="btn sm" type="button" data-ask="Build me one workout for today">✨ Ask Mavae for one</button> <button class="btn sm" type="button" data-fx="build">＋ Build my own</button></small></h2>
+      <div id="rtCardList" style="margin-top:.4rem"></div>
     </section>
+    <!-- treadmill (static/js/fitness_treadmill.js) -->
+    <section class="card" style="margin-top:1rem" id="treadCard" hidden></section>
+  </div>
 
-    <section class="card tap" data-metric="burn">
-      <h2>🔥 Today's burn <small id="syncNote"></small></h2>
+  <!-- =============================== PROGRESS =============================== -->
+  <div data-tab="progress" hidden>
+    <section class="card" id="progressCard"><p class="muted">Loading your progress…</p></section>
+    <div class="grid g-2e" style="margin-top:1rem">
+      <section class="card">
+        <h2>⌚ Workout history <small id="wkSources"></small></h2>
+        <div id="wkList" style="margin-top:.4rem"></div>
+      </section>
+      <section class="card">
+        <h2>🎯 Goals &amp; habits <small><button class="btn sm" type="button" data-fx="goal">＋ Goal</button></small></h2>
+        <div id="goalOverview"></div>
+        <div id="goalList" style="margin-top:.4rem"></div>
+      </section>
+    </div>
+    <div class="grid g-2e" style="margin-top:1rem">
+      <section class="card tap" id="weightCard" data-metric="weight">
+        <h2><span id="weightTitle">⚖️ Weight trend</span> <small id="weightRange"></small></h2>
+        <div style="display:flex;gap:1.2rem;align-items:baseline;margin-top:.5rem;flex-wrap:wrap">
+          <span class="delta good" id="weightDelta">–</span><span class="muted" id="weightSub"></span>
+        </div>
+        <svg class="chart" id="weightChart" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
+      </section>
+      <section class="card tap" id="calCard" data-metric="eaten">
+        <h2 id="calTitle">📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small></h2>
+        <svg class="chart" id="calChart" viewBox="0 0 600 230" preserveAspectRatio="none" style="height:14.5rem"></svg>
+      </section>
+    </div>
+    <section class="card tap" style="margin-top:1rem" data-metric="burn">
+      <h2>🔥 Today's burn</h2>
       <div class="burn" style="margin-top:.8rem">
         <div class="ring">
           <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -299,89 +424,38 @@
         </div>
       </div>
     </section>
-  </div>
-
-  <!-- ======================= stat tiles ======================= -->
-  <div class="grid g-stats" style="margin-top:1rem" id="stats"></div>
-
-  <!-- ======================= body & vitals (Health Connect / smart scale) ======================= -->
-  <section class="card" style="margin-top:1rem" id="vitalsCard" hidden>
-    <h2>❤️ Body &amp; vitals <small id="vitalsSub">latest from your watch, scale and phone</small></h2>
-    <div class="vitals" id="vitals"></div>
-  </section>
-
-  <!-- ======================= food (static/js/fitness_food.js) ======================= -->
-  <section class="card" style="margin-top:1rem" id="foodCard"></section>
-
-  <!-- ======================= progress charts ======================= -->
-  <div class="grid g-2e" style="margin-top:1rem">
-    <section class="card tap" id="weightCard" data-metric="weight">
-      <h2><span id="weightTitle">⚖️ Weight trend</span> <small id="weightRange"></small></h2>
-      <div style="display:flex;gap:1.2rem;align-items:baseline;margin-top:.5rem;flex-wrap:wrap">
-        <span class="delta good" id="weightDelta">–</span><span class="muted" id="weightSub"></span>
-      </div>
-      <svg class="chart" id="weightChart" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
-    </section>
-    <section class="card tap" id="calCard" data-metric="eaten">
-      <h2 id="calTitle">📊 Calories in &amp; out · last 7 days <small>resting + active vs eaten</small></h2>
-      <svg class="chart" id="calChart" viewBox="0 0 600 230" preserveAspectRatio="none" style="height:14.5rem"></svg>
+    <!-- body & vitals (Health Connect / smart scale) -->
+    <section class="card" style="margin-top:1rem" id="vitalsCard" hidden>
+      <h2>❤️ Body &amp; vitals <small id="vitalsSub">latest from your watch, scale and phone</small></h2>
+      <div class="vitals" id="vitals"></div>
     </section>
   </div>
 
-  <!-- ======================= program roadmap (static/js/fitness_trainer.js) ======================= -->
-  <section class="card" style="margin-top:1rem" id="roadmapCard" hidden></section>
-
-  <!-- ======================= treadmill (static/js/fitness_treadmill.js) ======================= -->
-  <section class="card" style="margin-top:1rem" id="treadCard" hidden></section>
-
-  <!-- ======================= plan + coach ======================= -->
-  <div class="grid g-2" style="margin-top:1rem">
-    <section class="card">
-      <h2>🏋️ Today's plan <small id="planPhase"></small></h2>
-      <div class="muted" id="planSub" style="margin:.35rem 0 .4rem"></div>
-      <div id="planList"></div>
-      <div style="display:flex;gap:.5rem;margin-top:.8rem;flex-wrap:wrap">
-        <button class="btn go sm" type="button" data-fx="start">▶ Start</button>
-        <button class="btn sm" type="button" data-fx="swap">🔁 Make it easier / harder</button>
-        <button class="btn sm" type="button" data-fx="routines">📋 My workouts</button>
-      </div>
-    </section>
-    <section class="card coach">
-      <div class="who"><div class="face" aria-hidden="true"></div><div><b>Coach Mavae</b><div class="muted" style="font-size:.8rem">Personal trainer &amp; nutrition coach · NASM &amp; ACE methods · Precision Nutrition habits</div></div></div>
-      <div class="say" id="coachSay"></div>
-      <form class="ask" id="coachForm"><input id="coachInput" maxlength="600" placeholder="Ask your coach anything…" autocomplete="off"><button class="btn hot sm" type="submit">Ask</button></form>
-      <div class="prompts" id="coachPrompts"></div>
+  <!-- =============================== FOOD =============================== -->
+  <div data-tab="food" hidden>
+    <!-- food (static/js/fitness_food.js) -->
+    <section class="card" id="foodCard"></section>
+    <section class="card" style="margin-top:1rem">
+      <h2>🥗 Today's meals <small id="mealSub"></small></h2>
+      <div class="meals" id="mealList"></div>
     </section>
   </div>
 
-  <!-- ======================= workouts + goals ======================= -->
-  <div class="grid g-2e" style="margin-top:1rem">
-    <section class="card">
-      <h2>⌚ Recent workouts <small id="wkSources"></small></h2>
-      <div id="wkList" style="margin-top:.4rem"></div>
-    </section>
-    <section class="card">
-      <h2>🎯 Goals &amp; programs <small><button class="btn sm" type="button" data-fx="goal">＋ Goal</button></small></h2>
-      <div id="goalOverview"></div>
-      <div id="goalList" style="margin-top:.4rem"></div>
+  <!-- =============================== FAMILY =============================== -->
+  <div data-tab="family" hidden>
+    <!-- family feed (static/js/fitness_social.js) -->
+    <section class="card" id="feedCard"></section>
+    <!-- scoreboards for the teams you follow (static/js/fitness_sports.js) -->
+    <div class="sboard" id="scores" aria-label="Game day scores" style="margin-top:1rem">
+      <div class="sb-head"><span>🏆 GAME <b>DAY</b></span><button type="button" class="sb-pick" id="scPick" title="Pick your teams">⚙ Teams</button></div>
+      <div class="sb-strip" id="scTrack"></div>
+    </div>
+    <section class="card" style="margin-top:1rem">
+      <h2>📸 Photo wall <small>pictures that fire you up · they also roll by in the ticker · only your family sees them</small></h2>
+      <div class="wall" id="wall"></div>
+      <input type="file" id="wallFile" accept="image/*" hidden>
     </section>
   </div>
-
-  <!-- ======================= meals ======================= -->
-  <section class="card" style="margin-top:1rem">
-    <h2>🥗 Today's meals <small id="mealSub"></small></h2>
-    <div class="meals" id="mealList"></div>
-  </section>
-
-  <!-- ======================= family feed (static/js/fitness_social.js) ======================= -->
-  <section class="card" style="margin-top:1rem" id="feedCard"></section>
-
-  <!-- ======================= motivation wall ======================= -->
-  <section class="card" style="margin-top:1rem">
-    <h2>📸 Photo wall <small>pictures that fire you up · they also roll by in the ticker up top · only your family sees them</small></h2>
-    <div class="wall" id="wall"></div>
-    <input type="file" id="wallFile" accept="image/*" hidden>
-  </section>
 </div>
 
 <!-- ======================= health profile ======================= -->
@@ -626,7 +700,7 @@
       tile('🏆 This week', `${d.workouts_week}`, `/ ${d.workouts_goal}`, d.workouts_week / Math.max(1, d.workouts_goal), d.minutes_week ? `${fmt(d.minutes_week)} min moving` : '', 'week'),
     ].join('');
 
-    paintWeight(); paintCalories(); paintPlan(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach(); paintVitals();
+    paintWeight(); paintCalories(); paintPlan(); paintRoutineCard(); paintWorkouts(); paintGoals(); paintMeals(); paintWall(); paintCoach(); paintVitals();
     document.dispatchEvent(new CustomEvent('fitness:loaded', { detail: S.data }));
   }
 
@@ -772,28 +846,71 @@
   }
   window.FitnessHowto = howtoButtons;
 
+  // Today's session: the outline Coach Mavae's plan becomes once it's shaped (warm-up, main lift,
+  // supersets, finisher, cool-down), the same order the guided session runs in.
+  const SEC_COLOR = { warmup: '#22d3ee', main: '#a3e635', finisher: '#f472b6', cooldown: '#22d3ee' };
   function paintPlan() {
-    const pl = S.data.plan;
-    if (!pl || !pl.today) {
-      $('planPhase').textContent = '';
-      $('planSub').textContent = pl && pl.rest_day ? '🛌 Rest & recover today: an easy walk or 10 minutes of stretching keeps you fresh.' : 'No plan yet. Ask Coach Mavae to build one around your goal, or make your own.';
-      $('planList').innerHTML = myWorkouts(true); return;
+    const pl = S.data.plan, t = pl?.today;
+    $('startBtn').hidden = !t && !(S.data.routines || []).length;
+    if (!t) {
+      $('planPhase').textContent = pl ? `${pl.title} · week ${pl.week} of ${pl.of_weeks}` : '';
+      $('planTitle').textContent = pl && pl.rest_day ? 'Rest & recover' : 'No session planned';
+      $('planSub').textContent = pl && pl.rest_day ? 'Your muscles grow on rest days. An easy walk or 10 minutes of stretching keeps you fresh.'
+        : 'Ask Coach Mavae to build your program, or pick one of your saved workouts.';
+      $('planList').innerHTML = myWorkouts(true);
+      $('startBtn').textContent = '▶ Pick a workout';
+      return;
     }
-    $('planPhase').textContent = `${pl.title} · week ${pl.week} of ${pl.of_weeks}`;
-    $('planSub').innerHTML = `<b>${esc(pl.today.title)}</b> · ${esc(pl.today.focus || '')} · about ${pl.today.minutes || 45} min`;
-    $('planList').innerHTML = (pl.today.exercises || []).map((e, i) => `<div class="ex"><div class="n">${i + 1}</div>
-      <div><b>${esc(e.name)}</b><small>${[e.tempo && `tempo ${esc(e.tempo)}`, e.rest_s != null && `rest ${e.rest_s}s`, e.note && esc(e.note)].filter(Boolean).join(' · ')}</small>
-        <span class="howtos">${howtoButtons(e.name)}</span></div>
-      <div class="sets">${e.sets} × ${esc(e.reps)}${e.load ? ` <small class="muted">${esc(e.load)}</small>` : ''}</div></div>`).join('') + myWorkouts(false);
+    $('planPhase').textContent = [new Date().toLocaleDateString([], { weekday: 'long' }), `week ${pl.week} of ${pl.of_weeks}`, t.phase_name || pl.phase].filter(Boolean).join(' · ');
+    $('planTitle').textContent = t.title;
+    const rows = t.outline || (t.exercises || []).map((e, i) => ({ label: String.fromCharCode(65 + i), section: 'main', name: e.name, dose: `${e.sets} × ${e.reps}`, sub: e.note || '' }));
+    $('planSub').textContent = [`About ${t.minutes || 45} min`, `${rows.filter((r) => r.section === 'main').length} stations`, t.focus, `target effort ${t.target_rpe || 7}/10`].filter(Boolean).join(' · ');
+    $('planList').innerHTML = rows.map((r) => `<li><span class="lb" style="color:${SEC_COLOR[r.section] || '#a3e635'}">${esc(r.label)}</span>
+      <span><b>${esc(r.name)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="dose">${esc(r.dose)}</span></li>`).join('')
+      + (t.notes?.length ? `<li><span class="lb" style="color:#c4b5fd">NOTE</span><span><small>${esc(t.notes.join(' '))}</small></span><span></span></li>` : '');
+    $('startBtn').textContent = '▶ Start session';
   }
-  // Saved custom workouts (yours and Coach Mavae's) right on the plan card, one tap to start.
+  // Saved workouts (yours and Coach Mavae's): on the Today card when nothing is planned, and on the Train tab.
   function myWorkouts(main) {
     const list = S.data.routines || [];
     if (!list.length) return '';
-    return `<div class="myw ${main ? 'main' : ''}"><div class="myw-h">${main ? '📋 Your saved workouts: pick one to do today' : '📋 Or do one of your saved workouts'}</div>
-      ${list.slice(0, main ? 6 : 4).map((r) => `<div class="myw-r"><span><b>${esc(r.name)}</b><small class="muted"> · ${r.exercises.length} exercises${r.made_by === 'coach' ? ' · ✨ Coach Mavae' : ''}</small></span>
-        <button class="btn go sm" type="button" data-fx="rt-start" data-id="${r.id}">▶ Start</button></div>`).join('')}</div>`;
+    return `<li style="display:block;background:transparent;padding:0"><div class="myw main"><div class="myw-h">📋 Your saved workouts: pick one for today</div>
+      ${list.slice(0, 6).map((r) => `<div class="myw-r"><span><b>${esc(r.name)}</b><small class="muted"> · ${r.exercises.length} exercises${r.made_by === 'coach' ? ' · ✨ Coach Mavae' : ''}</small></span>
+        <button class="btn go sm" type="button" data-fx="rt-start" data-id="${r.id}">▶ Start</button></div>`).join('')}</div></li>`;
   }
+  function paintRoutineCard() {
+    const list = S.data.routines || [];
+    $('rtCardList').innerHTML = list.length ? list.map((r) => `<div class="wk"><div class="ic">${ICON[r.kind] || '💪'}</div>
+      <div><b>${esc(r.name)}</b><div class="meta">${r.exercises.length} exercises${r.days ? ` · ${esc(r.days)}` : ''}${r.made_by === 'coach' ? ' · ✨ by Coach Mavae' : ''}</div></div>
+      <div style="display:flex;gap:.3rem"><button class="btn go sm" type="button" data-fx="rt-start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">▶ Start</button><button class="btn sm" type="button" data-fx="rt-edit" data-id="${r.id}" aria-label="Edit ${esc(r.name)}">✎</button><button class="btn sm" type="button" data-fx="rt-del" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">✕</button></div></div>`).join('')
+      : '<p class="muted">No saved workouts yet. Coach Mavae saves the ones she builds for you here.</p>';
+  }
+
+  // ------------------------------------------------------------------ tabs
+  const TABS = ['today', 'train', 'progress', 'food', 'family'];
+  function showTab(name) {
+    const t = TABS.includes(name) ? name : 'today';
+    document.querySelectorAll('#fx [data-tab]').forEach((el) => { el.hidden = el.dataset.tab !== t; });
+    document.querySelectorAll('#fxTabs [data-tabbtn]').forEach((b) => { const on = b.dataset.tabbtn === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    if (location.hash.slice(1) !== t) { try { history.replaceState(null, '', `${location.pathname}${location.search}#${t}`); } catch (_) { /* fine */ } }
+    S.tab = t;
+    document.dispatchEvent(new CustomEvent('fitness:tab', { detail: t }));
+  }
+  $('fxTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tabbtn]'); if (b) showTab(b.dataset.tabbtn); });
+  window.addEventListener('hashchange', () => { if (TABS.includes(location.hash.slice(1))) showTab(location.hash.slice(1)); });
+  showTab(location.hash.slice(1));
+  // Other parts of the page jump to their own tab first (they scroll to a card that may be hidden).
+  document.addEventListener('fitness:action', (e) => {
+    const go = { treadmill: 'train', feed: 'family', share: 'family', food: null }[e.detail.what];
+    if (go) showTab(go);
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-rm-goals]')) showTab('progress');
+    if (e.target.closest('[data-rm-ask]')) showTab('today');
+    if (e.target.closest('.fx-menu button')) $('fxMore').open = false;
+    const a = e.target.closest('[data-ask]');
+    if (a && !a.closest('#coachPrompts')) askCoach(a.dataset.ask);
+  }, true);
 
   function paintWorkouts() {
     const list = S.data.workouts || [];
@@ -1091,6 +1208,7 @@
     const working = () => { const sec = Math.round((Date.now() - t0) / 1000);
       $('coachSay').textContent = `✨ ${big ? 'Building that for you' : 'Thinking'}… ${sec}s${big && sec > 15 ? '\nA full plan can take a couple of minutes. You can keep using the page; I’ll put it on your dashboard when it’s ready.' : ''}`; };
     working(); const tick = setInterval(working, 1000);
+    if (S.tab !== 'today') showTab('today');
     $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' });
     try {
       let r = await api('/api/fitness/coach', { method: 'POST', body: JSON.stringify({ member: S.data.member, message: text }) });
@@ -1120,7 +1238,7 @@
       if (t) openLogger(Object.assign({ kind: 'strength' }, t));
       else if ((S.data.routines || []).length) openRoutines();
       else toast('No workout planned today: tap “＋ Custom workout” or ask Coach Mavae to build one.');
-    } else if (what === 'coach') { $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    } else if (what === 'coach') { showTab('today'); $('coachInput').focus(); $('fx').querySelector('.coach').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (what === 'build') openBuilder(null);
     else if (['food', 'music', 'tv', 'treadmill', 'report', 'share', 'feed'].includes(what) || b.dataset.mod) document.dispatchEvent(new CustomEvent('fitness:action', { detail: { what, el: b } }));
     else if (what === 'routines') openRoutines();
@@ -1220,7 +1338,7 @@
   $('cnSaveSteps').addEventListener('click', async () => { if (await connectAction({ action: 'step_goal', step_goal: Number($('cnSteps').value) })) { $('connectSheet').hidden = true; load(); } });
 
   $('fxWho').addEventListener('change', () => { S.who = $('fxWho').value; history.replaceState(null, '', `?member=${encodeURIComponent(S.who)}`); load(); });
-  window.FitnessPage = { openProfile, openBuilder, openLogger, ask: askCoach, reload: load, api, toast, esc, fmt, imperial, data: () => S.data, member: () => S.data?.member };
+  window.FitnessPage = { showTab, openProfile, openBuilder, openLogger, ask: askCoach, reload: load, api, toast, esc, fmt, imperial, data: () => S.data, member: () => S.data?.member };
   load();
 })();
 </script>

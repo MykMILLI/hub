@@ -1120,6 +1120,12 @@ def api_fitness_summary():
     monday = today - timedelta(days=today.weekday())
     this_week = [w for w in wk_rows if w.started_at.date() >= monday]
     plan = _plan_today(_plan(member, 'training'))
+    if plan and plan.get('today'):
+        try:                                           # the Today card's preview, shaped like the session
+            from .fitness_trainer import today_outline
+            plan['today'].update(today_outline(member, plan['today']))
+        except Exception:                              # the dashboard must still load
+            current_app.logger.exception('Fitness: today outline failed')
     goals = [_goal_json(g) for g in FitnessGoal.query.filter_by(member_name=member, done=False).order_by(FitnessGoal.id).all()]
     if row and not minor and row.goal == 'lose_fat' and row.goal_weight_kg and weights and not any(g['kind'] == 'weight' for g in goals):
         start, now_kg = weights[0]['kg'], weights[-1]['kg']

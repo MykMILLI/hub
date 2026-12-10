@@ -50,7 +50,9 @@
   .tm-prof { margin-top: .7rem; background: #0f1424; border-radius: .9rem; padding: .6rem .7rem; }
   .tm-prof svg { width: 100%; height: auto; display: block; }
   .tm-modes { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .5rem; }
-  .tm-modes button.on { background: #22d3ee; color: #0b1020; border-color: #22d3ee; }
+  .tm-track { position: absolute; inset: 0; background: #0b3d1f; box-sizing: border-box; padding: 3.8rem .6rem 3.6rem; }
+  .tm-track svg { width: 100%; height: 100%; display: block; }
+  .tm-scenic .btn.on, .tm-modes button.on { background: #22d3ee; color: #0b1020; border-color: #22d3ee; }
   .tm-scenic { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .4rem; font-size: .82rem; }
   .tm-scenic select, .tm-scenic input { background: #0b1020; border: 1px solid rgba(148,163,184,.25); color: #f8fafc; border-radius: .5rem; padding: .35rem .45rem; font: inherit; }`;
   document.head.appendChild(css);
@@ -101,7 +103,8 @@
       w = T.lib?.workouts.find((x) => name.includes(x.title.toLowerCase().split(' ')[0].toLowerCase()) || name.includes(x.title.toLowerCase())) || T.lib?.workouts[0];
       if (!w) return;
     }
-    Object.assign(T, { w, seg: 0, segT: 0, el: 0, run: false, dist: 0, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, over: {}, overrides: [], mileAt: null, warned: -1 });
+    Object.assign(T, { w, seg: 0, segT: 0, el: 0, run: false, dist: 0, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, over: {}, overrides: [], mileAt: null, warned: -1, laps: [], lapAt: 0, goalHit: false, runAt: 0 });
+    if (w.track) T.mode = 'track';
     sheet.hidden = false;
     paint();
     say(`${w.title}. ${w.about} Clip the safety key on and start the belt on the console when you're ready, then press Start here.`);
@@ -109,7 +112,61 @@
 
   function say(text) { const el = $('tmCue'); if (el) el.textContent = text; voice().say(text); }
 
+  // ---------------------------------------------------------------- the virtual track
+  // A 400 m Olympic track (84.39 m straights, 36.5 m inside radius, 8 lanes of 1.22 m), run
+  // counter-clockwise from the finish line. Your distance moves the runner round lane 1.
+  const TRK = { S: 84.39, R: 36.5, LANE: 1.22, scale: 4.6 };
+  TRK.r1 = TRK.R + 0.3;                                         // the running line in lane 1 measures 400 m
+  function trackPos(m) {
+    const { S, r1 } = TRK, C = Math.PI * r1, d = ((m % 400) + 400) % 400;
+    if (d < C) { const a = Math.PI / 2 - d / r1; return [S / 2 + r1 * Math.cos(a), r1 * Math.sin(a)]; }
+    if (d < C + S) return [S / 2 - (d - C), -r1];
+    if (d < 2 * C + S) { const a = -Math.PI / 2 - (d - C - S) / r1; return [-S / 2 + r1 * Math.cos(a), r1 * Math.sin(a)]; }
+    return [-S / 2 + (d - 2 * C - S), r1];
+  }
+  function oval(r) { const h = TRK.S / 2; return `M${h},${r} A${r},${r} 0 0 0 ${h},${-r} L${-h},${-r} A${r},${r} 0 0 0 ${-h},${r} Z`; }
+  function trackHtml() {
+    const { R, LANE, S, scale } = TRK, out = R + 8 * LANE, k = scale;
+    const W = (S + 2 * out + 8) * k, H = (2 * out + 8) * k;
+    const lanes = Array.from({ length: 9 }, (_, n) => `<path d="${oval(R + n * LANE)}" fill="none" stroke="#fff" stroke-width="${n === 0 || n === 8 ? 0.35 : 0.12}" opacity=".9"/>`).join('');
+    return `<div class="tm-track"><svg viewBox="${-W / 2 / k} ${-H / 2 / k} ${W / k} ${H / k}" role="img" aria-label="Virtual 400 metre track showing your position and laps">
+      <path d="${oval(out + 3)}" fill="#14532d"/>
+      <path d="${oval(out)} ${oval(R)}" fill="#b4432a" fill-rule="evenodd"/>
+      <path d="${oval(R)}" fill="#166534"/><path d="${oval(R - 10)}" fill="#15803d" opacity=".55"/>
+      ${lanes}
+      <line x1="${S / 2}" y1="${R}" x2="${S / 2}" y2="${out}" stroke="#fff" stroke-width="0.6"/>
+      <text x="${S / 2 + 1}" y="${out + 2.6}" font-size="2.2" fill="#e2e8f0" font-weight="700">FINISH</text>
+      ${Array.from({ length: 8 }, (_, n) => `<text x="${S / 2 - 4}" y="${R + (n + 0.75) * LANE}" font-size="0.9" fill="#fff" opacity=".8">${n + 1}</text>`).join('')}
+      <path id="trkLap" d="${oval(TRK.r1)}" pathLength="400" fill="none" stroke="#facc15" stroke-width="0.7" stroke-linecap="round" stroke-dasharray="0 400" opacity=".95"/>
+      <circle id="trkMe" r="1.6" cx="${S / 2}" cy="${TRK.r1}" fill="#22d3ee" stroke="#0b1020" stroke-width="0.5"/>
+      <text x="0" y="-9" text-anchor="middle" font-size="4.2" font-weight="800" fill="#f8fafc" id="trkLaps">LAP 1</text>
+      <text x="0" y="-1" text-anchor="middle" font-size="7.5" font-weight="900" fill="#f8fafc" id="trkMeters">0 m</text>
+      <text x="0" y="6" text-anchor="middle" font-size="2.6" fill="#d9f99d" id="trkSplit">lap time 0:00</text>
+      <text x="0" y="11" text-anchor="middle" font-size="2.3" fill="#cbd5e1" id="trkLast"></text>
+    </svg></div>`;
+  }
+  function paintTrack() {
+    const m = T.dist * 1609.344, me = $('trkMe'); if (!me) return;
+    const [x, y] = trackPos(m);
+    me.setAttribute('cx', x.toFixed(2)); me.setAttribute('cy', y.toFixed(2));
+    $('trkLap').setAttribute('stroke-dasharray', `${(m % 400).toFixed(1)} 400`);
+    $('trkLaps').textContent = `LAP ${T.laps.length + 1}`;
+    $('trkMeters').textContent = `${Math.round(m).toLocaleString()} m`;
+    $('trkSplit').textContent = `lap time ${mmss(T.el - (T.lapAt || 0))}`;
+    const best = T.laps.length ? Math.min(...T.laps) : null;
+    $('trkLast').textContent = T.laps.length ? `last ${mmss(T.laps[T.laps.length - 1])} · best ${mmss(best)} · ${T.laps.length} lap${T.laps.length === 1 ? '' : 's'}` : '400 m a lap · lane 1';
+  }
+  function countLaps() {
+    const done = Math.floor((T.dist * 1609.344) / 400);
+    while (T.laps.length < done) {
+      const t = T.el - (T.lapAt || 0); T.laps.push(t); T.lapAt = T.el;
+      const best = Math.min(...T.laps);
+      say(`Lap ${T.laps.length}: ${Math.floor(t / 60)} minutes ${t % 60} seconds${T.laps.length > 1 && t === best ? '. Your fastest lap!' : '.'}`);
+    }
+  }
+
   function videoHtml() {
+    if (T.mode === 'track') return trackHtml();
     if (T.mode === 'scenic') {
       const pick = T.scenic || T.lib?.scenic?.[0]?.id;
       return pick ? `<iframe src="https://www.youtube.com/embed/${esc(pick)}?autoplay=1&mute=1&loop=1&playlist=${esc(pick)}&controls=0&rel=0&playsinline=1&origin=${encodeURIComponent(location.origin)}" title="Scenic route" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`
@@ -125,7 +182,8 @@
       <div class="tools"><button class="btn sm" type="button" id="tmConn">${T.tm ? `🔗 ${esc(T.tm.info.model)}` : '🔗 Connect treadmill'}</button><button class="btn sm" type="button" id="tmHrBtn">${T.hr ? '❤️ Strap on' : '❤️ Heart-rate strap'}</button>
         <button class="btn sm" type="button" id="tmVoice">${voice().on ? '🔊 Voice on' : '🔇 Voice off'}</button><button class="btn sm" type="button" id="tmClose">Close</button></div></div>
       <div class="tm-safe">Safety: clip the safety key to your clothes and start the belt on the console. Coach Mavae then changes speed and incline for you${T.tm ? '' : ' (or tells you what to press if the treadmill isn’t connected)'}. Pull the key or press Stop anytime.</div>
-      <div class="tm-modes"><button class="btn sm ${T.mode === 'scenic' ? 'on' : ''}" type="button" data-vm="scenic">🌄 Scenic route</button><button class="btn sm ${T.mode === 'tv' ? 'on' : ''}" type="button" data-vm="tv">📺 TV &amp; movies</button><button class="btn sm ${T.mode === 'coach' ? 'on' : ''}" type="button" data-vm="coach">🎯 Coach only</button></div>
+      <div class="tm-modes"><button class="btn sm ${T.mode === 'track' ? 'on' : ''}" type="button" data-vm="track">🏟️ Track</button><button class="btn sm ${T.mode === 'scenic' ? 'on' : ''}" type="button" data-vm="scenic">🌄 Scenic route</button><button class="btn sm ${T.mode === 'tv' ? 'on' : ''}" type="button" data-vm="tv">📺 TV &amp; movies</button><button class="btn sm ${T.mode === 'coach' ? 'on' : ''}" type="button" data-vm="coach">🎯 Coach only</button></div>
+      ${w.track ? `<div class="tm-scenic"><span class="muted">Run until</span>${[[0, 'I stop'], [1609.344, '1 mile'], [3218.7, '2 miles'], [5000, '5K'], [10000, '10K']].map(([m, l]) => `<button class="btn sm ${(T.goalM || 0) === m ? 'on' : ''}" type="button" data-goal="${m}">${l}</button>`).join('')}<span class="muted">${T.goalM ? `${Math.ceil(T.goalM / 400 * 4) / 4} laps` : 'open run · laps counted'}</span></div>` : ''}
       ${T.mode === 'scenic' ? `<div class="tm-scenic">${sc.length ? `<label class="muted">Route <select id="tmRoute">${sc.map((x) => `<option value="${esc(x.id)}" ${x.id === (T.scenic || sc[0].id) ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>` : ''}
         <input id="tmUrl" placeholder="Paste a YouTube route link" style="flex:1 1 14rem"><input id="tmUrlName" placeholder="Name (optional)" style="width:9rem"><button class="btn sm" type="button" id="tmAddRoute">Add route</button></div>` : ''}
       <div class="tm-main"><div class="tm-video" id="tmVideo">${videoHtml()}
@@ -147,6 +205,7 @@
       <div class="tm-prof" id="tmProf">${profile()}</div>`;
     paintNext();
     if (T.mode === 'tv') mountTv();
+    if (T.mode === 'track') paintTrack();
   }
 
   function profile() {
@@ -193,6 +252,7 @@
   function enterSegment(i) {
     if (i >= segs().length) return finish(true);
     T.seg = i; T.segT = 0; T.warned = -1;
+    if (T.w.track && segs()[i]?.zone === 'steady') T.runAt = T.el;
     const s = seg();
     const t = target();
     say(`${s.label}. ${s.cue}${T.tm ? '' : ` Set ${t.mph} miles per hour, incline ${t.incline}.`}`);
@@ -230,6 +290,12 @@
       if (T.bpm >= T.lib.zones.target_from) { T.zoneSec++; if (T.zoneSec === 60 * T.lib.zones.goal_min) say(`${T.lib.zones.goal_min} Target Zone minutes. You did it!`); }
       $('tmTz').textContent = Math.floor(T.zoneSec / 60);
     }
+    countLaps();
+    if (T.w.track && T.goalM && !T.goalHit && T.dist * 1609.344 >= T.goalM && seg().zone === 'steady') {
+      T.goalHit = true; say(`That's your ${T.goalM >= 5000 ? `${T.goalM / 1000}K` : `${Math.round(T.goalM / 1609.344)} mile${T.goalM > 2000 ? 's' : ''}`} in ${mmss(T.el - (T.runAt || 0))}. Cool-down time.`);
+      return enterSegment(T.seg + 1);
+    }
+    if (T.mode === 'track') paintTrack();
     $('tmTime').textContent = mmss(T.el); $('tmDist').textContent = T.dist.toFixed(2);
     const big = $('tmBig'); if (big && !T.live) big.textContent = target().mph.toFixed(1);
     $('tmSegK').textContent = `${ZN[s.zone].toUpperCase()} · ${mmss(Math.max(0, left))} LEFT`;
@@ -260,6 +326,8 @@
   sheet.addEventListener('click', async (e) => {
     const t = e.target;
     if (t.closest('#tmClose')) { if (T.run && !confirm('End this workout? It will be saved.')) return; if (T.run) await finish(false); close(); return; }
+    const gl = t.closest('[data-goal]');
+    if (gl) { T.goalM = Number(gl.dataset.goal) || 0; paint(); return; }
     const vm = t.closest('[data-vm]');
     if (vm) { T.mode = vm.dataset.vm; localStorage.setItem('tm-video', T.mode); paint(); return; }
     if (t.closest('#tmAddRoute')) {

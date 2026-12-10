@@ -113,6 +113,33 @@
   .db-scale { display: flex; gap: .3rem; flex-wrap: wrap; }
   .db-scale button { background: #141a2b; border: 1px solid rgba(148,163,184,.25); color: #e2e8f0; border-radius: .55rem; padding: .5rem .7rem; font: inherit; cursor: pointer; min-width: 2.6rem; }
   .db-scale button.on { background: #a3e635; color: #0b1020; border-color: #a3e635; font-weight: 800; }
+  .ss-head { align-items: center; gap: .7rem; flex-wrap: nowrap; }
+  .ss-bars { display: flex; gap: 4px; margin: .7rem 0 .2rem; }
+  .ss-bars button { flex: 1; height: .5rem; min-width: .6rem; border: 0; border-radius: 999px; background: rgba(148,163,184,.2); cursor: pointer; padding: 0; }
+  .ss-bars button.done { background: #a3e635; } .ss-bars button.on { background: #f97316; } .ss-bars button.next { background: rgba(249,115,22,.45); }
+  .ss-name { font-size: 1.6rem !important; font-weight: 900; margin: .15rem 0 0 !important; line-height: 1.15; }
+  .ss-dose { margin: .25rem 0 .5rem; color: #cbd5e1; font-size: .9rem; }
+  .ss-target { background: #141a2b; border: 1px solid rgba(163,230,53,.3); border-radius: .8rem; padding: .6rem .8rem; font-size: .9rem; margin: .3rem 0 .6rem; }
+  .ss-target b { color: #a3e635; } .ss-target span { color: #94a3b8; }
+  .ss-row { width: 100%; display: grid; grid-template-columns: 3.6rem minmax(0,1fr) auto 2.4rem; gap: .6rem; align-items: center; text-align: left; background: #141a2b; color: #64748b;
+    border: 1px solid transparent; border-radius: .8rem; padding: .55rem .7rem; font: inherit; cursor: pointer; min-height: 3rem; }
+  .ss-row b { font-size: 1.1rem; } .ss-row small { color: #94a3b8; font-size: .75rem; }
+  .ss-row i { font-style: normal; width: 2.2rem; height: 2.2rem; border-radius: .6rem; display: grid; place-items: center; font-weight: 900; background: #1b2338; color: #a3e635; }
+  .ss-row.now { border-color: #a3e635; background: #182238; color: #eef2ff; }
+  .ss-row.done { color: #a3e635; } .ss-row.done i { background: #a3e635; color: #0b1020; }
+  .ss-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .5rem .7rem .7rem; font-size: .85rem; color: #94a3b8; }
+  .ss-nudge .ng { display: inline-flex; align-items: center; gap: .4rem; margin-right: .8rem; } .ss-nudge .ng > span { min-width: 2.2rem; }
+  .ss-nudge b { color: #f8fafc; min-width: 2.2rem; text-align: center; font-size: 1.05rem; }
+  .ss-nudge .btn { min-width: 2.6rem; min-height: 2.6rem; font-size: 1.1rem; }
+  .ss-nudge .feel { display: flex; gap: .3rem; flex-basis: 100%; } .ss-nudge .feel .on { background: #a3e635; color: #0b1020; }
+  .ss-big { display: flex; align-items: baseline; gap: .8rem; margin: .3rem 0; } .ss-big .t { font-size: 2.8rem; font-weight: 900; font-variant-numeric: tabular-nums; color: #f8fafc; }
+  .ss-prof { width: 100%; height: 40px; display: block; margin: .3rem 0 .5rem; }
+  .ss-foot { position: sticky; bottom: -1.3rem; background: linear-gradient(transparent, #0f1424 25%); padding: 1rem 0 .3rem; margin-top: .4rem; display: grid; gap: .5rem; }
+  .ss-next { background: #140f2b; border: 1px solid rgba(139,92,246,.45); border-radius: .8rem; padding: .55rem .8rem; font-size: .88rem; }
+  .ss-next b { color: #c4b5fd; margin-right: .3rem; }
+  .ss-go { display: grid; grid-template-columns: 3.2rem 1fr 3.2rem; gap: .5rem; } .ss-go .btn { min-height: 3.4rem; font-size: 1.05rem; }
+  .ss-go .btn[disabled] { opacity: .35; }
+  .ss-tools { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .5rem; }
   @media (max-width: 560px) { .ss-set { grid-template-columns: 2.2rem 1fr 1fr; } .ss-set .rpe { grid-column: 1 / -1; } .ss-set .ok { grid-column: 1 / -1; } }`;
   document.head.appendChild(css);
 
@@ -122,6 +149,7 @@
     const card = $('roadmapCard'); if (!card) return;
     try { RM = await api(`/api/fitness/roadmap${qs()}`); } catch (_) { return; }
     card.hidden = false;
+    paintWeek();
     paintRoadmap();
   }
 
@@ -202,6 +230,56 @@
     if (e.target.closest('[data-rm-goals]')) $('goalOverview')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  // Today tab: this week Mon–Sun (done, today, missed, rest) and Mavae's readiness call.
+  function paintWeek() {
+    const chip = $('readyChip'), r = RM?.readiness;
+    if (chip && r) {
+      chip.hidden = false;
+      chip.textContent = `Ready ${r.score}/100`;
+      chip.title = r.why ? `${r.why}. ${r.plan}` : r.plan;
+      chip.style.color = r.call === 'go' ? '#a3e635' : r.call === 'easy' ? '#fb923c' : '#f87171';
+    }
+    const card = $('weekCard'), p = RM?.plan;
+    if (!card) return;
+    if (!p || !p.days.length) { card.hidden = true; return; }
+    const start = new Date(`${p.starts_on}T12:00:00`); start.setDate(start.getDate() + (p.week - 1) * 7);
+    const byDate = Object.fromEntries(p.days.map((d) => [d.date, d]));
+    const cells = [];
+    for (let k = 0; k < 7; k++) {
+      const d = new Date(start); d.setDate(start.getDate() + k);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const x = byDate[iso], today = iso === new Date().toLocaleDateString('en-CA');
+      const st = x ? x.status : today ? 'today' : 'rest';
+      cells.push(`<div class="${st}" title="${esc(x ? x.title : 'Rest')}">${d.toLocaleDateString([], { weekday: 'short' })}<b>${st === 'done' ? '✓' : st === 'missed' ? '!' : st === 'today' ? '●' : x ? '○' : '–'}</b>${esc(x ? x.title : 'Rest')}</div>`);
+    }
+    card.hidden = false;
+    $('weekStrip').innerHTML = cells.join('');
+    $('weekSub').textContent = `${p.days.filter((d) => d.status === 'done').length} of ${p.days.length} done · week ${p.week} of ${p.weeks}`;
+  }
+
+  // Progress tab: 12 weeks of done / missed / rest, and the main lifts.
+  let progLoaded = '';
+  async function loadProgress(force) {
+    const card = $('progressCard'); if (!card) return;
+    if (!force && progLoaded === (member() || '')) return;
+    let d; try { d = await api(`/api/fitness/progress${qs()}`); } catch (err) { card.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    progLoaded = member() || '';
+    const today = new Date().toLocaleDateString('en-CA');
+    const pad = new Array(Math.max(0, 84 - d.calendar.length)).fill({ state: 'future' });
+    const cal = d.calendar.concat(pad.map((x, k) => ({ ...x, day: '' })));
+    const label = ['M', '', 'W', '', 'F', '', 'S'].map((x) => `<span>${x}</span>`).join('');
+    const pct = d.planned ? Math.round((d.done / d.planned) * 100) : null;
+    card.innerHTML = `<div class="g-prog">
+      <div><h2>🗓️ Consistency · 12 weeks <small>${d.planned ? `${d.done} of ${d.planned} planned · ${pct}%` : 'every day you trained'}</small></h2>
+        <div class="pg-cal">${label}${cal.map((c) => `<i class="${c.state}${c.day === today ? ' today' : ''}" title="${esc(c.day ? `${c.day}${c.what ? `: ${c.what}` : ''}` : '')}"></i>`).join('')}</div>
+        <p class="muted" style="font-size:.75rem;margin:.5rem 0 0"><span style="color:#a3e635">■</span> trained · <span style="color:#fb923c">■</span> missed a planned day · <span style="color:#64748b">■</span> rest</p></div>
+      <div><h2>💪 Your main lifts <small>best set · change over 4 weeks</small></h2>
+        ${d.lifts.length ? `<table class="pg-t"><thead><tr><th scope="col">Lift</th><th scope="col">Best set</th><th scope="col">4 weeks</th><th scope="col">Last done</th></tr></thead><tbody>
+          ${d.lifts.map((l) => `<tr><th scope="row" style="text-transform:none;letter-spacing:0;color:#eef2ff;font-size:.9rem">${esc(l.name)}</th><td>${esc(l.best)}</td><td class="${l.change.startsWith('+') ? 'up' : ''}">${esc(l.change)}</td><td class="muted">${l.last ? fmtDay(l.last) : ''}</td></tr>`).join('')}</tbody></table>`
+          : '<p class="muted">Finish a guided session and your lifts show up here, with your best sets and how they’re climbing.</p>'}</div></div>`;
+  }
+  document.addEventListener('fitness:tab', (e) => { if (e.detail === 'progress') loadProgress(); });
+
   // ================================================================ 2. goals
   async function loadGoals() {
     const box = $('goalOverview'); if (!box) return;
@@ -219,58 +297,330 @@
   }
 
   // ================================================================ 3. the guided session
-  const SS = { data: null, started: 0, timer: null, blocks: [], hr: null, bpm: 0, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, lastZone: 0, rest: null, timed: {} };
+  // One move at a time. Each set shows today's target; "Done" logs it as written, and a tap on a
+  // set nudges reps or weight with − / + when you did something different (no typing).
+  // Supersets alternate (B1 set 1 → B2 set 1 → rest). Cardio blocks with treadmill segments
+  // drive the treadmill (speed and incline) when Chrome is connected to it over Bluetooth.
+  const SS = { data: null, started: 0, timer: null, blocks: [], view: 0, open: null, hr: null, bpm: 0, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0,
+    lastZone: 0, rest: null, timed: {}, tm: null, tmLib: null };
   const sheet = document.createElement('div');
   sheet.className = 'fx-scrim'; sheet.id = 'sessSheet'; sheet.hidden = true;
   sheet.innerHTML = '<div class="fx-sheet" role="dialog" aria-label="Workout session"><div id="ssBody"></div></div>';
   document.body.appendChild(sheet);
   const rest = document.createElement('div');
   rest.className = 'ss-rest'; rest.hidden = true;
-  rest.innerHTML = '<small class="muted">REST</small><div class="t" id="restT">1:00</div><div id="restNext" style="font-size:.9rem"></div><div style="display:flex;gap:.4rem"><button class="btn sm" type="button" id="restMore">+15 s</button><button class="btn go sm" type="button" id="restSkip">I\'m ready</button></div>';
+  rest.innerHTML = '<small class="muted">REST</small><div class="t" id="restT">1:00</div><div id="restNext" style="font-size:.95rem"></div><div style="display:flex;gap:.4rem"><button class="btn sm" type="button" id="restMore">+15 s</button><button class="btn go sm" type="button" id="restSkip">I\'m ready</button></div>';
   document.body.appendChild(rest);
 
   const unit = () => (SS.data?.imperial ? 'lb' : 'kg');
-  const toKgVal = (v) => (v === '' || v == null ? null : SS.data?.imperial ? Number(v) / 2.20462 : Number(v));
-  const showLoad = (kg) => (kg ? (SS.data.imperial ? Math.round((kg * 2.20462) / 2.5) * 2.5 : Math.round(kg * 2) / 2) : '');
+  const showLoad = (kg) => (kg ? (SS.data.imperial ? Math.round((kg * 2.20462) / 2.5) * 2.5 : Math.round(kg * 2) / 2) : 0);
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const loadStep = (kg) => (SS.data.imperial ? ((kg || 0) < 9 ? 2.5 : 5) / 2.20462 : ((kg || 0) < 9 ? 1 : 2.5));
+  const FEEL = [[6, 'Easy'], [7, 'Just right'], [9, 'Grind']];
 
   async function open(w) {
-    if ((w.kind === 'treadmill' || /treadmill/i.test(w.title || '')) && window.FitnessTreadmill) { window.FitnessTreadmill.open(w.title); return; }
+    if ((w.kind === 'treadmill' || /treadmill/i.test(w.title || '')) && window.FitnessTreadmill && !(w.exercises || []).length) { window.FitnessTreadmill.open(w.title); return; }
     sheet.hidden = false;
     $('ssBody').innerHTML = '<p class="muted">Coach Mavae is setting up your session…</p>';
     let d;
     try { d = await api('/api/fitness/session', { method: 'POST', body: JSON.stringify({ member: member(), title: w.title, kind: w.kind || 'strength', exercises: w.exercises || [] }) }); }
     catch (err) { $('ssBody').innerHTML = `<p class="muted">${esc(err.message)}</p><button class="btn" type="button" data-ss-close>Close</button>`; return; }
-    Object.assign(SS, { data: d, started: Date.now(), blocks: d.blocks.map((b) => ({ ...b, done: [], rpes: {} })), zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, timed: {} });
+    const blocks = d.blocks.map((b) => {
+      const kg = b.progress?.target_kg || null;
+      return { ...b, done: [], rpes: {}, plan: Array.from({ length: b.sets }, () => ({ reps: b.hi, kg })) };
+    });
+    Object.assign(SS, { data: d, started: Date.now(), blocks, open: null, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, timed: {} });
+    SS.view = upNext()?.[0] ?? 0;
     paintSession();
     clearInterval(SS.timer);
     SS.timer = setInterval(tick, 1000);
     say(`${d.readiness.call !== 'go' ? d.readiness.plan + ' ' : ''}${d.focus}`);
   }
 
+  // the order sets are done in: straight through, except supersets alternate
+  function steps() {
+    const B = SS.blocks, out = [];
+    for (let i = 0; i < B.length;) {
+      const b = B[i], c = B[i + 1];
+      if (b.group && c && c.group === b.group) {
+        for (let s = 0; s < Math.max(b.sets, c.sets); s++) { if (s < b.sets) out.push([i, s]); if (s < c.sets) out.push([i + 1, s]); }
+        i += 2;
+      } else { for (let s = 0; s < b.sets; s++) out.push([i, s]); i++; }
+    }
+    return out;
+  }
+  const upNext = () => steps().find(([i, s]) => !SS.blocks[i].done.includes(s));
+  const partner = (i) => { const b = SS.blocks[i]; if (!b.group) return null; const j = SS.blocks.findIndex((x, k) => k !== i && x.group === b.group); return j < 0 ? null : j; };
+
   function coachLine(text) { const el = $('ssSay'); if (el) el.textContent = text; }
   function say(text) { coachLine(text); voice.say(text); }
 
   function paintSession() {
-    const d = SS.data;
-    const z = d.zones;
-    $('ssBody').innerHTML = `<div class="ss-head"><div><div class="ss-k">${esc(d.phase || 'WORKOUT')}</div><h3 style="margin:.2rem 0 0">${esc(d.title)}</h3>
-        <small class="muted">${SS.blocks.length} blocks · Target RPE ${SS.blocks.find((b) => b.type === 'sets')?.rpe || 7} · ${esc(d.phase_why || '')}</small></div>
-      <div style="text-align:right"><div class="ss-clock" id="ssClock">0:00</div><div class="ss-tools">
-        <button class="btn sm" type="button" id="ssVoice">${voice.on ? '🔊 Voice on' : '🔇 Voice off'}</button>
-        <button class="btn sm" type="button" id="ssHr">${SS.hr ? '❤️ Connected' : '❤️ Heart-rate strap'}</button>
-        <button class="btn sm" type="button" data-ss-close>Close</button></div></div></div>
+    const d = SS.data, z = d.zones;
+    $('ssBody').innerHTML = `<div class="ss-head">
+        <button class="btn sm" type="button" data-ss-close aria-label="Close the workout">✕</button>
+        <div style="flex:1;min-width:0"><div class="ss-k">${esc(d.phase || 'WORKOUT')}</div><h3 style="margin:.1rem 0 0">${esc(d.title)}</h3>
+          <small class="muted">About ${d.minutes || 45} min · target effort ${SS.blocks.find((b) => b.type === 'sets')?.rpe || 7}/10</small></div>
+        <div style="text-align:right"><div class="ss-clock" id="ssClock">0:00</div></div></div>
+      <div class="ss-bars" id="ssBars"></div>
       ${d.readiness.call !== 'go' ? `<div class="ss-ready"><b>Readiness ${d.readiness.score}/100</b> (${esc(d.readiness.why)}). ${esc(d.readiness.plan)}</div>` : ''}
       <div class="ss-coach"><div class="face" aria-hidden="true"></div><p id="ssSay">${esc(d.focus)}</p></div>
       <div class="ss-zone" id="ssZone" ${SS.hr ? '' : 'hidden'}><div class="row1"><span><b id="ssBpm" style="font-size:1.3rem">–</b> bpm · <b id="ssZname">–</b></span><span><b id="ssTz" style="color:#f97316">0</b> of ${z.goal_min} Target Zone minutes (${z.target_from}+ bpm)</span></div>
         <div class="bars">${z.zones.map((x) => `<i data-z="${x.n}" style="background:${x.color}" title="${esc(x.name)} ${x.bpm_lo}-${x.bpm_hi}"></i>`).join('')}</div></div>
-      <div id="ssBlocks">${SS.blocks.map(blockHtml).join('')}</div>
-      <details style="margin:.6rem 0"><summary class="muted" style="cursor:pointer">The trainer rules I'm using</summary><ul class="ss-cues">${d.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>
-      <div class="foot" style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn go" type="button" id="ssFinish">✓ Finish workout</button><button class="btn" type="button" data-fx="music">🎵 Music</button></div>`;
-    markCurrent();
+      <div id="ssFocus"></div>
+      <div class="ss-foot" id="ssFoot"></div>
+      <div class="ss-tools"><button class="btn sm" type="button" id="ssVoice">${voice.on ? '🔊 Voice on' : '🔇 Voice off'}</button>
+        <button class="btn sm" type="button" id="ssHr">${SS.hr ? '❤️ Connected' : '❤️ Heart-rate strap'}</button>
+        <button class="btn sm" type="button" data-fx="music">🎵 Music</button><button class="btn sm" type="button" data-fx="tv">📺 TV</button>
+        <button class="btn sm" type="button" id="ssFinish">Finish &amp; save</button></div>
+      <details style="margin:.6rem 0 0"><summary class="muted" style="cursor:pointer">The trainer rules I'm using</summary><ul class="ss-cues">${d.rules.map((r) => `<li>${esc(r)}</li>`).join('')}${(d.notes || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
+    paintFocus();
   }
 
-  // Opening "How to do it" finds a YouTube form video the first time (then it's saved for everyone).
+  function paintBars() {
+    const nx = upNext();
+    $('ssBars').innerHTML = SS.blocks.map((b, i) => {
+      const state = b.done.length >= b.sets ? 'done' : i === SS.view ? 'on' : nx && nx[0] === i ? 'next' : '';
+      return `<button type="button" class="${state}" data-go="${i}" title="${esc(`${b.label || i + 1} · ${b.name}`)}" aria-label="${esc(`Go to ${b.name}`)}"></button>`;
+    }).join('');
+  }
+
+  // Every move gets a "How to" (video, photos, steps), even before anything is saved for it.
+  const howtoBtn = (name) => name ? `<button type="button" class="howto-btn" data-metric="howto:${esc(name)}" title="How to do ${esc(name)}">🎥 How to do it</button>` : '';
+  function media(b) {
+    const yt = (id) => window.FitnessYouTube ? window.FitnessYouTube.frame(id, false) : '';
+    const shot = b.youtube ? yt(b.youtube.id) : b.video ? `<video src="${esc(b.video)}" controls muted playsinline loop preload="none"></video>`
+      : b.frames?.length === 2 ? `<div class="ss-frames" role="img" aria-label="Start and finish positions"><img src="${esc(b.frames[0])}" alt="" loading="lazy"><img class="b" src="${esc(b.frames[1])}" alt="" loading="lazy"></div>`
+        : b.image || b.frames?.[0] ? `<img src="${esc(b.image || b.frames[0])}" alt="" loading="lazy">` : '';
+    return shot || b.steps?.length ? `<details class="ss-media"${b.youtube ? '' : ` data-ythow="${esc(b.name || '')}"`}><summary class="muted" style="cursor:pointer">▶ Watch the demo</summary>${shot}${b.steps?.length ? `<ol class="ss-cues">${b.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</details>` : '';
+  }
+  const setText = (b, p) => `${p.kg ? `${showLoad(p.kg)} ${unit()} × ` : ''}${p.reps}${p.kg ? '' : ' reps'}`;
+
+  function paintFocus() {
+    paintBars();
+    const i = SS.view, b = SS.blocks[i], j = partner(i);
+    const cues = b.cues?.length ? `<ul class="ss-cues">${b.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+    const kind = b.section === 'warmup' ? 'WARM-UP' : b.section === 'cooldown' ? 'COOL-DOWN' : b.section === 'finisher' ? 'FINISHER' : (b.pattern || 'strength').toUpperCase();
+    const kick = [b.label || String(i + 1), kind].filter((x, n, a) => a.indexOf(x) === n).map(esc).join(' · ');
+    let body = '';
+    if (b.type === 'timed' && b.treadmill) body = treadView(i);
+    else if (b.type === 'timed') {
+      const t = SS.timed[i] || {}, sec = t.left ?? b.seconds;
+      body = `<div class="ss-big"><span class="t" data-tleft="${i}">${mmss(sec)}</span>${b.sets > 1 ? `<small class="muted">round ${Math.min(b.done.length + 1, b.sets)} of ${b.sets}</small>` : ''}</div>
+        <div class="ss-acts"><button class="btn go" type="button" data-tgo="${i}">${t.run ? '⏸ Pause' : '▶ Start the clock'}</button></div>`;
+    } else {
+      const pr = b.progress || {};
+      const target = b.plan[0];
+      body = `<div class="ss-target"><b>Today: ${esc(setText(b, target))}</b>${pr.why ? ` <span>· ${esc(pr.why)}</span>` : ''}${pr.last ? `<div class="ss-last">Last time: ${esc(pr.last)}</div>` : ''}</div>
+        <div class="ss-sets">${b.plan.map((p, s) => {
+          const done = b.done.includes(s), nx = upNext(), now = nx && nx[0] === i && nx[1] === s;
+          return `<button type="button" class="ss-row ${done ? 'done' : now ? 'now' : ''}" data-open="${s}" aria-expanded="${SS.open === s}">
+            <span class="n">Set ${s + 1}</span><b>${esc(setText(b, p))}</b>${b.rpes[s] ? `<small>${esc(FEEL.find((f) => f[0] === b.rpes[s])?.[1] || `RPE ${b.rpes[s]}`)}</small>` : '<small></small>'}<i>${done ? '✓' : now ? '•' : ''}</i></button>
+            ${SS.open === s ? `<div class="ss-nudge"><span class="ng"><span>Reps</span><button type="button" class="btn sm" data-nudge="reps" data-d="-1" aria-label="One less rep">−</button><b>${p.reps}</b><button type="button" class="btn sm" data-nudge="reps" data-d="1" aria-label="One more rep">+</button></span>
+              <span class="ng"><span>${unit()}</span><button type="button" class="btn sm" data-nudge="kg" data-d="-1" aria-label="Lighter">−</button><b>${p.kg ? showLoad(p.kg) : 'body'}</b><button type="button" class="btn sm" data-nudge="kg" data-d="1" aria-label="Heavier">+</button></span>
+              ${done ? `<span class="feel">${FEEL.map(([v, l]) => `<button type="button" class="btn sm ${b.rpes[s] === v ? 'on' : ''}" data-feel="${v}">${l}</button>`).join('')}</span>` : ''}</div>` : ''}`;
+        }).join('')}</div>
+        <div class="ss-acts">${b.easier ? `<button class="btn sm" type="button" data-swap="${i}" data-to="${esc(b.easier)}">Easier: ${esc(b.easier)}</button>` : `<button class="btn sm" type="button" data-adj="${i}" data-f="0.9">Lighter</button>`}
+          ${b.harder ? `<button class="btn sm" type="button" data-swap="${i}" data-to="${esc(b.harder)}">Harder: ${esc(b.harder)}</button>` : `<button class="btn sm" type="button" data-adj="${i}" data-f="1.1">Heavier</button>`}</div>`;
+    }
+    $('ssFocus').innerHTML = `<div class="ss-blk on" data-b="${i}"><div class="ss-k">${kick}</div>
+      <h4 class="ss-name">${esc(b.name)}</h4>
+      <p class="ss-dose">${esc(b.dose || '')}${b.type === 'sets' ? `${b.tempo ? ` · tempo ${esc(b.tempo)}` : ''} · rest ${b.rest_s}s` : ''}${j != null ? ` · superset with ${esc(SS.blocks[j].name)}` : ''}</p>
+      ${b.was ? `<p class="ss-why">⬆ Level up from ${esc(b.was.toLowerCase())}</p>` : ''}${b.note ? `<p class="ss-last">${esc(b.note)}</p>` : ''}
+      ${body}${cues}<div class="ss-acts">${howtoBtn(b.name)}</div>${media(b)}</div>`;
+    paintFoot();
+  }
+
+  function paintFoot() {
+    const i = SS.view, b = SS.blocks[i], nx = upNext();
+    const mine = b.type === 'sets' ? (nx && nx[0] === i ? nx[1] : b.plan.findIndex((_, s) => !b.done.includes(s))) : -1;
+    let label = '', next = '';
+    if (!nx) { label = '✓ Finish & save'; next = 'That’s everything. Great work.'; }
+    else if (b.type === 'sets' && mine >= 0) label = `Done · set ${mine + 1} of ${b.sets}`;
+    else if (b.type === 'timed' && b.done.length < b.sets) label = b.treadmill ? 'Done with the treadmill' : b.sets > 1 ? `Done · round ${b.done.length + 1} of ${b.sets}` : 'Done';
+    else label = `Go to ${SS.blocks[nx[0]].name}`;
+    if (nx && !next) {
+      const after = steps().filter(([k, s]) => !SS.blocks[k].done.includes(s));
+      const n2 = after.find(([k]) => k !== i) || null;
+      next = n2 ? `${esc(SS.blocks[n2[0]].label || '')} ${esc(SS.blocks[n2[0]].name)}` : 'Last one!';
+    }
+    $('ssFoot').innerHTML = `<div class="ss-next"><span><b>NEXT</b> ${next}</span></div>
+      <div class="ss-go"><button class="btn" type="button" data-step="-1" ${i === 0 ? 'disabled' : ''} aria-label="Previous move">‹</button>
+      <button class="btn go" type="button" id="ssDone">${label}</button>
+      <button class="btn" type="button" data-step="1" ${i >= SS.blocks.length - 1 ? 'disabled' : ''} aria-label="Next move">›</button></div>`;
+  }
+
+  // ---- treadmill inside a workout
+  function treadView(i) {
+    const b = SS.blocks[i], t = SS.timed[i] || {}, segs = b.treadmill, k = t.seg || 0, sg = segs[Math.min(k, segs.length - 1)];
+    const total = segs.reduce((a, s) => a + s.secs, 0); let x = 0;
+    const prof = `<svg viewBox="0 0 300 40" preserveAspectRatio="none" class="ss-prof" aria-hidden="true">${segs.map((s, n) => { const w = (s.secs / total) * 300; const h = 8 + (s.mph / 8) * 24 + (s.incline / 12) * 8;
+      const r = `<rect x="${x.toFixed(1)}" y="${(40 - h).toFixed(1)}" width="${Math.max(1, w - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${{ warm: '#64748b', steady: '#22c55e', push: '#f97316', sprint: '#ef4444', recover: '#3b82f6', cool: '#64748b' }[s.zone]}" opacity="${n === k ? 1 : .55}"/>`; x += w; return r; }).join('')}</svg>`;
+    const left = sg.secs - (t.segT || 0);
+    return `<div class="ss-big"><span class="t" id="tmSegLeft">${mmss(left)}</span><small class="muted" id="tmSegName">${esc(sg.label)}</small></div>
+      <div class="ss-target"><b id="tmSegSet">${sg.mph} mph · ${sg.incline}% incline</b> <span id="tmSegCue">· ${esc(sg.cue)}</span><div class="ss-last" id="tmDistTxt">${(t.dist || 0).toFixed(2)} mi so far</div></div>${prof}
+      <div class="ss-acts"><button class="btn go" type="button" data-tgo="${i}">${t.run ? '⏸ Pause' : t.el ? '▶ Resume' : '▶ Start'}</button>
+        <button class="btn sm" type="button" data-tskip="${i}">Skip segment</button>
+        ${window.IFitTreadmill?.supported ? `<button class="btn sm" type="button" id="ssTm">${SS.tm ? `🔗 ${esc(SS.tm.info.model)}` : '🔗 Connect treadmill'}</button>` : ''}</div>
+      <p class="ss-last">${SS.tm ? 'Speed and incline change by themselves, with a 10-second warning.' : 'Start the belt on the console with the safety key clipped on. Connected over Bluetooth, the Hub sets speed and incline for you; otherwise Mavae tells you what to press.'}</p>`;
+  }
+  async function tmApply(sg) {
+    if (!SS.tm) return;
+    try { await SS.tm.setSpeed(sg.mph); await SS.tm.setIncline(sg.incline); } catch (err) { toast(`Treadmill: ${err.message}`); }
+  }
+  function tmEnter(i, k) {
+    const b = SS.blocks[i], t = SS.timed[i];
+    if (k >= b.treadmill.length) { t.run = false; return finishTimed(i); }
+    t.seg = k; t.segT = 0; t.warned = false;
+    const sg = b.treadmill[k];
+    say(`${sg.label}. ${sg.cue}${SS.tm ? '' : ` Set ${sg.mph} miles per hour, incline ${sg.incline}.`}`);
+    tmApply(sg);
+    if (SS.view === i) paintFocus();
+  }
+  async function tmConnect(btn) {
+    if (SS.tm) return;
+    try {
+      if (!SS.tmLib) SS.tmLib = await api(`/api/fitness/treadmill${qs()}`);
+      const tm = new window.IFitTreadmill();
+      tm.onData((d) => { if (d.disconnected) { SS.tm = null; toast('Treadmill disconnected. Speed and incline are manual now.'); return; } SS.live = d; });
+      await tm.connect((m) => { btn.textContent = `🔗 ${m}`; }, { codes: SS.tmLib?.activation_code ? [SS.tmLib.activation_code] : [] });
+      if (tm.info.controllable) { SS.tm = tm; toast(`Connected to your ${tm.info.model}.`); const i = SS.view, t = SS.timed[i]; if (t?.run) tmApply(SS.blocks[i].treadmill[t.seg || 0]); }
+      else { toast('The treadmill is connected read-only: Mavae will tell you what to press.'); try { tm.disconnect?.(); } catch (_) {} }
+      paintFocus();
+    } catch (err) { if (err.name !== 'NotFoundError') toast(err.message); btn.textContent = '🔗 Connect treadmill'; }
+  }
+
+  function tick() {
+    if (sheet.hidden) return;
+    const s = Math.floor((Date.now() - SS.started) / 1000);
+    const c = $('ssClock'); if (c) c.textContent = mmss(s);
+    for (const [k, t] of Object.entries(SS.timed)) {
+      if (!t.run) continue;
+      const i = Number(k), b = SS.blocks[i];
+      t.el = (t.el || 0) + 1;
+      if (b.treadmill) {
+        const sg = b.treadmill[t.seg || 0];
+        t.segT = (t.segT || 0) + 1;
+        t.dist = (t.dist || 0) + ((SS.live?.running ? SS.live.mph : sg.mph) / 3600);
+        const left = sg.secs - t.segT, nx = b.treadmill[(t.seg || 0) + 1];
+        if (left === 10 && nx && !t.warned) { t.warned = true; say(`In 10 seconds: ${nx.label.toLowerCase()}, ${nx.mph} miles per hour, incline ${nx.incline}.`); }
+        if (SS.view === i) { const el = $('tmSegLeft'); if (el) el.textContent = mmss(Math.max(0, left)); const dt = $('tmDistTxt'); if (dt) dt.textContent = `${t.dist.toFixed(2)} mi so far`; }
+        if (left <= 0) tmEnter(i, (t.seg || 0) + 1);
+        continue;
+      }
+      t.left = Math.max(0, (t.left ?? b.seconds) - 1);
+      const el = document.querySelector(`[data-tleft="${i}"]`); if (el) el.textContent = mmss(t.left);
+      if (t.left === Math.floor(b.seconds / 2) && b.seconds >= 120) say(`Halfway. ${b.cues?.[1] || 'Keep it steady.'}`);
+      if (t.left === 10 && b.seconds >= 30) say('Ten seconds.');
+      if (t.left === 0) { t.run = false; finishTimed(i); }
+    }
+    if (SS.hr && SS.bpm) {
+      const z = SS.data.zones;
+      const inZone = SS.bpm >= z.target_from;
+      if (inZone) SS.zoneSec++;
+      SS.hrSum += SS.bpm; SS.hrN++; SS.hrMax = Math.max(SS.hrMax, SS.bpm);
+      const el = $('ssTz'); if (el) el.textContent = Math.floor(SS.zoneSec / 60);
+      if (inZone && SS.zoneSec === 60 * z.goal_min) say(`That's ${z.goal_min} Target Zone minutes. Goal done for today!`);
+    }
+  }
+
+  function finishTimed(i) {
+    const b = SS.blocks[i], t = SS.timed[i] || {};
+    if (b.done.length < b.sets) b.done.push(b.done.length);
+    b.spent = (b.spent || 0) + (b.treadmill ? (t.el || 0) : (b.seconds - (t.left ?? b.seconds)) || b.seconds);
+    if (b.treadmill) { b.dist = t.dist || 0; if (SS.tm) { try { SS.tm.setIncline(0); } catch (_) {} } }
+    SS.timed[i] = b.treadmill ? { ...t, run: false } : { left: b.seconds, run: false };
+    const nx = upNext();
+    if (b.done.length < b.sets) { say(`Good. Rest ${b.rest_s} seconds, then go again.`); startRest(b.rest_s, `Round ${b.done.length + 1} of ${b.sets}.`); }
+    else if (nx) { SS.view = nx[0]; const n = SS.blocks[nx[0]]; say(`Nice. Up next: ${n.name}. ${n.cues?.[0] || ''}`); }
+    else say('That’s the last block. Tap Finish when you’re ready.');
+    paintFocus();
+  }
+
+  function startRest(seconds, nextText) {
+    clearInterval(SS.rest);
+    if (!seconds) { rest.hidden = true; return; }
+    let left = seconds;
+    rest.hidden = false; $('restT').textContent = mmss(left); $('restNext').textContent = nextText;
+    SS.rest = setInterval(() => {
+      left--; $('restT').textContent = mmss(Math.max(0, left));
+      if (left === 10) voice.say('Ten seconds.');
+      if (left <= 0) { clearInterval(SS.rest); rest.hidden = true; say(nextText); }
+    }, 1000);
+    $('restMore').onclick = () => { left += 15; };
+    $('restSkip').onclick = () => { left = 0.5; };
+  }
+
+  function completeSet(i, s) {
+    const b = SS.blocks[i], p = b.plan[s];
+    b.done.push(s); SS.open = null;
+    // the rest of today's sets follow what you actually did
+    for (let k = s + 1; k < b.sets; k++) if (!b.done.includes(k)) b.plan[k] = { ...b.plan[k], kg: p.kg };
+    let line;
+    if (p.reps < b.lo) line = `A little short of ${b.lo}. Rest the full time and go again: quality over quantity.`;
+    else line = ['Strong set.', 'Nice and controlled.', 'That’s how it’s done.', 'Good work. Breathe.'][Math.floor(Math.random() * 4)];
+    const nx = upNext(), j = partner(i);
+    if (!nx) { say('That was the last set. Tap Finish when you’re ready.'); paintFocus(); return; }
+    const n = SS.blocks[nx[0]];
+    const straight = j != null && nx[0] === j;                      // superset: no rest between the pair
+    SS.view = nx[0];
+    paintFocus();
+    if (straight) { say(`${line} Straight into ${n.name}.`); return; }
+    const restS = n === b ? b.rest_s : Math.max(30, Math.round((j != null ? Math.max(b.rest_s, SS.blocks[j].rest_s) : b.rest_s) * (nx[0] === i ? 1 : 0.6)));
+    const nextText = nx[0] === i ? `Set ${nx[1] + 1} of ${b.sets}. ${b.cues?.[nx[1] % (b.cues.length || 1)] || ''}` : `${n.label ? `${n.label}: ` : ''}${n.name}, set ${nx[1] + 1}. ${n.cues?.[0] || ''}`;
+    say(line);
+    startRest(restS, nextText);
+  }
+
+  sheet.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.closest('[data-ss-close]')) { if (!SS.blocks.some((b) => b.done.length) || confirm('Leave without saving this workout?')) close(); return; }
+    const go = t.closest('[data-go]'); if (go) { SS.view = Number(go.dataset.go); SS.open = null; paintFocus(); return; }
+    const st = t.closest('[data-step]'); if (st) { SS.view = Math.max(0, Math.min(SS.blocks.length - 1, SS.view + Number(st.dataset.step))); SS.open = null; paintFocus(); return; }
+    const row = t.closest('[data-open]'); if (row) { const s = Number(row.dataset.open); SS.open = SS.open === s ? null : s; paintFocus(); return; }
+    const nu = t.closest('[data-nudge]');
+    if (nu) {
+      const b = SS.blocks[SS.view], p = b.plan[SS.open], d = Number(nu.dataset.d);
+      if (nu.dataset.nudge === 'reps') p.reps = Math.max(0, p.reps + d);
+      else p.kg = Math.max(0, (p.kg || 0) + d * loadStep(p.kg)) || null;
+      paintFocus(); return;
+    }
+    const fe = t.closest('[data-feel]');
+    if (fe) {
+      const b = SS.blocks[SS.view], v = Number(fe.dataset.feel); b.rpes[SS.open] = v; SS.open = null; paintFocus();
+      if (v <= 6) say('Felt easy? Next set: same weight, 3 seconds down and a pause at the bottom.');
+      else if (v >= 9) say('That was a grind. Keep the next set at this weight and own every rep, or go lighter if your form slipped.');
+      return;
+    }
+    if (t.closest('#ssDone')) {
+      const i = SS.view, b = SS.blocks[i], nx = upNext();
+      if (!nx) return finish();
+      if (b.type === 'sets') { const s = nx[0] === i ? nx[1] : b.plan.findIndex((_, k) => !b.done.includes(k)); if (s >= 0) return completeSet(i, s); }
+      else if (b.done.length < b.sets) { const tm = SS.timed[i]; if (tm) tm.run = false; return finishTimed(i); }
+      SS.view = nx[0]; paintFocus(); return;
+    }
+    const tg = t.closest('[data-tgo]');
+    if (tg) {
+      const i = Number(tg.dataset.tgo), b = SS.blocks[i];
+      const tm = SS.timed[i] || (SS.timed[i] = b.treadmill ? { seg: 0, segT: 0, el: 0, dist: 0, run: false } : { left: b.seconds, run: false });
+      tm.run = !tm.run;
+      if (b.treadmill) { if (tm.run && !tm.el) tmEnter(i, 0); else { say(tm.run ? 'Back at it.' : 'Paused. Slow the belt on the console if you need to.'); paintFocus(); } return; }
+      tg.textContent = tm.run ? '⏸ Pause' : '▶ Resume';
+      if (tm.run && tm.left === b.seconds) say(`${b.name}. ${b.cues?.[0] || ''}`);
+      return;
+    }
+    const sk = t.closest('[data-tskip]'); if (sk) { const i = Number(sk.dataset.tskip), tm = SS.timed[i]; if (tm?.el) tmEnter(i, (tm.seg || 0) + 1); return; }
+    if (t.closest('#ssTm')) return tmConnect(t.closest('#ssTm'));
+    const sw = t.closest('[data-swap]');
+    if (sw) { const b = SS.blocks[sw.dataset.swap]; b.was = b.name; b.name = sw.dataset.to; b.easier = null; b.harder = null; b.progress = { why: `Swapped to ${sw.dataset.to.toLowerCase()} for today.` }; paintFocus(); return; }
+    const adj = t.closest('[data-adj]');
+    if (adj) { const b = SS.blocks[adj.dataset.adj], f = Number(adj.dataset.f); b.plan.forEach((p, s) => { if (!b.done.includes(s) && p.kg) p.kg *= f; }); paintFocus(); return; }
+    if (t.closest('#ssVoice')) { t.closest('#ssVoice').textContent = voice.toggle() ? '🔊 Voice on' : '🔇 Voice off'; return; }
+    if (t.closest('#ssHr')) return connectStrap(t.closest('#ssHr'));
+    if (t.closest('#ssFinish')) return finish();
+  });
+
+  // Opening "Watch the demo" finds a YouTube form video the first time (then it's saved for everyone).
   document.addEventListener('toggle', async (e) => {
     const box = e.target;
     if (!box.matches?.('details.ss-media') || !box.open) return;
@@ -284,140 +634,6 @@
     }
     window.FitnessYouTube?.mount(box);                 // Piped when it's set up, else YouTube's player
   }, true);
-
-  // Every move gets a "How to" (video, photos, steps), even before anything is saved for it.
-  const howtoBtn = (name) => name ? `<button type="button" class="howto-btn" data-metric="howto:${esc(name)}" title="How to do ${esc(name)}">🎥 How to do it</button>` : '';
-
-  function blockHtml(b, i) {
-    const cues = b.cues?.length ? `<ul class="ss-cues">${b.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
-    const yt = (id) => window.FitnessYouTube ? window.FitnessYouTube.frame(id, false) : '';
-    const shot = b.youtube ? yt(b.youtube.id) : b.video ? `<video src="${esc(b.video)}" controls muted playsinline loop preload="none"></video>`
-      : b.frames?.length === 2 ? `<div class="ss-frames" role="img" aria-label="Start and finish positions"><img src="${esc(b.frames[0])}" alt="" loading="lazy"><img class="b" src="${esc(b.frames[1])}" alt="" loading="lazy"></div>`
-        : b.image || b.frames?.[0] ? `<img src="${esc(b.image || b.frames[0])}" alt="" loading="lazy">` : '';
-    const media = shot || b.steps?.length ? `<details class="ss-media"${b.youtube ? '' : ` data-ythow="${esc(b.name || '')}"`}><summary class="muted" style="cursor:pointer">▶ How to do it</summary>${shot}${b.steps?.length ? `<ol class="ss-cues">${b.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}</details>` : '';
-    if (b.type === 'timed') {
-      const sec = SS.timed[i]?.left ?? b.seconds;
-      return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${/warm/i.test(b.name) ? 'WARM-UP' : /cool/i.test(b.name) ? 'COOL-DOWN' : b.pattern === 'core' ? 'HOLD' : 'CARDIO'}</div>
-        <h4>${esc(b.name)} <small>${b.sets > 1 ? `${b.sets} × ` : ''}${mmss(b.seconds)}</small></h4>${howtoBtn(b.name)}${cues}
-        <div class="ss-timed"><span class="t" data-tleft="${i}">${mmss(sec)}</span><button class="btn go sm" type="button" data-tgo="${i}">${SS.timed[i]?.run ? '⏸ Pause' : '▶ Start'}</button>
-        <button class="btn sm" type="button" data-tdone="${i}">✓ Done${b.sets > 1 ? ` (${b.done.length}/${b.sets})` : ''}</button>
-        ${b.pattern === 'cardio' ? `<span class="muted" style="font-size:.8rem;display:inline-flex;gap:.3rem;align-items:center">Distance <input type="number" step="0.01" min="0" data-tdist="${i}" aria-label="Distance in miles (optional)" style="width:5rem;background:#0b1020;border:1px solid rgba(148,163,184,.25);color:#f8fafc;border-radius:.5rem;padding:.35rem .45rem"> mi</span>` : ''}</div>${media}</div>`;
-    }
-    const pr = b.progress || {};
-    const target = pr.target_kg ? showLoad(pr.target_kg) : '';
-    const rows = Array.from({ length: b.sets }, (_, s) => {
-      const done = b.done.includes(s);
-      return `<div class="ss-set ${done ? 'done' : ''}" data-b="${i}" data-s="${s}"><span class="n">Set ${s + 1}</span>
-        <label style="position:absolute;left:-9999px" for="r${i}_${s}">Set ${s + 1} reps</label><input id="r${i}_${s}" type="number" inputmode="numeric" min="0" value="${b.hi}" aria-label="reps">
-        <label style="position:absolute;left:-9999px" for="w${i}_${s}">Set ${s + 1} weight</label><input id="w${i}_${s}" type="number" inputmode="decimal" step="0.5" min="0" placeholder="${unit()}" value="${target}" aria-label="weight in ${unit()}">
-        <div class="rpe" role="group" aria-label="How hard (RPE)">${[5, 6, 7, 8, 9, 10].map((r) => `<button type="button" data-rpe="${r}" class="${b.rpes[s] === r ? 'on' : ''}" title="${{ 5: 'easy', 6: '4 left', 7: '3 left', 8: '2 left', 9: '1 left', 10: 'max' }[r]}">${r}</button>`).join('')}</div>
-        <button class="ok" type="button" data-setdone>${done ? '✓' : 'Done'}</button></div>`;
-    }).join('');
-    return `<div class="ss-blk ${b.done.length >= b.sets ? 'done' : ''}" data-b="${i}"><div class="ss-k">${i + 1} · ${esc((b.pattern || '').toUpperCase() || 'STRENGTH')}</div>
-      <h4>${esc(b.name)} <small>${b.sets} × ${esc(b.reps)}${b.tempo ? ` · tempo ${esc(b.tempo)}` : ''} · RPE ${b.rpe} · rest ${b.rest_s}s</small></h4>${howtoBtn(b.name)}
-      ${b.was ? `<p class="ss-why">⬆ Level up from ${esc(b.was.toLowerCase())}</p>` : ''}${pr.why ? `<p class="ss-why">${esc(pr.why)}</p>` : ''}${pr.last ? `<p class="ss-last">Last time: ${esc(pr.last)}</p>` : ''}
-      ${b.note ? `<p class="ss-last">${esc(b.note)}</p>` : ''}${cues}
-      <div class="ss-sets">${rows}</div>
-      <div class="ss-acts">${b.easier ? `<button class="btn sm" type="button" data-swap="${i}" data-to="${esc(b.easier)}">Easier: ${esc(b.easier)}</button>` : `<button class="btn sm" type="button" data-adj="${i}" data-f="0.9">Lighter</button>`}
-        ${b.harder ? `<button class="btn sm" type="button" data-swap="${i}" data-to="${esc(b.harder)}">Harder: ${esc(b.harder)}</button>` : `<button class="btn sm" type="button" data-adj="${i}" data-f="1.1">Heavier</button>`}</div>${media}</div>`;
-  }
-
-  function current() { return SS.blocks.findIndex((b) => b.done.length < b.sets); }
-  function markCurrent() {
-    const c = current();
-    document.querySelectorAll('#ssBlocks .ss-blk').forEach((el) => el.classList.toggle('on', Number(el.dataset.b) === c));
-  }
-  function repaintBlock(i) { const el = document.querySelector(`#ssBlocks .ss-blk[data-b="${i}"]`); if (el) el.outerHTML = blockHtml(SS.blocks[i], i); markCurrent(); }
-
-  function tick() {
-    if (sheet.hidden) return;
-    const s = Math.floor((Date.now() - SS.started) / 1000);
-    const c = $('ssClock'); if (c) c.textContent = mmss(s);
-    for (const [i, t] of Object.entries(SS.timed)) {
-      if (!t.run) continue;
-      t.left = Math.max(0, t.left - 1);
-      const el = document.querySelector(`[data-tleft="${i}"]`); if (el) el.textContent = mmss(t.left);
-      const b = SS.blocks[i];
-      if (t.left === Math.floor(b.seconds / 2) && b.seconds >= 120) say(`Halfway. ${b.cues?.[1] || 'Keep it steady.'}`);
-      if (t.left === 10 && b.seconds >= 30) say('Ten seconds.');
-      if (t.left === 0) { t.run = false; finishTimed(Number(i)); }
-    }
-    if (SS.hr && SS.bpm) {
-      const z = SS.data.zones;
-      const inZone = SS.bpm >= z.target_from;
-      if (inZone) SS.zoneSec++;
-      SS.hrSum += SS.bpm; SS.hrN++; SS.hrMax = Math.max(SS.hrMax, SS.bpm);
-      const tz = Math.floor(SS.zoneSec / 60);
-      const el = $('ssTz'); if (el) el.textContent = tz;
-      if (inZone && SS.zoneSec === 60 * z.goal_min) say(`That's ${z.goal_min} Target Zone minutes. Goal done for today!`);
-    }
-  }
-
-  function finishTimed(i) {
-    const b = SS.blocks[i];
-    if (!b.done.includes(b.done.length)) b.done.push(b.done.length);
-    SS.timed[i] = { left: b.seconds, run: false };
-    repaintBlock(i);
-    const next = SS.blocks[current()];
-    say(b.done.length < b.sets ? `Good. Rest ${b.rest_s} seconds, then hold again.` : next ? `Nice. Up next: ${next.name}. ${next.cues?.[0] || ''}` : 'That’s the last block. Tap Finish when you’re ready.');
-  }
-
-  function startRest(seconds, nextText) {
-    clearInterval(SS.rest);
-    let left = seconds;
-    rest.hidden = false; $('restT').textContent = mmss(left); $('restNext').textContent = nextText;
-    SS.rest = setInterval(() => {
-      left--; $('restT').textContent = mmss(Math.max(0, left));
-      if (left === 10) voice.say('Ten seconds.');
-      if (left <= 0) { clearInterval(SS.rest); rest.hidden = true; say(nextText); }
-    }, 1000);
-    $('restMore').onclick = () => { left += 15; };
-    $('restSkip').onclick = () => { left = 0.5; };
-  }
-
-  function setDone(row) {
-    const i = Number(row.dataset.b), s = Number(row.dataset.s), b = SS.blocks[i];
-    const reps = Number(row.querySelector(`#r${i}_${s}`).value) || 0;
-    if (b.done.includes(s)) { b.done = b.done.filter((x) => x !== s); repaintBlock(i); return; }
-    b.done.push(s);
-    const rpe = b.rpes[s];
-    repaintBlock(i);
-    let line;
-    if (rpe && rpe <= 6 && reps >= b.hi) line = 'That looked easy. Next set: same weight, 3 seconds down and a pause at the bottom.';
-    else if (rpe && rpe >= 9) line = 'That was a grind. Keep the next set at this weight and own every rep, or drop 10% if your form slipped.';
-    else if (reps && reps < b.lo) line = `A little short of ${b.lo}. Rest the full time and go again: quality over quantity.`;
-    else line = ['Strong set.', 'Nice and controlled.', 'That’s how it’s done.', 'Good work. Breathe.'][Math.floor(Math.random() * 4)];
-    const moreSets = b.done.length < b.sets;
-    const next = moreSets ? b : SS.blocks[current()];
-    const nextText = !next ? 'That was the last set. Tap Finish when you’re ready.'
-      : moreSets ? `Set ${b.done.length + 1} of ${b.sets}. ${b.cues?.[b.done.length % (b.cues.length || 1)] || ''}`
-        : `Next up: ${next.name}. ${next.cues?.[0] || ''}`;
-    say(line);
-    if (next) startRest(moreSets ? b.rest_s : Math.max(30, Math.round(b.rest_s / 2)), nextText);
-  }
-
-  sheet.addEventListener('click', async (e) => {
-    const t = e.target;
-    if (t.closest('[data-ss-close]')) { if (!SS.blocks.some((b) => b.done.length) || confirm('Leave without saving this workout?')) close(); return; }
-    const rpe = t.closest('[data-rpe]');
-    if (rpe) { const row = rpe.closest('.ss-set'); const b = SS.blocks[row.dataset.b]; b.rpes[row.dataset.s] = Number(rpe.dataset.rpe); row.querySelectorAll('[data-rpe]').forEach((x) => x.classList.toggle('on', x === rpe)); return; }
-    if (t.closest('[data-setdone]')) return setDone(t.closest('.ss-set'));
-    const go = t.closest('[data-tgo]');
-    if (go) { const i = go.dataset.tgo; const tm = SS.timed[i] || (SS.timed[i] = { left: SS.blocks[i].seconds, run: false }); tm.run = !tm.run; go.textContent = tm.run ? '⏸ Pause' : '▶ Start'; if (tm.run && tm.left === SS.blocks[i].seconds) say(`${SS.blocks[i].name}. ${SS.blocks[i].cues?.[0] || ''}`); return; }
-    const td = t.closest('[data-tdone]');
-    if (td) { const i = Number(td.dataset.tdone); const tm = SS.timed[i]; if (tm && tm.run) tm.run = false; SS.timed[i] = { ...(tm || {}), spent: (SS.blocks[i].seconds - (tm?.left ?? SS.blocks[i].seconds)) || SS.blocks[i].seconds }; finishTimed(i); return; }
-    const sw = t.closest('[data-swap]');
-    if (sw) { const b = SS.blocks[sw.dataset.swap]; b.was = b.name; b.name = sw.dataset.to; b.easier = null; b.harder = null; b.progress = { why: `Swapped to ${sw.dataset.to.toLowerCase()} for today.` }; repaintBlock(Number(sw.dataset.swap)); return; }
-    const adj = t.closest('[data-adj]');
-    if (adj) {
-      const i = Number(adj.dataset.adj), f = Number(adj.dataset.f);
-      document.querySelectorAll(`.ss-set[data-b="${i}"]`).forEach((row) => { const w = row.querySelector('input[aria-label^="weight"]'); if (w.value) w.value = SS.data.imperial ? Math.round((w.value * f) / 2.5) * 2.5 : Math.round(w.value * f * 2) / 2; });
-      return;
-    }
-    if (t.closest('#ssVoice')) { t.closest('#ssVoice').textContent = voice.toggle() ? '🔊 Voice on' : '🔇 Voice off'; return; }
-    if (t.closest('#ssHr')) return connectStrap(t.closest('#ssHr'));
-    if (t.closest('#ssFinish')) return finish();
-  });
 
   async function connectStrap(btn) {
     if (SS.hr) return;
@@ -437,23 +653,20 @@
 
   async function finish() {
     const d = SS.data, sets = [];
-    SS.blocks.forEach((b, i) => {
+    let dist = 0;
+    SS.blocks.forEach((b) => {
       if (b.type === 'timed') {
         if (b.done.length) {
-          const dist = document.querySelector(`[data-tdist="${i}"]`)?.value;
-          sets.push({ exercise: b.name, seconds: (SS.timed[i]?.spent || b.seconds) * b.done.length, distance_mi: dist ? Number(dist) : undefined });
+          if (b.dist) dist += b.dist;
+          sets.push({ exercise: b.name, seconds: b.spent || b.seconds * b.done.length, distance_mi: b.dist ? Math.round(b.dist * 100) / 100 : undefined });
         }
         return;
       }
-      b.done.forEach((s) => {
-        const reps = Number(document.getElementById(`r${i}_${s}`)?.value) || null;
-        const w = document.getElementById(`w${i}_${s}`)?.value;
-        sets.push({ exercise: b.name, ex_id: b.ex_id || null, reps, weight_kg: toKgVal(w), rpe: b.rpes[s] || undefined });
-      });
+      b.done.forEach((s) => { const p = b.plan[s]; sets.push({ exercise: b.name, ex_id: b.ex_id || null, reps: p.reps || null, weight_kg: p.kg || null, rpe: b.rpes[s] || undefined }); });
     });
     if (!sets.length) { toast('Tick off at least one set or block first.'); return; }
     const body = { member: member(), title: d.title, kind: d.kind || 'strength', started_at: new Date(SS.started).toISOString(),
-      duration_min: Math.max(1, Math.round((Date.now() - SS.started) / 60000)), sets,
+      duration_min: Math.max(1, Math.round((Date.now() - SS.started) / 60000)), sets, distance_mi: dist ? Math.round(dist * 100) / 100 : undefined,
       zone_min: SS.hr ? Math.round(SS.zoneSec / 6) / 10 : undefined, avg_hr: SS.hrN ? Math.round(SS.hrSum / SS.hrN) : undefined, max_hr: SS.hrMax || undefined };
     let saved;
     try { saved = await api('/api/fitness/workouts', { method: 'POST', body: JSON.stringify(body) }); } catch (err) { toast(err.message); return; }
@@ -491,5 +704,7 @@
   }
 
   window.FitnessSession = { open };
-  document.addEventListener('fitness:loaded', () => { loadRoadmap(); loadGoals(); });
+  const onLoaded = () => { loadRoadmap(); loadGoals(); progLoaded = ''; if (location.hash === '#progress') loadProgress(true); };
+  document.addEventListener('fitness:loaded', onLoaded);
+  if (F.data()) onLoaded();                       // the page loaded before this script did
 })();

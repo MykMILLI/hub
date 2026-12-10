@@ -255,13 +255,8 @@ def session_plan(member: str, title: str, kind: str, exercises: list) -> dict:
     cur = tr.block_for_week(_blocks(p, prof), min(_week_of(p), p.weeks or 1)) if p else None
     ready = _readiness(member)
     history = _history(member)
-    blocks = [tr.classify(x) for x in _clean_exercises(exercises)]
-    if kind not in ('running', 'walking', 'cycling', 'cardio', 'yoga', 'mobility') and blocks and not (blocks[0]['type'] == 'timed' and re.search(r'warm', blocks[0]['name'], re.I)):
-        blocks.insert(0, {'type': 'timed', 'name': 'Warm-up: brisk walk or march in place', 'pattern': 'cardio', 'seconds': 300, 'sets': 1, 'rest_s': 0,
-                          'cues': ['Start easy and build', 'Then 10 arm circles, 10 bodyweight squats, 10 hip hinges', 'You should feel warm, not tired'], 'note': ''})
-    if blocks and not re.search(r'cool|stretch', blocks[-1]['name'], re.I):
-        blocks.append({'type': 'timed', 'name': 'Cool-down: easy walk and stretch', 'pattern': 'cardio', 'seconds': 300, 'sets': 1, 'rest_s': 0,
-                       'cues': ['2 minutes easy walking', 'Hold each stretch 30 seconds: hips, hamstrings, chest', 'Slow breathing, in 4 and out 6'], 'note': ''})
+    shaped = tr.shape_workout([tr.classify(x) for x in _clean_exercises(exercises)], kind, cur, _paces(member, prof))
+    blocks = shaped['blocks']
     changes = []
     for b in blocks:
         b.update(_media(b['name']))
@@ -287,12 +282,22 @@ def session_plan(member: str, title: str, kind: str, exercises: list) -> dict:
         b['easier'] = tr.ladder_step(b['name'], b['pattern'], -1)
         b['harder'] = tr.ladder_step(b['name'], b['pattern'], 1)
     focus = (cur['focus'] if cur else 'Good form first, then effort.') + (f" Biggest change: {changes[0]}" if changes else '')
-    return {'title': title, 'kind': kind, 'blocks': blocks, 'focus': focus, 'phase': cur['name'] if cur else '',
+    return {'title': title, 'kind': kind, 'blocks': blocks, 'minutes': shaped['minutes'], 'notes': shaped['notes'], 'focus': focus, 'phase': cur['name'] if cur else '',
             'phase_why': cur['why'] if cur else '', 'readiness': ready, 'zones': tr.zones_for(_age(prof)), 'imperial': imperial,
             'rules': ['Double progression: hit the top of the rep range at RPE 7 on every set, then the weight goes up',
                       f'{tr.TARGET_ZONE_GOAL_MIN}+ Target Zone minutes (80%+ of max heart rate) on cardio days',
                       'A deload week after every 8 weeks, sooner if sleep or resting heart rate slip',
                       'Pain is a stop sign: tell me and I swap the move']}
+
+
+def today_outline(member: str, today: dict) -> dict:
+    """The Today card's preview of a planned session: the same shaping the session uses."""
+    prof = _profile(member)
+    p = _plan(member, 'training')
+    cur = tr.block_for_week(_blocks(p, prof), min(_week_of(p), p.weeks or 1)) if p else None
+    shaped = tr.shape_workout([tr.classify(x) for x in today.get('exercises') or []], today.get('kind') or 'strength', cur, _paces(member, prof))
+    return {'outline': tr.outline(shaped), 'minutes': shaped['minutes'], 'notes': shaped['notes'],
+            'target_rpe': int(cur.get('rpe') or 7) if cur else 7, 'phase_name': cur['name'] if cur else ''}
 
 
 @main_bp.route('/api/fitness/session', methods=['POST'])
@@ -601,3 +606,75 @@ def api_fitness_treadmill_diag():
     text = sanitize_text(str(data.get('text') or ''))[:8000]
     current_app.logger.info('Treadmill connect for %s (control %s):\n%s', member, 'yes' if data.get('controllable') else 'NO', text)
     return jsonify({'ok': True})
+
+
+# ---------------------------------------------------------------- progress tab
+@main_bp.route('/api/fitness/progress')
+def api_fitness_progress():
+    """Progress at a glance: a 12-week calendar (done, missed, rest) and the main lifts
+    (best set, change over 4 weeks, last time)."""
+    member, denied = _whose(request.args.get('member'))
+    if denied:
+        return denied
+    prof = _profile(member)
+    imperial = _imperial(prof)
+    today = date.today()
+    first = today - timedelta(days=today.weekday() + 7 * 11)          # Monday, 12 weeks back
+    rows = (FitnessWorkout.query.filter(FitnessWorkout.member_name == member,
+                                        FitnessWorkout.started_at >= datetime.combine(first, datetime.min.time()) - timedelta(days=120))
+            .order_by(FitnessWorkout.started_at).all())
+    worked: dict[date, list[str]] = {}
+    for w in rows:
+        if w.started_at and w.started_at.date() >= first:
+            worked.setdefault(w.started_at.date(), []).append(w.title or 'Workout')
+    p = _plan(member, 'training')
+    planned_days = {str(d.get('day', ''))[:3].title() for d in (_plan_body(p).get('days') or []) if isinstance(d, dict)} if p else set()
+    p_start = (p.starts_on or p.created_at.date()) if p else None
+    cal, planned, done = [], 0, 0
+    for i in range((today - first).days + 1):
+        d = first + timedelta(days=i)
+        plan_day = bool(p_start and d >= p_start and DOW[d.weekday()] in planned_days)
+        state = 'done' if d in worked else 'today' if d == today and plan_day else 'missed' if plan_day and d < today else 'rest'
+        planned += plan_day and d <= today and state != 'today'
+        done += state == 'done' and plan_day
+        cal.append({'day': d.isoformat(), 'state': state, 'what': ', '.join(worked.get(d, []))[:80]})
+
+    show = (lambda kg: f'{round(kg * tr.LB / 2.5) * 2.5:g} lb') if imperial else (lambda kg: f'{round(kg * 2) / 2:g} kg')
+    lifts: dict[str, dict] = {}
+    cutoff = today - timedelta(days=28)
+    for w in rows:
+        try:
+            sets = json.loads(w.sets_json or '[]')
+        except ValueError:
+            continue
+        day = w.started_at.date() if w.started_at else today
+        for st in sets if isinstance(sets, list) else []:
+            if not isinstance(st, dict) or not st.get('exercise') or st.get('seconds'):
+                continue
+            kg, reps = float(st.get('weight_kg') or 0), int(st.get('reps') or 0)
+            if not reps:
+                continue
+            key = tr._norm(st['exercise'])
+            L = lifts.setdefault(key, {'name': str(st['exercise'])[:80], 'sessions': set(), 'best': (0, 0), 'before': (0, 0), 'last': None})
+            L['sessions'].add(day)
+            score = (kg, reps)
+            if score > L['best']:
+                L['best'] = score
+            if day <= cutoff and score > L['before']:
+                L['before'] = score
+            L['last'] = day
+    out = []
+    for L in sorted(lifts.values(), key=lambda x: (-len(x['sessions']), x['name']))[:8]:
+        kg, reps = L['best']
+        bk, br = L['before']
+        if not br:
+            change = 'new'
+        elif kg and bk and kg > bk + 0.1:
+            change = f"+{show(kg - bk)}"
+        elif not kg and reps > br:
+            change = f'+{reps - br} reps'
+        else:
+            change = 'same'
+        out.append({'name': L['name'], 'best': f"{reps} × {show(kg)}" if kg else f'{reps} reps', 'change': change,
+                    'last': L['last'].isoformat() if L['last'] else None, 'sessions': len(L['sessions'])})
+    return jsonify({'ok': True, 'calendar': cal, 'planned': planned, 'done': done, 'lifts': out})

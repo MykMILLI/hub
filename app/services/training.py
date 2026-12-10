@@ -426,6 +426,11 @@ def treadmill_workouts(p: dict) -> list[dict]:
                 'segments': [_seg('Warm-up', 'warm', 180, w, 1, 'Easy. The test starts after this.'),
                              _seg('1 mile, fast walk', 'push', 1200, s if s < 4.6 else 4.5, 1, 'Walk as fast as you can without running. Pump your arms.'),
                              _seg('Cool-down', 'cool', 180, w, 0, 'Test done. I’ve saved your time.')]})
+    out.append({'id': 'track', 'title': 'Track run', 'kind': 'running', 'tag': 'Track', 'track': True,
+                'about': 'Your own run on a virtual 400 m Olympic track: laps, lap splits and distance. You set the pace; I count the laps.',
+                'segments': [_seg('Warm-up walk', 'warm', 180, w, 1, 'Easy walk onto the track. Lane 1 is yours.'),
+                             _seg('Your run', 'steady', 3600, s, inc, 'Your pace. Use Speed + and − anytime; end the run whenever you like.'),
+                             _seg('Cool-down', 'cool', 180, w, 0, 'Walk it off. Nice running.')]})
     for wk in out:
         wk['minutes'] = round(sum(x['secs'] for x in wk['segments']) / 60)
         wk['target_min'] = round(sum(x['secs'] for x in wk['segments'] if x['zone'] in ('push', 'sprint')) / 60)
@@ -448,3 +453,180 @@ def learn_paces(paces: dict, overrides: list[dict]) -> dict:
         change = max(-0.5, min(0.5, sum(ds) / len(ds) / 2))
         out[z] = round(max(1.0, min(MAX_MPH, out.get(z, 3) + change)), 1)
     return out
+
+
+# ---------------------------------------------------------------- shaping a workout
+# Coach Mavae writes the exercises; these rules give every session the shape a trainer would:
+# a warm-up for today's moves -> the main lift -> supersets -> a finisher -> a cool-down.
+WARM_PREP = {
+    'squat': 'Bodyweight squats × 10, slow',
+    'hinge': 'Hip hinges × 10, then glute bridges × 10',
+    'push': 'Arm circles × 10 each way, then wall push-ups × 10',
+    'pull': 'Band pull-aparts or shoulder-blade squeezes × 15',
+    'core': 'Dead bugs × 6 each side',
+}
+COOL_STRETCH = {
+    'squat': 'Quads and hips: 30 s each side',
+    'hinge': 'Hamstrings and glutes: 30 s each side',
+    'push': 'Chest and shoulders: 30 s each side',
+    'pull': 'Lats and upper back: 30 s',
+    'core': 'Child’s pose: 30 s, slow breathing',
+}
+ORDER = {'squat': 0, 'hinge': 0, 'push': 1, 'pull': 1, 'other': 2, 'core': 3}
+BIG = re.compile(r'\b(squat|deadlift|bench|press|row|pull-?up|chin-?up|lunge|thrust|clean|snatch)\b', re.I)
+TREADMILL_OK = re.compile(r'\b(walk|walking|jog|jogging|run|running|treadmill|incline|hill|sprint)\b', re.I)
+NO_TREADMILL = re.compile(r'\b(bike|cycle|cycling|row(?:er|ing)? machine|elliptical|stair|swim|jump rope|outdoor)\b', re.I)
+
+
+def _is_warm(b: dict) -> bool:
+    return bool(re.search(r'warm[- ]?up', b['name'], re.I))
+
+
+def _is_cool(b: dict) -> bool:
+    return bool(re.search(r'cool[- ]?down|stretch', b['name'], re.I))
+
+
+def _clock(secs: int) -> str:
+    return f'{round(secs / 60)} min' if secs >= 60 else f'{secs} s'
+
+
+def treadmill_segments(paces: dict, secs: int, name: str = '') -> list[dict]:
+    """A cardio block on the treadmill, scaled to someone's paces: intervals for a short finisher,
+    a steady cruise for a long one, hills when the name asks for them."""
+    w, s, pu = paces.get('walk', 3.0), paces.get('steady', 4.0), paces.get('push', 5.0)
+    inc = paces.get('incline', 1.0)
+    secs = max(120, min(int(secs or 600), 3600))
+    if re.search(r'walk', name, re.I) and not re.search(r'interval|hill|push|brisk', name, re.I):
+        return [_seg('Easy walk', 'warm', min(120, secs // 4), w, inc, 'Easy start. Tall posture.'),
+                _seg('Brisk walk', 'steady', secs - min(120, secs // 4), w + 0.4, inc + 1, 'Brisk: you can talk, in short sentences.')]
+    hills = bool(re.search(r'hill|incline|climb', name, re.I))
+    if secs >= 1200 and not re.search(r'interval|hiit|sprint|hill', name, re.I):
+        return [_seg('Warm-up', 'warm', 180, w, inc, 'Easy walk to get going.'),
+                _seg('Steady', 'steady', secs - 360, s, inc, 'Smooth and steady. Conversational effort.'),
+                _seg('Easy', 'cool', 180, w, 0, 'Bring it down.')]
+    segs = [_seg('Build', 'warm', 60, (w + s) / 2, inc, 'Build up. Intervals start in a minute.')]
+    left, r = secs - 60, 1
+    while left >= 120:
+        segs += [_seg(f'Round {r} · push', 'push', 60, w + 0.3 if hills else pu, (inc + 6) if hills else inc + 1,
+                      'Climb! Lean in from the ankles, hands off the rails.' if hills else 'Push: hard but steady. Into the Target Zone.'),
+                 _seg(f'Round {r} · recover', 'recover', 60, w, inc, 'Recover. Breathe it down.')]
+        left -= 120
+        r += 1
+    if left > 0:
+        segs.append(_seg('Easy', 'cool', left, w, 0, 'Easy finish.'))
+    return segs
+
+
+def shape_workout(blocks: list[dict], kind: str = 'strength', block: dict | None = None,
+                  paces: dict | None = None) -> dict:
+    """Classified blocks (see classify) -> the same moves in a trainer's order, with labels
+    (A, B1/B2…), sections, a warm-up and cool-down built for today's moves, supersets where the
+    phase calls for them, a pull move when a day only pushes, and treadmill segments for cardio."""
+    blocks = [dict(b) for b in blocks]
+    warm = [b for b in blocks if _is_warm(b)]
+    cool = [b for b in blocks if _is_cool(b) and b not in warm]
+    rest = [b for b in blocks if b not in warm and b not in cool]
+    lifting = kind not in ('running', 'walking', 'cycling', 'cardio', 'yoga', 'mobility')
+    strength = [b for b in rest if b['type'] == 'sets' or (b['type'] == 'timed' and b['pattern'] == 'core')]
+    cardio = [b for b in rest if b not in strength]
+    notes = []
+
+    if lifting and strength:
+        # big compound moves first, then accessories, core last (stable within each group)
+        strength.sort(key=lambda b: (ORDER.get(b['pattern'], 2) - (0.5 if b['type'] == 'sets' and BIG.search(b['name']) else 0), 0))
+        pats = {b['pattern'] for b in strength}
+        if 'push' in pats and 'pull' not in pats and sum(1 for b in strength if b['pattern'] == 'push') >= 2:
+            at = next((k for k, b in enumerate(strength) if b['pattern'] == 'core'), len(strength))
+            strength.insert(at, {'type': 'sets', 'name': 'Band face pull', 'pattern': 'pull', 'cues': CUES['face pull'][1], 'sets': 2,
+                             'reps': '15', 'lo': 12, 'hi': 15, 'rest_s': 45, 'tempo': '', 'load': '', 'note': 'Added to balance today’s pushing.',
+                             'ex_id': None, 'added': True})
+            notes.append('Added a pulling move so your shoulders stay balanced.')
+
+    patterns = [b['pattern'] for b in strength] or [b['pattern'] for b in rest]
+    used = [p for p in ('squat', 'hinge', 'push', 'pull', 'core') if p in patterns]
+
+    if lifting and rest:
+        prep = [WARM_PREP[p] for p in used][:3]
+        if warm:
+            w = warm[0]
+            w['seconds'] = max(180, min(int(w.get('seconds') or 300), 900))
+            w['sets'] = 1
+            own = [c for c in (w.get('cues') or []) if c not in CUES['walk'][1]][:2]
+            w['cues'] = (own or ['A few minutes of easy cardio to get warm']) + prep
+            warm = [w]
+        else:
+            warm = [{'type': 'timed', 'name': 'Warm-up: easy cardio + movement prep', 'pattern': 'cardio', 'seconds': 360, 'sets': 1, 'rest_s': 0,
+                     'cues': ['3 minutes easy walking or marching to get warm'] + (prep or ['Arm circles, leg swings, bodyweight squats']),
+                     'note': 'Built for today’s moves.', 'ex_id': None, 'added': True}]
+        if not cool:
+            stretches = [COOL_STRETCH[p] for p in used][:3] or ['Hips, hamstrings and chest: 30 s each']
+            cool = [{'type': 'timed', 'name': 'Cool-down: easy walk and stretch', 'pattern': 'cardio', 'seconds': 300, 'sets': 1, 'rest_s': 0,
+                     'cues': ['2 minutes easy walking'] + stretches + ['Slow breathing: in for 4, out for 6'], 'note': '', 'ex_id': None, 'added': True}]
+        for c in cool:
+            c['sets'] = 1
+
+    # labels and supersets: the first strength move stands alone (A); later ones pair up when
+    # the phase is supersets, the session is a circuit, or there are 5+ moves, as long as the
+    # two moves work different patterns (a push with a pull, legs with core...).
+    pair = lifting and (kind == 'hiit' or len(strength) >= 5 or bool(block and (block.get('phase') == 2 or 'superset' in str(block.get('focus', '')).lower())))
+    letter, i = 0, 0
+    while i < len(strength):
+        L = 'ABCDEFGHIJ'[min(letter, 9)]
+        b = strength[i]
+        nxt = strength[i + 1] if i + 1 < len(strength) else None
+        if pair and i > 0 and nxt and nxt['pattern'] != b['pattern'] and b['sets'] == nxt['sets']:
+            b.update(label=f'{L}1', group=L, section='main')
+            nxt.update(label=f'{L}2', group=L, section='main')
+            i += 2
+        else:
+            b.update(label=L, group=None, section='main')
+            i += 1
+        letter += 1
+
+    for b in cardio:
+        b.update(label='FINISH' if lifting else 'CARDIO', group=None, section='finisher' if lifting else 'main', sets=max(1, int(b.get('sets') or 1)))
+    for b in warm:
+        b.update(label='WARM-UP', group=None, section='warmup')
+    for b in cool:
+        b.update(label='COOL-DOWN', group=None, section='cooldown')
+
+    out = warm + strength + cardio + cool
+    if paces:
+        for b in out:
+            if b['type'] == 'timed' and b['pattern'] == 'cardio' and b['section'] in ('finisher', 'main') \
+                    and TREADMILL_OK.search(b['name']) and not NO_TREADMILL.search(b['name']):
+                b['treadmill'] = treadmill_segments(paces, b['seconds'] * max(1, b['sets']), b['name'])
+                b['seconds'] = sum(s['secs'] for s in b['treadmill'])
+                b['sets'] = 1
+
+    secs = 0
+    for b in out:
+        if b['type'] == 'timed':
+            secs += b['seconds'] * max(1, b['sets']) + b.get('rest_s', 0) * max(0, b['sets'] - 1)
+        else:
+            secs += b['sets'] * (b.get('hi', 10) * 4 + (0 if b.get('label', '').endswith('1') else b.get('rest_s', 60)))
+    for b in out:
+        b['dose'] = (f"{b['sets']} × {_clock(b['seconds'])}" if b['sets'] > 1 else _clock(b['seconds'])) if b['type'] == 'timed' \
+            else f"{b['sets']} × {b.get('reps') or b.get('hi')}"
+    return {'blocks': out, 'minutes': max(5, round(secs / 60)), 'notes': notes}
+
+
+def outline(shaped: dict) -> list[dict]:
+    """What the Today card shows: one line per station, supersets joined."""
+    rows, seen = [], set()
+    blocks = shaped['blocks']
+    for b in blocks:
+        if b.get('group'):
+            if b['group'] in seen:
+                continue
+            seen.add(b['group'])
+            pair = [x for x in blocks if x.get('group') == b['group']]
+            rows.append({'label': ' / '.join(x['label'] for x in pair), 'section': 'main', 'name': ' + '.join(x['name'] for x in pair),
+                         'dose': ' / '.join(x['dose'] for x in pair), 'sub': 'Superset: one straight into the other, rest after both',
+                         'pattern': b['pattern']})
+        else:
+            sub = ' · '.join((b.get('cues') or [])[:3]) if b['section'] in ('warmup', 'cooldown') else (b.get('note') or '')
+            if b.get('treadmill'):
+                sub = 'On the treadmill: speed and incline set for you'
+            rows.append({'label': b['label'], 'section': b['section'], 'name': b['name'], 'dose': b['dose'], 'sub': sub, 'pattern': b['pattern']})
+    return rows
