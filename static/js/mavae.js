@@ -605,6 +605,14 @@
   var listenOn = false;
   try { listenOn = localStorage.getItem('mavae.listen') === 'on'; } catch (_) {}
   if (document.body.dataset.mavaeEmbedded === 'true' && window.parent !== window) listenOn = false;
+  // The Mavae app page (mavae_app.html, data-mavae-host="app") shows "Hey Mavae" in its own conversation;
+  // this panel only does the listening there. Inside the Mavae Android app only that page listens
+  // (its other tabs are Hub pages too, and two listeners would fight over the microphone).
+  var host = document.body.dataset.mavaeHost || '';
+  var inAndroidApp = /MavaeApp\//.test(navigator.userAgent);
+  var earsAllowed = !(inAndroidApp && host !== 'app');
+  var earsPaused = false;
+  if (!earsAllowed) listenOn = false;
 
   function earsReady() { return !!(ears && ears.readyState === 1 && stopEarMic); }
 
@@ -663,7 +671,7 @@
   }
 
   function openEars() {
-    if (!listenOn || ears) return;
+    if (!listenOn || ears || earsPaused || !earsAllowed) return;
     fetch('/api/mavae/ears/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       .then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (data) {
@@ -675,16 +683,18 @@
           earRetry = 1000;
           MavaeMic.start(function (chunk) {
             if (socket.readyState !== 1) return;
-            if (fab.classList.contains('speaking')) return; // don't hear herself
+            if (fab.classList.contains('speaking') || window.__mavaeSpeaking) return; // don't hear herself
             socket.send(chunk.buffer);
           }).then(function (stop) {
             stopEarMic = stop;
             paintEar();
+            if (host === 'app') document.dispatchEvent(new CustomEvent('mavae:ears', { detail: { type: 'ready' } }));
           }).catch(function (err) {
             listenOn = false;
             try { localStorage.setItem('mavae.listen', 'off'); } catch (_) {}
             closeEars();
-            bubble('I can’t use the microphone here: ' + err.message, false);
+            if (host === 'app') document.dispatchEvent(new CustomEvent('mavae:ears', { detail: { type: 'error', message: err.message } }));
+            else bubble('I can’t use the microphone here: ' + err.message, false);
           });
           earPing = setInterval(function () { if (socket.readyState === 1) socket.send('{"type":"ping"}'); }, 25000);
         };
@@ -692,18 +702,25 @@
           if (typeof e.data !== 'string') return;
           var ev = {};
           try { ev = JSON.parse(e.data); } catch (_) { return; }
+          if (host === 'app') {                       // the app page answers in its own conversation
+            if (ev.type === 'wake') chime();
+            document.dispatchEvent(new CustomEvent('mavae:ears', { detail: ev }));
+            return;
+          }
           if (ev.type === 'wake') { chime(); showListening(ev.speaker); }
           else if (ev.type === 'listening') { showListening(); }
           else if (ev.type === 'timeout') { clearListening(); }
           else if (ev.type === 'heard' && ev.text) { clearListening(); toggle(true); ask(ev.text, ev.speaker); }
         };
         socket.onclose = function () {
+          if (host === 'app') document.dispatchEvent(new CustomEvent('mavae:ears', { detail: { type: 'unavailable', message: 'the connection closed' } }));
           closeEars();
-          if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
+          if (listenOn && !earsPaused) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
         };
       })
-      .catch(function () {
+      .catch(function (err) {
         ears = null;
+        if (host === 'app') document.dispatchEvent(new CustomEvent('mavae:ears', { detail: { type: 'unavailable', message: (err && err.message) || '' } }));
         if (listenOn) { setTimeout(openEars, earRetry); earRetry = Math.min(earRetry * 2, 30000); }
       });
   }
@@ -722,6 +739,25 @@
   });
   paintEar();
   if (listenOn) openEars();
+  // For the Mavae app page: its own "Hey Mavae" switch, and a pause while its 🎙️ conversation has the microphone.
+  window.Mavae = window.Mavae || {};
+  window.Mavae.ears = {
+    on: function () { return listenOn; },
+    ready: function () { return earsReady(); },
+    allowed: function () { return earsAllowed; },
+    set: function (on) {
+      if (!earsAllowed) return false;
+      listenOn = !!on;
+      try { localStorage.setItem('mavae.listen', listenOn ? 'on' : 'off'); } catch (_) {}
+      if (listenOn) openEars(); else closeEars();
+      paintEar();
+      return listenOn;
+    },
+    pause: function (yes) {
+      earsPaused = !!yes;
+      if (earsPaused) closeEars(); else if (listenOn) { earRetry = 1000; openEars(); }
+    },
+  };
 
   // --------------------------------------------------------------- wiring
   paintVoice();

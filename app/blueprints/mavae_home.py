@@ -251,6 +251,48 @@ def mavae_send_page():
     return render_template('mavae_send.html', actor_name=_actor())
 
 
+@main_bp.route('/mavae/messages', methods=['GET'])
+def mavae_messages_page():
+    """Your Mavae messages on a phone (the Mavae Android app's Messages tab): what was sent to you on any
+    Mavae device, what you sent, and sending a message, memo, voice or video, or calling."""
+    return render_template('mavae_messages.html', actor_name=_actor())
+
+
+@main_bp.route('/api/mavae/inbox', methods=['GET'])
+def api_mavae_inbox():
+    """The signed-in person's Mavae messages without a device: everything sent to them (once per send)
+    and everything they sent, last 14 days. ?count=1 gives just the unread count (the app's badge)."""
+    me = _actor()
+    if not me or is_system_account(me):
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
+    since = datetime.utcnow() - timedelta(days=14)
+    rows = (MavaeMessage.query.filter(db.func.lower(MavaeMessage.to_member) == me.lower(), MavaeMessage.created_at >= since)
+            .order_by(MavaeMessage.id.desc()).limit(150).all())
+    seen, inbox = set(), []
+    for m in rows:
+        tag = m.batch or f'id{m.id}'
+        if tag in seen:
+            continue
+        seen.add(tag)
+        inbox.append(m)
+    unread = sum(1 for m in inbox if not m.read_at)
+    if request.args.get('count'):
+        return jsonify({'ok': True, 'unread': unread})
+    out = (MavaeMessage.query.filter(db.func.lower(MavaeMessage.from_name) == me.lower(), MavaeMessage.created_at >= since)
+           .order_by(MavaeMessage.id.desc()).limit(200).all())
+    names = {d.id: d.name for d in MavaeDevice.query.all()}
+    batches: dict[str, dict] = {}
+    for m in out:
+        b = batches.get(m.batch or f'id{m.id}')
+        if b is None:
+            b = batches[m.batch or f'id{m.id}'] = {**_message_dict(m), 'sent': True, 'recipients': []}
+        who = m.to_member or names.get(m.device_id) or ''
+        if who and who not in b['recipients']:
+            b['recipients'].append(who)
+    sent = sorted(batches.values(), key=lambda x: x['created_at'], reverse=True)[:40]
+    return jsonify({'ok': True, 'me': me, 'unread': unread, 'messages': [_message_dict(m) for m in inbox[:60]], 'sent': sent})
+
+
 @main_bp.route('/api/mavae/config', methods=['GET'])
 def api_mavae_config():
     return jsonify({

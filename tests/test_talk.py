@@ -88,3 +88,26 @@ def test_fitness_page_brings_bluetooth_for_the_app(app):
     """Inside the Mavae app the treadmill and straps use the phone's Bluetooth (static/js/mavae_ble.js)."""
     page = who(app, 'Avery').get('/fitness').get_data(as_text=True)
     assert page.index('mavae_ble.js') < page.index('ifit_ble.js')
+
+
+def test_mavae_messages_inbox_and_phone_notices(app):
+    """The app's Messages tab is your Mavae messages: sent to you on any device, and what you sent."""
+    mykal, rachel = who(app, 'Mykal'), who(app, 'Rachel')
+    assert mykal.get('/mavae/messages').status_code == 200
+    start = mykal.get('/api/phone/events').get_json()
+    r = rachel.post('/api/mavae/messages', data={'to': 'person:Mykal', 'kind': 'message', 'text': 'Grab milk', 'from': 'Rachel'},
+                    content_type='multipart/form-data').get_json()
+    assert r['ok'], r
+    box = mykal.get('/api/mavae/inbox').get_json()
+    assert [m['text'] for m in box['messages']] == ['Grab milk'] and box['unread'] == 1
+    assert mykal.get('/api/mavae/inbox?count=1').get_json() == {'ok': True, 'unread': 1}
+    assert rachel.get('/api/mavae/inbox').get_json()['sent'][0]['recipients'] == ['Mykal']
+    ev = mykal.get(f"/api/phone/events?note={start['note_top']}&talk={start['talk_top']}&msg={start['msg_top']}").get_json()
+    assert ev['msgs'][0]['from'] == 'Rachel' and ev['msgs'][0]['text'] == 'Grab milk'
+    mykal.post(f"/api/mavae/messages/{box['messages'][0]['id']}/read")
+    assert mykal.get('/api/mavae/inbox?count=1').get_json()['unread'] == 0
+
+
+def test_hey_mavae_is_answered_by_the_app_page(app):
+    page = who(app, 'Mykal').get('/mavae/app').get_data(as_text=True)
+    assert 'data-mavae-host="app"' in page and 'mavae:ears' in page and 'id="earBtn"' in page

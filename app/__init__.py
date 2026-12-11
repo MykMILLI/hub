@@ -696,6 +696,7 @@ def create_app(test_config: dict | None = None):
             '/home-screen': 'home_screen',
             '/mavae': 'home_screen',
             '/mavae/send': 'home_screen',
+            '/mavae/messages': 'home_screen',
             '/meal-planner': 'meal_planner',
             '/photos': 'photos',
             '/notifications': 'notifications',

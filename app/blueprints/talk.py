@@ -7,8 +7,8 @@ Walkie-talkie (push to talk):
     GET  /api/talk/recent               the last clips to and from you (the app's talk screen)
 
 Phone events (the app's "Ready for calls" service, with the app's Home Hub sign-in):
-    GET  /api/phone/events?wait=25&have=<room>&note=<id>&talk=<id>
-        -> {ringing: [...], notes: [...], note_top, talk: [...], talk_top, app: {build, version}}
+    GET  /api/phone/events?wait=25&have=<room>&note=<id>&talk=<id>&msg=<id>
+        -> {ringing: [...], notes: [...], note_top, talk: [...], talk_top, msgs: [...], msg_top, app: {build, version}}
     Holds the answer (up to `wait` seconds) until something is new: a call starts or stops ringing, a Home Hub
     notice arrives (messages, memos...), or someone talks to you. A first look (note/talk missing) only starts
     the counts, so a phone that was off doesn't replay yesterday.
@@ -161,6 +161,27 @@ def _talk_new(me: str, after_id: int | None) -> tuple[list[dict], int]:
     return [_clip_json(c) for c in rows], max([top] + [c.id for c in rows])
 
 
+def _mavae_new(me: str, after_id: int | None) -> tuple[list[dict], int]:
+    """New Mavae messages to `me` (the app's Messages tab), once per send."""
+    from ..models import MavaeMessage
+    q = MavaeMessage.query.filter(db.func.lower(MavaeMessage.to_member) == me.lower())
+    latest = q.order_by(MavaeMessage.id.desc()).first()
+    top = latest.id if latest else 0
+    if after_id is None:
+        return [], top
+    recent = datetime.utcnow() - timedelta(minutes=10)
+    rows = q.filter(MavaeMessage.id > after_id, MavaeMessage.read_at.is_(None), MavaeMessage.created_at >= recent) \
+        .order_by(MavaeMessage.id.asc()).limit(20).all()
+    out, seen = [], set()
+    for m in rows:
+        if (m.batch or m.id) in seen:
+            continue
+        seen.add(m.batch or m.id)
+        out.append({'id': m.id, 'from': m.from_name or '', 'text': (m.text or '')[:300], 'kind': m.kind or 'message',
+                    'voice': bool(m.audio_filename), 'video': bool(m.video_filename)})
+    return out, max([top] + [m.id for m in rows])
+
+
 def _int_or_none(v):
     try:
         return int(v) if v not in (None, '') else None
@@ -181,6 +202,7 @@ def api_phone_events():
     have = str(request.args.get('have') or '')
     note_after = _int_or_none(request.args.get('note'))
     talk_after = _int_or_none(request.args.get('talk'))
+    msg_after = _int_or_none(request.args.get('msg'))
     end = time.monotonic() + wait
     from .mavae_android import _apk_info
     app_info = {k: v for k, v in _apk_info().items() if k in ('available', 'build', 'version')}
@@ -188,10 +210,11 @@ def api_phone_events():
         ringing = ringing_now(me)
         notes, note_top = notes_for(me, note_after)
         talk, talk_top = _talk_new(me, talk_after)
-        changed = (ringing[0]['room'] if ringing else '') != have or notes or talk \
-            or note_after is None or talk_after is None
+        msgs, msg_top = _mavae_new(me, msg_after)
+        changed = (ringing[0]['room'] if ringing else '') != have or notes or talk or msgs \
+            or note_after is None or talk_after is None or msg_after is None
         if changed or time.monotonic() >= end:
             return jsonify({'ok': True, 'me': me, 'ringing': ringing, 'notes': notes, 'note_top': note_top,
-                            'talk': talk, 'talk_top': talk_top, 'app': app_info})
+                            'talk': talk, 'talk_top': talk_top, 'msgs': msgs, 'msg_top': msg_top, 'app': app_info})
         db.session.rollback()                          # see what other requests saved meanwhile
         time.sleep(1.5)

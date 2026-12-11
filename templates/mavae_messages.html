@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0716" />
+  <title>Mavae messages</title>
+  <style>
+    :root { --bg: #0b0716; --panel: #151029; --panel2: #1d1638; --line: rgba(167,139,250,.18); --text: #ede9fe; --muted: #a59ccf;
+            --purple: #8b5cf6; --pink: #ec4899; --cyan: #22d3ee; --lime: #a3e635; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+    button, textarea, input { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    .wrap { max-width: 640px; margin: 0 auto; padding: calc(.8rem + env(safe-area-inset-top)) .9rem 7rem; }
+    header { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem; }
+    header h1 { margin: 0; font-size: 1.45rem; font-weight: 800; flex: 1; }
+    header h1 small { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); }
+    .ibtn { min-width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); display: inline-grid; place-items: center; cursor: pointer; font-size: 1.05rem; padding: 0 .8rem; }
+    .tabs { display: flex; gap: .3rem; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: .25rem; margin-bottom: .8rem; }
+    .tabs button { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: .6rem; font-weight: 700; cursor: pointer; color: var(--muted); min-height: 2.75rem; }
+    .tabs button.on { background: var(--purple); color: #fff; }
+    .tabs .count { background: var(--pink); color: #fff; border-radius: 999px; padding: 0 .45rem; font-size: .75rem; margin-left: .3rem; }
+    .list { display: grid; gap: .55rem; }
+    .msg { display: grid; grid-template-columns: 2.6rem 1fr; gap: .7rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1.1rem; padding: .8rem .9rem; text-align: left; position: relative; }
+    .msg.unread { border-color: rgba(236,72,153,.55); background: linear-gradient(160deg, rgba(139,92,246,.18), var(--panel) 60%); }
+    .msg.unread::after { content: ''; position: absolute; right: .9rem; top: .95rem; width: .55rem; height: .55rem; border-radius: 50%; background: var(--pink); }
+    .av { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: linear-gradient(135deg, var(--purple), var(--pink)); }
+    .msg .top { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; padding-right: 1rem; }
+    .msg .top b { font-size: 1rem; }
+    .msg .top small { color: var(--muted); font-size: .78rem; }
+    .badge { font-size: .7rem; font-weight: 800; border-radius: 999px; padding: .1rem .5rem; background: rgba(250,204,21,.15); color: #fde68a; }
+    .msg p { margin: .3rem 0 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .acts { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .55rem; }
+    .acts button { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: .45rem .85rem; cursor: pointer; font-weight: 600; font-size: .85rem; min-height: 2.4rem; }
+    .acts button.go { background: var(--purple); border-color: var(--purple); }
+    video { width: 100%; max-height: 50vh; border-radius: .8rem; background: #000; margin-top: .5rem; }
+    .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; }
+    .fab { position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; padding: .95rem 1.4rem; font-weight: 800; font-size: 1rem; cursor: pointer;
+           background: linear-gradient(135deg, var(--purple), var(--pink)); color: #fff; box-shadow: 0 10px 30px rgba(139,92,246,.45); }
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--panel); border-top: 1px solid var(--line); border-radius: 1.4rem 1.4rem 0 0;
+             padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; max-width: 640px; margin: 0 auto; }
+    .sheet h2 { margin: 0 0 .6rem; font-size: 1.2rem; display: flex; justify-content: space-between; align-items: center; }
+    .lbl { display: block; font-weight: 700; font-size: .82rem; color: var(--muted); margin: .8rem 0 .4rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .chip { border: 1px solid var(--line); background: var(--panel2); border-radius: 999px; padding: .5rem .9rem; cursor: pointer; font-weight: 600; min-height: 2.5rem; }
+    .chip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
+    .seg { display: flex; gap: .3rem; background: var(--panel2); border-radius: 999px; padding: .25rem; }
+    .seg button { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: .55rem; font-weight: 700; cursor: pointer; color: var(--muted); }
+    .seg button.on { background: var(--purple); color: #fff; }
+    textarea { width: 100%; border: 1px solid var(--line); background: var(--panel2); border-radius: .9rem; padding: .7rem .8rem; resize: vertical; min-height: 4.5rem; }
+    .rec { width: 100%; border: 1px dashed var(--line); background: var(--panel2); border-radius: .9rem; padding: .85rem; font-weight: 700; cursor: pointer; margin-top: .6rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .rec.live { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .rec.ready { border-style: solid; border-color: var(--lime); color: #d9f99d; }
+    .send { width: 100%; border: 0; border-radius: 1rem; padding: .95rem; font-weight: 800; font-size: 1.05rem; margin-top: .8rem; cursor: pointer; background: var(--purple); color: #fff; }
+    .send:disabled { opacity: .5; }
+    .info { color: var(--muted); font-size: .85rem; min-height: 1.2em; margin-top: .4rem; }
+    .err { color: #fda4af; font-size: .85rem; min-height: 1.2em; margin-top: .3rem; }
+    details.more summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: .82rem; margin-top: .8rem; }
+    .toast { position: fixed; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2e1065; border: 1px solid var(--line); padding: .6rem 1rem; border-radius: 999px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>💬 Messages<small>Your Mavae messages, on every device</small></h1>
+      <button class="ibtn" type="button" id="callBtn" aria-label="Call someone" title="Video or voice call">📹</button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button type="button" class="on" data-tab="in" role="tab" aria-selected="true">Inbox <span class="count" id="unread" hidden></span></button>
+      <button type="button" data-tab="sent" role="tab" aria-selected="false">Sent</button>
+    </div>
+    <div class="list" id="list"><div class="empty">Loading…</div></div>
+  </div>
+  <button class="fab" type="button" id="newBtn">✏️ New message</button>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <section class="sheet" id="sheet" hidden role="dialog" aria-label="New message">
+    <h2><span id="sheetTitle">New message</span><button class="ibtn" type="button" id="closeSheet" aria-label="Close">✕</button></h2>
+    <div class="seg" id="kind"><button type="button" class="on" data-kind="message">💬 Message</button><button type="button" data-kind="memo">📌 Memo</button></div>
+    <span class="lbl">To</span>
+    <div class="chips" id="people"><span class="info">Loading…</span></div>
+    <details class="more" id="devicesBox"><summary>📟 Or a Mavae screen at home</summary><div class="chips" id="devices" style="margin-top:.5rem"></div></details>
+    <label class="lbl" for="text">Message</label>
+    <textarea id="text" maxlength="500" placeholder="Type a message… (or record one below)"></textarea>
+    <button class="rec" id="rec" type="button">🎙️ Hold to record your voice</button>
+    <button class="rec" id="vid" type="button">🎥 Record a video (up to 3 min)</button>
+    <div class="info" id="recInfo"></div>
+    <button class="send" id="send" type="button">Send</button>
+    <div class="err" id="err"></div>
+  </section>
+  <div class="toast" id="toast"></div>
+
+  <script src="{{ asset_url('js/mavae_video.js') }}"></script>
+  <script src="{{ asset_url('js/family_call.js') }}"></script>
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+    const ME = {{ (actor_name or '')|tojson }};
+    const S = { tab: 'in', data: { messages: [], sent: [] }, family: [], kind: 'message', to: new Set(), devs: new Set() };
+    async function api(url, opts) {
+      const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { location.href = '/login?next=/mavae/messages'; throw new Error('Please sign in'); }
+      if (!res.ok || body.ok === false) throw new Error(body.error || 'Something went wrong');
+      return body;
+    }
+    function toast(m) { $('toast').textContent = m; $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2600); }
+    function when(iso) {
+      const d = new Date(iso); if (isNaN(d)) return '';
+      const mins = Math.round((Date.now() - d) / 60000);
+      if (mins < 1) return 'just now';
+      if (mins < 60) return `${mins} min ago`;
+      if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    // ---------------------------------------------------------------- the list
+    async function load() {
+      try { S.data = await api('/api/mavae/inbox'); } catch (err) { $('list').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
+      $('unread').hidden = !S.data.unread; $('unread').textContent = S.data.unread;
+      paint();
+    }
+    function paint() {
+      const sent = S.tab === 'sent';
+      const items = sent ? S.data.sent : S.data.messages;
+      $('list').innerHTML = items.map((m) => {
+        const who = sent ? `To ${(m.recipients || []).join(', ') || '…'}` : (m.from || 'Someone');
+        const initial = (sent ? (m.recipients || ['?'])[0] : m.from || '?').slice(0, 1).toUpperCase();
+        const canCall = !sent && m.from && m.from !== ME && S.family.includes(m.from);
+        return `<article class="msg ${!sent && !m.read ? 'unread' : ''}" data-id="${m.id}">
+          <div class="av" aria-hidden="true">${esc(initial)}</div>
+          <div><div class="top"><b>${esc(who)}</b>${m.kind === 'memo' ? '<span class="badge">📌 Memo</span>' : ''}<small>${esc(when(m.created_at))}</small></div>
+            ${m.text ? `<p>${esc(m.text)}</p>` : ''}
+            <div class="acts">
+              ${m.audio_url ? `<button type="button" data-play="${esc(m.audio_url)}">▶ Play voice</button>` : ''}
+              ${m.video_url ? `<button type="button" data-watch="${esc(m.video_url)}">▶ Watch video</button>` : ''}
+              ${!sent && m.from && m.from !== ME && S.family.includes(m.from) ? `<button type="button" class="go" data-reply="${esc(m.from)}">↩ Reply</button>` : ''}
+              ${canCall ? `<button type="button" data-call="${esc(m.from)}" aria-label="Video call ${esc(m.from)}">📹</button>` : ''}
+            </div><div data-player></div></div></article>`;
+      }).join('') || `<div class="empty">${sent ? 'Nothing sent in the last two weeks.' : 'No messages yet. When someone sends you a Mavae message, it shows up here and on every Mavae screen you sign in on.'}</div>`;
+    }
+    async function markRead(id) {
+      const m = S.data.messages.find((x) => x.id === id);
+      if (!m || m.read) return;
+      m.read = true; S.data.unread = Math.max(0, (S.data.unread || 1) - 1);
+      $('unread').hidden = !S.data.unread; $('unread').textContent = S.data.unread;
+      const el = document.querySelector(`.msg[data-id="${id}"]`); if (el) el.classList.remove('unread');
+      api(`/api/mavae/messages/${id}/read`, { method: 'POST' }).catch(() => {});
+    }
+    let audio = null;
+    $('list').addEventListener('click', (e) => {
+      const card = e.target.closest('.msg'); if (!card) return;
+      const id = Number(card.dataset.id);
+      if (S.tab === 'in') markRead(id);
+      const play = e.target.closest('[data-play]');
+      if (play) { if (audio) audio.pause(); audio = new Audio(play.dataset.play); audio.play().catch(() => toast('Couldn’t play that.')); api(`/api/mavae/messages/${id}/played`, { method: 'POST' }).catch(() => {}); return; }
+      const watch = e.target.closest('[data-watch]');
+      if (watch) { const box = card.querySelector('[data-player]'); box.innerHTML = box.innerHTML ? '' : `<video src="${esc(watch.dataset.watch)}" controls autoplay playsinline></video>`; return; }
+      const reply = e.target.closest('[data-reply]');
+      if (reply) { openSheet(reply.dataset.reply); return; }
+      const call = e.target.closest('[data-call]');
+      if (call) window.FamilyCall.call([call.dataset.call], { voice: false });
+    });
+    document.querySelector('.tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]'); if (!b) return;
+      S.tab = b.dataset.tab;
+      document.querySelectorAll('.tabs button').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+      paint();
+    });
+    $('callBtn').addEventListener('click', () => window.FamilyCall.pick());
+
+    // ---------------------------------------------------------------- writing one
+    async function people() {
+      try { S.family = (await api('/api/calls/family')).family || []; } catch (_) { S.family = []; }
+      $('people').innerHTML = S.family.map((n) => `<button type="button" class="chip" data-person="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join('')
+        || '<span class="info">No one else in the family yet.</span>';
+      try {
+        const d = await api('/api/mavae/devices');
+        $('devices').innerHTML = (d.devices || []).map((x) => `<button type="button" class="chip" data-device="${esc(x.key)}" aria-pressed="false">${x.online ? '🟢' : '⚪'} ${esc(x.name)}</button>`).join('')
+          || '<span class="info">No Mavae screens yet.</span>';
+      } catch (_) { $('devicesBox').hidden = true; }
+      paint();
+    }
+    function paintTo() {
+      document.querySelectorAll('#people [data-person]').forEach((c) => { const on = S.to.has(c.dataset.person); c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      document.querySelectorAll('#devices [data-device]').forEach((c) => { const on = S.devs.has(c.dataset.device); c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+    }
+    function openSheet(to) {
+      S.to = new Set(to ? [to] : []); S.devs = new Set(); paintTo();
+      $('sheetTitle').textContent = to ? `Reply to ${to}` : 'New message';
+      $('err').textContent = ''; $('recInfo').textContent = '';
+      $('scrim').hidden = false; $('sheet').hidden = false;
+      setTimeout(() => $('text').focus(), 50);
+    }
+    function closeSheet() { $('scrim').hidden = true; $('sheet').hidden = true; }
+    $('newBtn').addEventListener('click', () => openSheet(''));
+    $('closeSheet').addEventListener('click', closeSheet);
+    $('scrim').addEventListener('click', closeSheet);
+    $('people').addEventListener('click', (e) => { const c = e.target.closest('[data-person]'); if (!c) return; const n = c.dataset.person; S.to.has(n) ? S.to.delete(n) : S.to.add(n); paintTo(); });
+    $('devices').addEventListener('click', (e) => { const c = e.target.closest('[data-device]'); if (!c) return; const k = c.dataset.device; S.devs.has(k) ? S.devs.delete(k) : S.devs.add(k); paintTo(); });
+    $('kind').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kind]'); if (!b) return; S.kind = b.dataset.kind;
+      document.querySelectorAll('#kind button').forEach((x) => x.classList.toggle('on', x === b));
+      $('text').placeholder = S.kind === 'memo' ? 'The memo (it also goes on the memo board)…' : 'Type a message… (or record one below)';
+    });
+
+    const rec = { mr: null, chunks: [], blob: null, started: 0 };
+    const recLabel = () => { $('rec').classList.toggle('ready', !!rec.blob); $('rec').textContent = rec.blob ? '🎤 Voice message ready · hold to record again' : '🎙️ Hold to record your voice'; };
+    $('rec').addEventListener('pointerdown', async (e) => {
+      e.preventDefault();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+        rec.mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); rec.chunks = []; rec.started = Date.now();
+        rec.mr.ondataavailable = (ev) => ev.data.size && rec.chunks.push(ev.data);
+        rec.mr.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const secs = Math.round((Date.now() - rec.started) / 1000);
+          rec.blob = secs < 1 ? null : new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' });
+          $('recInfo').textContent = secs < 1 ? 'Too short. Hold the button while you talk.' : `🎤 ${secs}s voice message ready`;
+          recLabel();
+        };
+        rec.mr.start(); $('rec').classList.add('live'); $('rec').textContent = '🔴 Recording… let go to stop';
+      } catch (_) { $('err').textContent = 'The microphone isn’t available. Allow it for Mavae.'; }
+    });
+    const stopRec = () => { if (rec.mr && rec.mr.state === 'recording') rec.mr.stop(); $('rec').classList.remove('live'); if (!rec.mr || rec.mr.state !== 'recording') recLabel(); };
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('rec').addEventListener(ev, stopRec));
+    const vid = { blob: null, seconds: 0 };
+    const vidLabel = () => { $('vid').classList.toggle('ready', !!vid.blob); $('vid').textContent = vid.blob ? `🎥 ${Math.floor(vid.seconds / 60)}:${String(vid.seconds % 60).padStart(2, '0')} video ready · tap to redo` : '🎥 Record a video (up to 3 min)'; };
+    $('vid').addEventListener('click', async () => { const got = await window.MavaeVideo.record(); if (got) { vid.blob = got.blob; vid.seconds = got.seconds; } vidLabel(); });
+
+    $('send').addEventListener('click', async () => {
+      $('err').textContent = '';
+      const to = [...[...S.to].map((n) => `person:${n}`), ...S.devs];
+      if (!to.length) { $('err').textContent = 'Pick who to send it to.'; return; }
+      const text = $('text').value.trim();
+      if (!text && !rec.blob && !vid.blob) { $('err').textContent = 'Type a message or record one.'; return; }
+      const fd = new FormData();
+      fd.append('to', to.join(',')); fd.append('kind', S.kind); fd.append('text', text); fd.append('from', ME);
+      if (rec.blob) fd.append('audio', rec.blob, `voice.${rec.blob.type.includes('mp4') ? 'm4a' : rec.blob.type.includes('ogg') ? 'ogg' : 'webm'}`);
+      if (vid.blob) { fd.append('video', vid.blob, `video.${window.MavaeVideo.ext(vid.blob)}`); fd.append('video_seconds', String(vid.seconds)); $('recInfo').textContent = 'Sending the video…'; }
+      $('send').disabled = true;
+      try {
+        const body = await api('/api/mavae/messages', { method: 'POST', body: fd });
+        toast(`✅ Sent to ${body.sent_to.join(', ')}`);
+        $('text').value = ''; rec.blob = null; vid.blob = null; recLabel(); vidLabel(); closeSheet();
+        load();
+      } catch (err) { $('err').textContent = /413|too large/i.test(err.message) ? 'That video is too big. Try a shorter one.' : err.message; }
+      $('send').disabled = false;
+    });
+
+    window.FamilyCall.init({ me: ME });
+    people(); load();
+    setInterval(() => { if (!document.hidden) load(); }, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  })();
+  </script>
+</body>
+</html>

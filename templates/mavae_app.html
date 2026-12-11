@@ -102,11 +102,12 @@
     .toast.show { opacity: 1; }
   </style>
 </head>
-<body data-mavae-embedded="{{ 'true' if request.args.get('embed') else 'false' }}">
+<body data-mavae-embedded="{{ 'true' if request.args.get('embed') else 'false' }}" data-mavae-host="app">
   <header>
     <button class="ibtn" type="button" id="menuBtn" aria-label="Conversations">☰</button>
     <h1><span class="orbc" id="faceSm" aria-hidden="true"></span> Mavae</h1>
     <button class="ibtn" type="button" id="voiceBtn" aria-label="Read answers aloud" title="Read answers aloud">🔈</button>
+    <button class="ibtn" type="button" id="earBtn" aria-label="Listen for Hey Mavae" aria-pressed="false" title="Listen for “Hey Mavae”" hidden>👂</button>
     <button class="ibtn" type="button" id="newBtn" aria-label="New chat" title="New chat">＋</button>
     <button class="ibtn me" type="button" id="meBtn" aria-label="Your account and apps" aria-haspopup="true" aria-expanded="false"></button>
   </header>
@@ -230,7 +231,7 @@
       voice: store.get('mavaeAppVoice', '1') === '1', convos: [], sending: '' };
     // Her face: a plasma globe with a cube at its heart. It always moves, and follows what she is doing.
     const faces = ['faceSm', 'faceHero'].map((id) => (window.MavaeOrb ? window.MavaeOrb.mount($(id), { state: 'idle' }) : null)).filter(Boolean);
-    const face = (s) => faces.forEach((f) => f.setState(s));
+    const face = (s) => { window.__mavaeSpeaking = s === 'speaking'; faces.forEach((f) => f.setState(s)); };   // her ears ignore her own voice
     const first = /^(administrator|admin)$/i.test(ME) ? 'there' : ME.split(' ')[0];
     const h = new Date().getHours();
     $('helloTitle').textContent = `${h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${first}.`;
@@ -391,7 +392,7 @@
     // ---------------------------------------------------------------- talking (Mavae's ears, push to talk)
     const ANDROID_NATIVE_ONLY = () => false;
     const mic = { ws: null, stop: null, live: false, rec: null, cancel: null, session: null };
-    function setLive(on, hint) { face(on ? 'listening' : 'idle'); mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
+    function setLive(on, hint) { if (!convo.on) window.Mavae?.ears?.pause(on); face(on ? 'listening' : 'idle'); mic.live = on; $('micBtn').classList.toggle('live', on); $('hint').textContent = hint || ''; }
     function stopTalking() {
       if (mic.stop) { mic.stop(); mic.stop = null; }
       if (mic.ws) { try { mic.ws.close(); } catch (_) {} mic.ws = null; }
@@ -516,6 +517,7 @@
       if (!window.MavaeMic || !navigator.mediaDevices) throw new Error('no mic');
       convo.starting = true;
       try {
+        window.Mavae?.ears?.pause(true);
         convo.stop = await window.MavaeMic.start(convoChunk);
         convo.on = true; convo.rounds = 0; convo.hot = 0; convo.ring = [];
         if (!state.voice) { state.voice = true; paintVoice(); }
@@ -533,6 +535,7 @@
       if (convo.ws) { try { convo.ws.close(); } catch (_) {} convo.ws = null; }
       convo.ring = [];
       convoSay(hint || '', 'idle');
+      window.Mavae?.ears?.pause(false);
     }
     document.addEventListener('visibilitychange', () => { if (document.hidden && convo.on) endConvo(); });
 
@@ -674,6 +677,47 @@
       setTimeout(() => ask(preset.trim().slice(0, 12000)), 500);
     }
   })();
+
+    // ---------------------------------------------------------------- "Hey Mavae"
+    // Her ears (the shared panel script, mavae.js) listen while this is on; what they hear is answered here.
+    function paintEar() {
+      const ears = window.Mavae && window.Mavae.ears;
+      $('earBtn').hidden = !(ears && ears.allowed());
+      const on = !!(ears && ears.on());
+      const ready = on && ears.ready();
+      $('earBtn').classList.toggle('on', ready); $('earBtn').setAttribute('aria-pressed', String(on));
+      $('earBtn').style.opacity = on && !ready ? '.55' : '';
+      $('earBtn').title = ready ? 'Listening for “Hey Mavae” (tap to stop)' : on ? 'Connecting to Mavae’s ears…' : 'Listen for “Hey Mavae”';
+    }
+    let earTrouble = 0;
+    $('earBtn').addEventListener('click', () => {
+      const on = window.Mavae.ears.set(!window.Mavae.ears.on());
+      paintEar();
+      toast(on ? 'Say “Hey Mavae” any time while I’m open.' : 'I’ve stopped listening for “Hey Mavae”.');
+    });
+    document.addEventListener('mavae:ears', (e) => {
+      const ev = e.detail || {};
+      if (ev.type === 'error') { paintEar(); toast(`I can’t use the microphone here: ${ev.message}`); return; }
+      if (ev.type === 'ready') { earTrouble = 0; paintEar(); return; }
+      if (ev.type === 'unavailable') {                                    // say so once, then keep retrying quietly
+        paintEar();
+        if (++earTrouble === 2) toast(`I can’t reach my ears right now${ev.message ? ` (${ev.message})` : ''}. I’ll keep trying.`);
+        return;
+      }
+      if (convo.on || mic.live) return;                                  // already talking with 🎙️
+      if (ev.type === 'wake' || ev.type === 'listening') {
+        silenceHer(); state.aborted = false;
+        if (window.MavaeAndroid) { try { window.MavaeAndroid.postMessage(JSON.stringify({ id: 'wake', action: 'show_mavae' })); } catch (_) {} }   // the app shows the Mavae tab
+        face('listening'); $('micBtn').classList.add('live');
+        $('hint').textContent = ev.speaker ? `Yes, ${String(ev.speaker).split(' ')[0]}? I’m listening…` : 'I’m listening…';
+      } else if (ev.type === 'timeout') {
+        face('idle'); $('micBtn').classList.remove('live'); $('hint').textContent = '';
+      } else if (ev.type === 'heard' && ev.text) {
+        $('micBtn').classList.remove('live'); $('hint').textContent = '';
+        ask(String(ev.text).replace(/^\W*(hey|hi|ok(ay)?)?[\s,]*ma\s?v\w*[,!.\s]*/i, ''), ev.speaker);
+      }
+    });
+    paintEar();
   </script>
 </body>
 </html>
