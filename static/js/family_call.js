@@ -313,6 +313,7 @@
 
   async function poll() {
     if (!S.me || S.busy) return;
+    if (S.quiet && !S.room && !S.invite) return;            // another screen in this app answers calls (see listen)
     S.busy = true;
     try {
       const d = await api(`/api/calls/signals?member=${encodeURIComponent(S.me)}&after_id=${S.cursor}`);
@@ -387,6 +388,8 @@
     if (/^(administrator|admin|guest)$/i.test(me)) me = '';
     if (me === S.me && S.timer) return;
     S.me = me; S.ignored.clear(); family = null;
+    // Mavae Android app: the Mavae tab answers calls; its other tabs (Messages, Hub, Fitness) only make them.
+    if (S.quiet === undefined) S.quiet = /MavaeApp\//.test(navigator.userAgent) && !location.pathname.startsWith('/mavae/app');
     try { S.cursor = Number(localStorage.getItem(cursorKey(me)) || 0) || 0; } catch (_) { S.cursor = 0; }
     clearInterval(S.timer);
     if (me) { poll(); S.timer = setInterval(poll, 1500); }
@@ -402,5 +405,12 @@
     setTimeout(() => { if (S.autoAnswer === room) S.autoAnswer = null; }, 60000);
   }
 
-  window.FamilyCall = { init, call, pick, answerWhenRinging, get me() { return S.me; }, get inCall() { return !!(S.room || S.invite); } };
+  // In the Mavae Android app every tab is a Home Hub page; only the Mavae tab listens for calls, so a call
+  // doesn't ring four times. The others can still start calls (and take part in them).
+  function listen(on) {
+    S.quiet = !on;
+    if (on) poll();
+  }
+
+  window.FamilyCall = { init, call, pick, answerWhenRinging, listen, get me() { return S.me; }, get inCall() { return !!(S.room || S.invite); } };
 })();

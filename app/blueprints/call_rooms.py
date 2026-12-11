@@ -190,7 +190,13 @@ def notes_for(me: str, after_id: int | None) -> tuple[list[dict], int]:
     recent = datetime.utcnow() - timedelta(minutes=30)
     rows = q.filter(AppNotification.id > after_id, AppNotification.created_at >= recent, AppNotification.is_read.is_(False)) \
         .order_by(AppNotification.id.asc()).limit(20).all()
-    return [{'id': n.id, 'title': n.title, 'message': n.message or '', 'event_type': n.event_type,
+    def url(n):
+        try:
+            u = (json.loads(n.payload_json or '{}') or {}).get('url')
+        except (ValueError, AttributeError):
+            u = None
+        return u if isinstance(u, str) and u.startswith('/') and not u.startswith('//') else ''
+    return [{'id': n.id, 'title': n.title, 'message': n.message or '', 'event_type': n.event_type, 'url': url(n),
              'created_by': n.created_by or '', 'created_at': n.created_at.isoformat() if n.created_at else ''} for n in rows], top
 
 

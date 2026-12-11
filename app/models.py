@@ -1905,6 +1905,17 @@ class FitnessSecret(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class TalkClip(db.Model):
+    """A walkie-talkie clip (push to talk in the Mavae Android app): one row per person it was sent to."""
+    id = db.Column(db.Integer, primary_key=True)
+    sender = db.Column(db.String(128), nullable=False, index=True)
+    recipient = db.Column(db.String(128), nullable=False, index=True)
+    file_name = db.Column(db.String(128), nullable=False)      # uploads/talk/<file_name>, shared by every row of one send
+    seconds = db.Column(db.Float, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    heard_at = db.Column(db.DateTime, nullable=True)
+
+
 class FamilyCallRoom(db.Model):
     """A voice or video call between two or more family members (each pair connects directly; see services/call_rooms.py)."""
     id = db.Column(db.Integer, primary_key=True)

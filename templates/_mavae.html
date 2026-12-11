@@ -1,3 +1,5 @@
+{# Inside the Mavae Android app, Mavae has her own tab: no second Mavae bubble on Hub pages (her voice still works for workouts). #}
+{% if 'MavaeApp/' in (request.user_agent.string or '') %}<style>#mavaeFab, #mavaePanel { display: none !important; }</style>{% endif %}
 {# Mavae, MILLITOP's assistant, on every Home Hub page for signed-in members. Keep a space after every "{" in the CSS below: "{" followed by "#" starts a Jinja comment. #}
 <style>
 #mavaeFab { position:fixed;right:18px;bottom:18px;z-index:9000;display:flex;align-items:center;gap:8px;padding:12px 16px;border:0;border-radius:999px;background:#8b5cf6;color:#fff;font-weight:700;font-size:15px;box-shadow:0 10px 30px rgba(76,29,149,.45);cursor:pointer }

@@ -10,6 +10,7 @@ a WebView plus a bridge to native Android. When a message comes from that app
 from __future__ import annotations
 
 import io
+import json
 import os
 from datetime import datetime
 
@@ -19,6 +20,7 @@ from . import main_bp
 from ..security import sanitize_text
 
 APK_NAME = 'mavae-android.apk'
+APK_META = 'mavae-android.json'          # {version, build, sha256, size, notes}: written by tools/build-mavae-health.ps1
 MAX_APK = 200 * 1024 * 1024
 
 
@@ -30,12 +32,23 @@ def _apk_dir() -> str:
 
 
 def _apk_info() -> dict:
+    """The uploaded app, with its version when the build script sent one (mavae-android.json beside it):
+    the app compares `build` with its own to offer an update."""
     path = os.path.join(_apk_dir(), APK_NAME)
     if not os.path.exists(path):
         return {'available': False}
     st = os.stat(path)
-    return {'available': True, 'size_mb': round(st.st_size / 1048576, 1),
-            'uploaded_at': datetime.utcfromtimestamp(st.st_mtime).isoformat() + 'Z', 'url': '/download/mavae-android'}
+    out = {'available': True, 'size_mb': round(st.st_size / 1048576, 1), 'size': st.st_size,
+           'uploaded_at': datetime.utcfromtimestamp(st.st_mtime).isoformat() + 'Z', 'url': '/download/mavae-android'}
+    try:
+        with open(os.path.join(_apk_dir(), APK_META), encoding='utf-8') as f:
+            meta = json.load(f)
+        if isinstance(meta, dict) and int(meta.get('size') or 0) == st.st_size:      # describes this very file
+            out.update(version=str(meta.get('version') or '')[:20], build=int(meta.get('build') or 0),
+                       sha256=str(meta.get('sha256') or '')[:64], notes=str(meta.get('notes') or '')[:500])
+    except (OSError, ValueError, TypeError):
+        pass
+    return out
 
 
 def _member() -> str:
