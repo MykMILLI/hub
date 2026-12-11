@@ -188,6 +188,8 @@ def _webrtc_ice_servers() -> list[dict]:
                 'credential': turn_password,
             })
 
+    if not servers:                                    # nothing set up: a public STUN server still lets most
+        servers.append({'urls': ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']})   # calls connect across networks
     return servers
 
 

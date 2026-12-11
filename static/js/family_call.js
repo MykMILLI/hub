@@ -275,6 +275,7 @@
       ring(true);
       S.inviteTimer = setTimeout(() => { if (S.invite?.session_id === room) { S.ignored.add(room); reset(`Missed call from ${from}`); } }, 60000);
       document.dispatchEvent(new CustomEvent('familycall:incoming', { detail: { from, room } }));
+      if (S.autoAnswer === room) { S.autoAnswer = null; answer(false); }      // answered from the phone's ringing notification
       return;
     }
     if (type === 'room-end') {
@@ -391,5 +392,15 @@
     if (me) { poll(); S.timer = setInterval(poll, 1500); }
   }
 
-  window.FamilyCall = { init, call, pick, get me() { return S.me; }, get inCall() { return !!(S.room || S.invite); } };
+  // The Mavae Android app rang while closed and the person tapped Answer: pick up as soon as the invite shows here.
+  function answerWhenRinging(room) {
+    room = String(room || '');
+    if (!room) return;
+    if (S.invite?.session_id === room) { answer(false); return; }
+    S.autoAnswer = room; S.ignored.delete(room);
+    S.cursor = 0; poll();                                          // read the pending invite again, even if this page saw it
+    setTimeout(() => { if (S.autoAnswer === room) S.autoAnswer = null; }, 60000);
+  }
+
+  window.FamilyCall = { init, call, pick, answerWhenRinging, get me() { return S.me; }, get inCall() { return !!(S.room || S.invite); } };
 })();

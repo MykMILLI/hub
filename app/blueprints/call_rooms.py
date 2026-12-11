@@ -14,6 +14,7 @@ MILLITOP TV (x-hub-key, person = TV profile name, answered before the sign-in ga
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timedelta
 
 from flask import current_app, jsonify, request
@@ -112,6 +113,51 @@ def api_calls_room_action(room_id: str, action: str):
     if action not in {'join', 'heartbeat', 'leave', 'decline', 'invite', 'signal'}:
         return jsonify({'ok': False, 'error': 'Unknown call action.'}), 404
     return _answer(lambda: act(me, action, room_id, request.get_json(silent=True) or {}))
+
+
+def ringing_now(me: str) -> list[dict]:
+    """Calls ringing for `me` right now: one entry per room, oldest first."""
+    since = datetime.utcnow() - timedelta(seconds=rooms.INVITE_TTL)
+    rows = (FamilyCallSignal.query.filter(FamilyCallSignal.recipient == me, FamilyCallSignal.signal_type == 'invite',
+                                          FamilyCallSignal.session_id.like('room_%'), FamilyCallSignal.created_at >= since)
+            .order_by(FamilyCallSignal.id.asc()).limit(20).all())
+    out, seen = [], set()
+    for r in rooms.pending_for(me, rows):
+        if r.session_id in seen:
+            continue
+        seen.add(r.session_id)
+        try:
+            payload = json.loads(r.payload_json or '{}')
+        except ValueError:
+            payload = {}
+        payload = payload if isinstance(payload, dict) else {}
+        out.append({'room': r.session_id, 'from': r.sender, 'kind': 'voice' if payload.get('kind') == 'voice' else 'video',
+                    'others': [n for n in payload.get('people') or [] if n not in (me, r.sender)][:6]})
+    return out
+
+
+@main_bp.route('/api/calls/ringing', methods=['GET'])
+def api_calls_ringing():
+    """Calls ringing for the signed-in person. The Mavae Android app asks in the background (with its
+    Home Hub sign-in) so the phone rings even when the app is closed. `wait` (seconds, up to 25) holds
+    the answer until something changes from `have` (the room the phone is ringing for, or nothing),
+    so a sleeping phone only wakes when there's news."""
+    me = _call_member()
+    if not me:
+        return jsonify({'ok': False, 'error': 'Please sign in'}), 401
+    rooms.sweep(on_end=on_end)
+    try:
+        wait = max(0.0, min(25.0, float(request.args.get('wait') or 0)))
+    except ValueError:
+        wait = 0.0
+    have = str(request.args.get('have') or '')
+    end = time.monotonic() + wait
+    while True:
+        ringing = ringing_now(me)
+        if (ringing[0]['room'] if ringing else '') != have or time.monotonic() >= end:
+            return jsonify({'ok': True, 'me': me, 'ringing': ringing})
+        db.session.rollback()                          # see rows other requests saved meanwhile
+        time.sleep(1.5)
 
 
 # ---------------------------------------------------------------- MILLITOP TV bridge

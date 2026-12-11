@@ -113,3 +113,26 @@ def test_millitop_tv_bridge_calls_and_notifications(app, pushes, monkeypatch):
     assert 'ice_servers' in tv.post('/api/bridge/calls', json={'name': 'Avery', 'action': 'ice'}, headers=key).get_json()
     fam = tv.post('/api/bridge/calls', json={'name': 'Avery', 'action': 'family'}, headers=key).get_json()['family']
     assert 'Avery' not in fam and 'Mykal' in fam
+
+
+def test_phone_asks_who_is_ringing_it(app, pushes):
+    """The Mavae Android app rings the phone from /api/calls/ringing when the app is closed."""
+    mykal, avery, rachel = who(app, 'Mykal'), who(app, 'Avery'), who(app, 'Rachel')
+    assert app.test_client().get('/api/calls/ringing').status_code in (302, 401, 403)
+    assert avery.get('/api/calls/ringing').get_json()['ringing'] == []
+    room = mykal.post('/api/calls/rooms', json={'invite': ['Avery', 'Rachel'], 'kind': 'video'}).get_json()['room']
+    ring = avery.get('/api/calls/ringing').get_json()['ringing']
+    assert ring == [{'room': room, 'from': 'Mykal', 'kind': 'video', 'others': ['Rachel']}]
+    assert mykal.get('/api/calls/ringing').get_json()['ringing'] == []          # the caller isn't rung
+    avery.post(f'/api/calls/rooms/{room}/decline')
+    assert avery.get('/api/calls/ringing?wait=0&have=' + room).get_json()['ringing'] == []   # said no: the phone stops
+    assert rachel.get('/api/calls/ringing').get_json()['ringing'][0]['room'] == room
+    rachel.post(f'/api/calls/rooms/{room}/join')
+    assert rachel.get('/api/calls/ringing').get_json()['ringing'] == []         # answered on another device
+
+
+def test_ice_servers_fall_back_to_public_stun(app, monkeypatch):
+    for k in ('WEBRTC_STUN_URLS', 'WEBRTC_TURN_URLS', 'WEBRTC_TURN_USERNAME', 'WEBRTC_TURN_PASSWORD'):
+        monkeypatch.delenv(k, raising=False)
+    ice = who(app, 'Avery').get('/api/calls/ice').get_json()['ice_servers']
+    assert ice and ice[0]['urls'][0].startswith('stun:')
