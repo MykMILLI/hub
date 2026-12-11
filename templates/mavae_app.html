@@ -168,8 +168,8 @@
   <div class="toast" id="toast"></div>
 
   {% if actor_name %}{% include '_mavae.html' %}{% endif %}
-  <script src="/static/js/mavae_orb.js"></script>
-  <script src="/static/js/mavae_stream.js"></script>
+  <script src="{{ asset_url('js/mavae_orb.js') }}"></script>
+  <script src="{{ asset_url('js/mavae_stream.js') }}"></script>
   <script src="{{ asset_url('js/family_call.js') }}"></script>
   <script>
   (() => {
@@ -709,7 +709,8 @@
         silenceHer(); state.aborted = false;
         if (window.MavaeAndroid) { try { window.MavaeAndroid.postMessage(JSON.stringify({ id: 'wake', action: 'show_mavae' })); } catch (_) {} }   // the app shows the Mavae tab
         face('listening'); $('micBtn').classList.add('live');
-        $('hint').textContent = ev.speaker ? `Yes, ${String(ev.speaker).split(' ')[0]}? I’m listening…` : 'I’m listening…';
+        const who = ev.speaker || ME;
+        $('hint').textContent = who ? `Yes, ${String(who).split(' ')[0]}? I’m listening…` : 'I’m listening…';
       } else if (ev.type === 'timeout') {
         face('idle'); $('micBtn').classList.remove('live'); $('hint').textContent = '';
       } else if (ev.type === 'heard' && ev.text) {

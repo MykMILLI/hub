@@ -111,3 +111,4 @@ def test_mavae_messages_inbox_and_phone_notices(app):
 def test_hey_mavae_is_answered_by_the_app_page(app):
     page = who(app, 'Mykal').get('/mavae/app').get_data(as_text=True)
     assert 'data-mavae-host="app"' in page and 'mavae:ears' in page and 'id="earBtn"' in page
+    assert 'js/mavae.js?v=' in page and 'js/mavae_mic.js?v=' in page       # never an old cached copy of her ears
