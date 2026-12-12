@@ -1,10 +1,5 @@
 admin_name: Administrator
-family_members:
-- Mom
-- Dad
-- Dipanshu
-- Vivek
-- India
+family_members: []   # the family comes from Home Hub's people (Settings); names here would be added to everyone's lists
 feature_toggles:
   cameras: true
   chores: true

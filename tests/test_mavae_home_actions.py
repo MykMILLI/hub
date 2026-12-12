@@ -412,9 +412,9 @@ def test_listening_ticket_becomes_a_secure_websocket_address(client, millitop):
     data = client.post('/api/mavae/ears/ticket', json={}).get_json()
     assert data['url'] == 'wss://tvadmin.millitop.net/api/mavae/ears?ticket=T1'
     sent = [j for u, j in millitop.calls if u.endswith('/api/hub/ears/ticket')][-1]
-    assert sent['voices_only'] is False  # a signed-in page wakes for "Hey Mavae" even if the voice match falls short
-    client.post('/api/mavae/ears/ticket', json={'voices_only': True})
-    assert [j for u, j in millitop.calls if u.endswith('/api/hub/ears/ticket')][-1]['voices_only'] is True
+    assert sent['voices_only'] is True     # known voices only (the ears give the signed-in person extra room)
+    client.post('/api/mavae/ears/ticket', json={'voices_only': False})
+    assert [j for u, j in millitop.calls if u.endswith('/api/hub/ears/ticket')][-1]['voices_only'] is False
 
 
 def test_a_recognized_voice_can_only_make_mavae_more_careful(client, millitop):

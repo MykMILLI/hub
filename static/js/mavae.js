@@ -672,10 +672,9 @@
 
   function openEars() {
     if (!listenOn || ears || earsPaused || !earsAllowed) return;
-    // Signed in as you: wake for "Hey Mavae" even when your voice on this microphone doesn't match your
-    // voice profile closely enough (she used to ignore it without a word).
+    // Known voices only; the ears give the signed-in person extra room on their own device.
     fetch('/api/mavae/ears/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ voices_only: false }) })
+      body: '{}' })
       .then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (data) {
         if (!data.ok || !data.url) throw new Error(data.error || 'no ticket');

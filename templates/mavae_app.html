@@ -33,6 +33,10 @@
     .appmenu .who b { display: block; color: var(--text); font-size: .95rem; }
     .appmenu a { display: block; padding: .65rem .7rem; border-radius: .7rem; color: var(--text); text-decoration: none; }
     .appmenu a:hover, .appmenu a:focus-visible { background: var(--panel2); outline: none; }
+    .appmenu button { display: block; width: 100%; text-align: left; padding: .65rem .7rem; border-radius: .7rem; color: var(--text); background: none; border: 0; border-top: 1px solid var(--line); margin-top: .3rem; font: inherit; cursor: pointer; }
+    .appmenu small { display: block; color: var(--muted); font-size: .78rem; }
+    .earbar { position: sticky; top: 0; z-index: 20; display: flex; gap: .6rem; align-items: center; justify-content: center; padding: .35rem .8rem; font-size: .85rem; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); }
+    .earbar button { border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 999px; padding: .2rem .7rem; font: inherit; cursor: pointer; }
     .appmenu a small { display: block; color: var(--muted); }
     .orb { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #c4b5fd 18%, var(--purple) 55%, var(--pink) 100%); box-shadow: 0 0 18px rgba(139,92,246,.7); }
     .orbc { display: inline-block; width: 2.5rem; height: 2.5rem; flex: 0 0 auto; }
@@ -121,7 +125,10 @@
     <a href="/go/millitop">MILLITOP TV<small>Live TV, movies and series</small></a>
     <a href="/">Family Hub<small>Calendar, chores, lists</small></a>
     <a href="/go/drive">Drive<small>Files and documents</small></a>
+    <button type="button" id="earMenu" hidden>👂 “Hey Mavae” listening<small id="earMenuState">Off</small></button>
+    <button type="button" id="assistMenu" hidden>📱 Use Mavae as this phone’s assistant<small>Then the side button opens her, listening</small></button>
   </nav>
+  <div class="earbar" id="earBar" hidden>👂 Listening for “Hey Mavae” <button type="button" id="earOff">Turn off</button></div>
 
   <main id="main"><div class="wrap" id="thread">
     <section class="hello" id="hello">
@@ -728,6 +735,23 @@
       history.replaceState(null, '', appUrl(null));
       setTimeout(() => ask(preset.trim().slice(0, 12000)), 500);
     }
+    // The phone's side button (Mavae as its assistant) opens her listening, like any assistant.
+    window.MavaeListenNow = () => {
+      if (convo.on || mic.live) return;
+      silenceHer();
+      $('micBtn').click();
+    };
+    if (new URLSearchParams(location.search).get('listen') === '1') {
+      history.replaceState(null, '', appUrl(state.id || null));
+      setTimeout(() => window.MavaeListenNow(), 600);
+    }
+    if (window.MavaeAndroid) {
+      $('assistMenu').hidden = false;
+      $('assistMenu').addEventListener('click', () => {
+        try { window.MavaeAndroid.postMessage(JSON.stringify({ id: 'assist', action: 'assistant' })); } catch (_) {}
+        toast('Pick “Digital assistant app”, then Mavae. On a Galaxy, also set the side button to “Digital assistant” (Settings › Advanced features › Side button).');
+      });
+    }
   })();
 
     // ---------------------------------------------------------------- "Hey Mavae"
@@ -740,13 +764,21 @@
       $('earBtn').classList.toggle('on', ready); $('earBtn').setAttribute('aria-pressed', String(on));
       $('earBtn').style.opacity = on && !ready ? '.55' : '';
       $('earBtn').title = ready ? 'Listening for “Hey Mavae” (tap to stop)' : on ? 'Connecting to Mavae’s ears…' : 'Listen for “Hey Mavae”';
+      // Always plain to see, and always one tap to turn off: a bar while she listens, and a switch in your menu.
+      $('earMenu').hidden = $('earBtn').hidden;
+      $('earMenuState').textContent = on ? (ready ? 'On: tap to turn off' : 'Connecting… tap to turn off') : 'Off: tap to turn on';
+      $('earBar').hidden = !on;
     }
-    let earTrouble = 0;
-    $('earBtn').addEventListener('click', () => {
-      const on = window.Mavae.ears.set(!window.Mavae.ears.on());
+    function setEars(on) {
+      if (!window.Mavae || !window.Mavae.ears) return;
+      window.Mavae.ears.set(on);
       paintEar();
       toast(on ? 'Say “Hey Mavae” any time while I’m open.' : 'I’ve stopped listening for “Hey Mavae”.');
-    });
+    }
+    $('earOff').addEventListener('click', () => setEars(false));
+    $('earMenu').addEventListener('click', () => setEars(!window.Mavae.ears.on()));
+    let earTrouble = 0;
+    $('earBtn').addEventListener('click', () => setEars(!window.Mavae.ears.on()));
     document.addEventListener('mavae:ears', (e) => {
       const ev = e.detail || {};
       if (ev.type === 'error') { paintEar(); toast(`I can’t use the microphone here: ${ev.message}`); return; }
