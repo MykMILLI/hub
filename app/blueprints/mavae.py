@@ -258,8 +258,12 @@ def api_mavae_ears_ticket():
     if not member:
         return jsonify({'ok': False, 'error': 'Sign in first.'}), 401
     data = request.get_json(silent=True) or {}
+    # A Hub page is always someone's signed-in session, so "Hey Mavae" wakes her even when the voice on this
+    # microphone doesn't match a voice profile closely enough (a short wake phrase through a laptop or phone mic
+    # often scores just under the bar, and she then ignored it without a word). Her answer still goes to the
+    # recognized voice when there is one, else to whoever is signed in. A page can still ask for voices_only.
     body, status = _ears_call('/api/hub/ears/ticket', member, {
-        'name_only': data.get('name_only') is True, 'voices_only': data.get('voices_only') is not False}, timeout=10)
+        'name_only': data.get('name_only') is True, 'voices_only': data.get('voices_only') is True}, timeout=10)
     if status == 200 and body.get('ticket'):
         url, _ = _bridge()
         ws = re.sub(r'^http', 'ws', url)

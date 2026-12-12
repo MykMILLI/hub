@@ -672,10 +672,10 @@
 
   function openEars() {
     if (!listenOn || ears || earsPaused || !earsAllowed) return;
-    // The Mavae app is your own device, signed in as you: wake for "Hey Mavae" even when your voice on this
-    // microphone doesn't match your voice profile closely enough (shared screens keep the voices-only check).
+    // Signed in as you: wake for "Hey Mavae" even when your voice on this microphone doesn't match your
+    // voice profile closely enough (she used to ignore it without a word).
     fetch('/api/mavae/ears/ticket', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(host === 'app' ? { voices_only: false } : {}) })
+      body: JSON.stringify({ voices_only: false }) })
       .then(function (r) { return r.json().catch(function () { return {}; }); })
       .then(function (data) {
         if (!data.ok || !data.url) throw new Error(data.error || 'no ticket');
