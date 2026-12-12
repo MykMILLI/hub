@@ -380,14 +380,14 @@ def _mavae_chat_core(stream_ctx=None):
         return jsonify({'ok': True, 'text': "I'm not set up in Home Hub yet. Ask your admin to add the MILLITOP bridge key.", 'actions': []})
     if stream_ctx is not None:
         stream_ctx.update(message=message, history=history, page=page, url=url, key=key, who=who, member=member,
-                          surface='app' if data.get('surface') in ('app', 'android') else 'voice', home=_safe_context(mavae_actions, member))
+                          surface='app' if data.get('surface') in ('app', 'android') else 'voice', home=_context_for(mavae_actions, member, message))
         return None
     try:
         response = requests.post(
             f"{url}/api/hub/mavae",
             json={'message': message, 'history': history, 'page': page, **who,
                   'surface': 'app' if data.get('surface') in ('app', 'android') else 'voice',
-                  'home': _safe_context(mavae_actions, member)},
+                  'home': _context_for(mavae_actions, member, message)},
             headers={'x-hub-key': key, 'User-Agent': 'HomeHub-Mavae/1'},
             timeout=55,
         )
@@ -469,6 +469,21 @@ def _safe_context(actions_module, member: str) -> dict:
         return actions_module.context_for_ai(member)
     except Exception:
         return {}
+
+
+def _context_for(actions_module, member: str, message: str) -> dict:
+    """What Mavae knows about today, plus live scores when the message is about a team or a game."""
+    home = _safe_context(actions_module, member)
+    try:
+        from ..services import mavae_sports
+        games = mavae_sports.facts_for(message, member)
+    except Exception:
+        current_app.logger.debug('Mavae sports facts skipped', exc_info=True)
+        games = []
+    if games:
+        home = dict(home or {})
+        home['today'] = (games + list(home.get('today') or []))[:10]   # scores first: MILLITOP keeps 10
+    return home
 
 
 @main_bp.route('/api/mavae/chat/stream', methods=['POST'])

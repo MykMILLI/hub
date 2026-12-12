@@ -1538,6 +1538,21 @@ class MavaeTurn(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class MavaeHabit(db.Model):
+    """A routine Mavae noticed (someone asks about the weather most weekday mornings), so she can offer it
+    at the right time. Forgotten ones are kept only so she never learns them again."""
+    id = db.Column(db.Integer, primary_key=True)
+    member_name = db.Column(db.String(128), nullable=False, index=True)
+    topic = db.Column(db.String(32), nullable=False)
+    days = db.Column(db.String(16), nullable=False, default='every day')   # weekdays | weekends | every day
+    minute = db.Column(db.Integer, nullable=False, default=0)               # usual time, minutes after midnight
+    seen_days = db.Column(db.Integer, nullable=False, default=0)
+    confidence = db.Column(db.Float, nullable=False, default=0.0)
+    last_offered = db.Column(db.String(10), default='')                     # local date she last offered it
+    forgotten = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 # ---------------------------------------------------------------- Fitness
 class FitnessProfile(db.Model):
     """A person's health profile: what their calories, plans and meals are built on."""

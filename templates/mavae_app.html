@@ -49,6 +49,11 @@
     .suggest { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; text-align: left; }
     .suggest button { border: 1px solid var(--line); background: var(--panel); border-radius: 1rem; padding: .85rem 1rem; cursor: pointer; text-align: left; }
     .suggest button small { display: block; color: var(--muted); margin-top: .2rem; }
+    .suggest button.offer { border-color: var(--accent, #8b5cf6); box-shadow: 0 0 0 1px var(--accent, #8b5cf6) inset; }
+    dialog.routines { border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); color: inherit; max-width: 32rem; width: calc(100% - 2rem); }
+    dialog.routines ul { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .5rem; }
+    dialog.routines li { display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
+    dialog.routines button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: .7rem; padding: .4rem .8rem; cursor: pointer; margin-top: .4rem; }
     .turn { margin: 1.2rem 0; }
     .q { font-size: 1.25rem; font-weight: 700; line-height: 1.3; margin-bottom: .6rem; }
     .q small { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
@@ -357,6 +362,53 @@
     function autosize() { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.45)) + 'px'; $('sendBtn').disabled = !t.value.trim() || state.busy; }
     $('input').addEventListener('input', autosize);
     document.querySelectorAll('[data-suggest]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.suggest)));
+
+    // ---------------------------------------------------------------- her routines
+    // What this person usually asks about around now, offered (never done on her own), and a list of
+    // everything she has noticed about them, where they can make her forget any of it.
+    const plain = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    async function showRoutines() {
+      let list = [];
+      try { list = (await (await fetch('/api/mavae/habits', { credentials: 'same-origin' })).json()).habits || []; } catch (_) {}
+      const box = document.createElement('dialog');
+      box.className = 'routines';
+      box.innerHTML = `<h3>What I've noticed</h3>` + (list.length
+        ? `<p>I'll offer these around their usual time. I never do them on my own.</p><ul>${list.map((h) =>
+            `<li><span>${plain(h.text)}</span><button type="button" data-forget="${h.id}">Forget</button></li>`).join('')}</ul>
+           <button type="button" data-forget="all">Forget everything</button>`
+        : `<p>Nothing yet. When you ask me about something at about the same time on a few different days, I'll notice and offer it then.</p>`)
+        + `<button type="button" data-close>Close</button>`;
+      document.body.appendChild(box);
+      box.addEventListener('click', async (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.hasAttribute('data-close')) { box.close(); box.remove(); return; }
+        const id = b.dataset.forget; if (!id) return;
+        await fetch(id === 'all' ? '/api/mavae/habits/forget' : `/api/mavae/habits/${id}/forget`, { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+        if (id === 'all') box.querySelectorAll('li').forEach((li) => li.remove()); else b.closest('li')?.remove();
+        b.remove();
+      });
+      box.showModal();
+    }
+    (async function routines() {
+      const box = document.querySelector('#hello .suggest');
+      if (!box) return;
+      const mine = document.createElement('button');
+      mine.type = 'button';
+      mine.innerHTML = '🧠 What you’ve noticed about me<small>Your routines, and forget any of them</small>';
+      mine.addEventListener('click', showRoutines);
+      box.appendChild(mine);
+      try {
+        const r = await (await fetch('/api/mavae/habits/offer', { credentials: 'same-origin' })).json();
+        if (r && r.offer) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'offer';
+          b.innerHTML = '✨ ' + plain(r.offer.text) + '<small>Tap and I’ll get it for you</small>';
+          b.addEventListener('click', () => ask(r.offer.ask));
+          box.prepend(b);
+        }
+      } catch (_) {}
+    })();
 
     // ---------------------------------------------------------------- her voice
     let player = null;
