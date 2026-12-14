@@ -18,7 +18,7 @@ from urllib.parse import urlencode
 from datetime import date, datetime, timedelta
 
 import requests
-from flask import current_app, jsonify, render_template, request, send_from_directory, session
+from flask import current_app, jsonify, redirect, render_template, request, send_from_directory, session
 
 from . import main_bp
 from .. import db
@@ -286,6 +286,16 @@ def _profile_json(member: str, row: FitnessProfile | None) -> dict:
 # ---------------------------------------------------------------- pages
 @main_bp.route('/fitness')
 def fitness_page():
+    # Someone following a trainer's plan lands on it (it looks like their trainer's app);
+    # "More fitness" there comes back here with ?all=1.
+    viewer = _viewer()
+    if viewer and not request.args.get('all') and not request.args.get('member'):
+        from .fitness_program import program_row
+        try:
+            if program_row(viewer):
+                return redirect('/fitness/plan')
+        except Exception:
+            current_app.logger.warning('Fitness plan check failed', exc_info=True)
     return render_template('fitness.html')
 
 

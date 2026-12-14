@@ -1,0 +1,319 @@
+{
+ "member": "Rachel",
+ "title": "Rachel's plan",
+ "style": "trainer",
+ "sets": 3,
+ "reps_by_week": [
+  "12",
+  "10",
+  "8",
+  "6-8"
+ ],
+ "warmup": "10 min treadmill walk",
+ "cooldown": "Back stretches",
+ "cardio": {
+  "days": [
+   "Wed",
+   "Fri",
+   "Sun"
+  ],
+  "minutes": 30,
+  "hr_low": 120,
+  "hr_high": 130
+ },
+ "steps": 10000,
+ "weigh_in": "Mon",
+ "start_weights": {
+  "lower": 25,
+  "upper": 15,
+  "small": 10
+ },
+ "rules": {
+  "avoid": [
+   "At Home Leg Extension"
+  ],
+  "no_spine_loading": true
+ },
+ "swaps": {
+  "At Home Leg Extension": "Leg Extension (machine)"
+ },
+ "blocks": [
+  {
+   "name": "December",
+   "starts": "2026-12-07",
+   "weeks": 4,
+   "split": "Body-part split",
+   "from_trainer": true,
+   "days": [
+    {
+     "day": "Mon",
+     "title": "Day 1 Back/Delts/Chest/Biceps",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Banded Lat Pull Down"
+      },
+      {
+       "label": "B",
+       "name": "45 Degree Row"
+      },
+      {
+       "label": "C1",
+       "name": "Y Raises, dumbbells"
+      },
+      {
+       "label": "C2",
+       "name": "Lateral Raises"
+      },
+      {
+       "label": "D1",
+       "name": "Dumbbell Flies"
+      },
+      {
+       "label": "D2",
+       "name": "Flat Dumbbell Bench Press"
+      },
+      {
+       "label": "E1",
+       "name": "High Anchor Banded Curls"
+      },
+      {
+       "label": "E2",
+       "name": "Low Anchor Banded Curls, Facing Away"
+      }
+     ]
+    },
+    {
+     "day": "Tue",
+     "title": "Day 2 Quads/Glutes/Calves",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "At Home Leg Extension"
+      },
+      {
+       "label": "B",
+       "name": "Squats, dumbbells"
+      },
+      {
+       "label": "C",
+       "name": "Stationary Lunges"
+      },
+      {
+       "label": "D",
+       "name": "Goblet Squat, heels elevated"
+      },
+      {
+       "label": "E",
+       "name": "Stability Ball Froggies"
+      },
+      {
+       "label": "F",
+       "name": "Single Leg Calf Raise Holding Dumbbells"
+      }
+     ]
+    },
+    {
+     "day": "Thu",
+     "title": "Day 3 Delts/Lats/Triceps",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Leaning lateral raises"
+      },
+      {
+       "label": "B",
+       "name": "Overhead press, seated"
+      },
+      {
+       "label": "C1",
+       "name": "Front to Side Lateral Raises"
+      },
+      {
+       "label": "C2",
+       "name": "Bradford press"
+      },
+      {
+       "label": "D",
+       "name": "Single arm row"
+      },
+      {
+       "label": "E",
+       "name": "Banded Motorcycle Rows"
+      },
+      {
+       "label": "F1",
+       "name": "Banded Tricep Pushdown"
+      },
+      {
+       "label": "F2",
+       "name": "PJR Pullovers"
+      }
+     ]
+    },
+    {
+     "day": "Sat",
+     "title": "Glutes/Hamstrings/Calves",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Stability Ball Hamstring Curl"
+      },
+      {
+       "label": "B",
+       "name": "Romanian Deadlift"
+      },
+      {
+       "label": "C",
+       "name": "Hip thrusts, weighted"
+      },
+      {
+       "label": "D",
+       "name": "Straight Leg Deadlift, dumbbells"
+      },
+      {
+       "label": "E",
+       "name": "Walking lunges"
+      },
+      {
+       "label": "F",
+       "name": "Single Leg Calf Raise Holding Dumbbells"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "January",
+   "starts": "2027-01-04",
+   "weeks": 4,
+   "split": "Upper / Lower ×2",
+   "days": [
+    {
+     "day": "Mon",
+     "title": "Day 1 Upper Body",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Neutral Grip Banded Lat Pulldown"
+      },
+      {
+       "label": "B",
+       "name": "Single arm row"
+      },
+      {
+       "label": "C1",
+       "name": "Incline Bench Press on Stability Ball"
+      },
+      {
+       "label": "C2",
+       "name": "Single Arm Lateral Raises"
+      },
+      {
+       "label": "D1",
+       "name": "Banded Curls"
+      },
+      {
+       "label": "D2",
+       "name": "Banded Tricep Extension"
+      }
+     ]
+    },
+    {
+     "day": "Tue",
+     "title": "Day 2 Lower Body",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Bulgarian Split Squat"
+      },
+      {
+       "label": "B",
+       "name": "Hip thrusts, weighted"
+      },
+      {
+       "label": "C",
+       "name": "Leg Extension (machine)"
+      },
+      {
+       "label": "D",
+       "name": "Leg Curl (machine)"
+      },
+      {
+       "label": "E",
+       "name": "Standing Banded Glute Kickbacks"
+      },
+      {
+       "label": "F",
+       "name": "Standing Calf Raise, dumbbells"
+      }
+     ]
+    },
+    {
+     "day": "Thu",
+     "title": "Day 3 Upper Body",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Arnold Press, seated"
+      },
+      {
+       "label": "B",
+       "name": "Underhand lat pull down with band"
+      },
+      {
+       "label": "C1",
+       "name": "Incline Dumbbell Flies"
+      },
+      {
+       "label": "C2",
+       "name": "Banded Face Pull"
+      },
+      {
+       "label": "D1",
+       "name": "Hammer Curls, dumbbells"
+      },
+      {
+       "label": "D2",
+       "name": "PJR Pullovers"
+      },
+      {
+       "label": "E",
+       "name": "Front Raises, seated"
+      }
+     ]
+    },
+    {
+     "day": "Sat",
+     "title": "Day 4 Lower Body",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "RDL, B stance, with rotation"
+      },
+      {
+       "label": "B",
+       "name": "Goblet Squat, heels elevated"
+      },
+      {
+       "label": "C",
+       "name": "Stability Ball Glute Extension"
+      },
+      {
+       "label": "D",
+       "name": "Banded Abductors, upright"
+      },
+      {
+       "label": "E",
+       "name": "Step Ups, dumbbells"
+      },
+      {
+       "label": "F",
+       "name": "Single Leg Calf Raise Holding Dumbbells"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

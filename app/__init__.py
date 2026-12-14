@@ -556,6 +556,7 @@ def create_app(test_config: dict | None = None):
     from .blueprints import call_rooms  # noqa: F401
     from .blueprints import talk  # noqa: F401
     from .blueprints import mavae_habits  # noqa: F401
+    from .blueprints import fitness_program  # noqa: F401
     from .blueprints import daily_agenda  # noqa: F401
     from .blueprints import meal_planner  # noqa: F401
     from .blueprints import notifications  # noqa: F401

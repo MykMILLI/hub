@@ -204,6 +204,32 @@ def weather_fact(actor: str) -> str:
     return text
 
 
+def training_plan_facts(actor: str) -> list[str]:
+    """The trainer's plan someone follows, with its rules, so Coach Mavae answers within it."""
+    from datetime import date
+    from ..blueprints.fitness_program import _body, _day, program_row
+    from . import trainer_program as tp
+    row = program_row(actor, seed=False)
+    if not row:
+        return []
+    program = _body(row)
+    today = _day(program, date.today())
+    rules = program.get('rules') or {}
+    bits = [f"{_first(actor)} follows a personal trainer's plan in Fitness › Plan ({today.get('block', '')} block, week {today.get('week', 0)}, "
+            f"{program.get('sets', 3)} sets × {tp.reps_for_week(program, today.get('week', 0))} reps)."]
+    if today['kind'] == 'strength':
+        bits.append(f"Today: {today['title']} ({', '.join(e['name'] for e in today['exercises'])}).")
+    elif today['kind'] == 'cardio':
+        bits.append(f"Today: {today['title']}, heart rate {today.get('hr_low')}-{today.get('hr_high')}.")
+    rule = ['only swap a move for a similar one from Fitness › Plan › Swap', 'never change calories or macros']
+    if rules.get('no_spine_loading') and not rules.get('spine_loading_cleared'):
+        rule.insert(0, 'never suggest spine-loading lifts (barbell back squats, deadlifts) unless their doctor or physio cleared them')
+    if rules.get('avoid'):
+        rule.insert(0, f"never suggest {', '.join(rules['avoid'])}")
+    rules_line = 'Training rules: ' + '; '.join(rule) + '. Pain means stop and check with a doctor.'
+    return [rules_line, ' '.join(bits)]
+
+
 def facts_for_ai(actor: str) -> list[str]:
     """Short plain sentences about today that the AI can use to answer."""
     facts: list[str] = []
@@ -216,6 +242,10 @@ def facts_for_ai(actor: str) -> list[str]:
             facts.append(weather)
     except Exception:
         current_app.logger.debug('Mavae weather fact skipped', exc_info=True)
+    try:
+        facts.extend(training_plan_facts(actor))
+    except Exception:
+        current_app.logger.debug('Mavae training plan fact skipped', exc_info=True)
 
     def safe(fn):
         try:
