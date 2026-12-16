@@ -156,7 +156,7 @@ def test_trainer_routes_need_sign_in_and_respect_kids(app):
 
 def test_scripts_are_never_served_stale_after_a_deploy(app, monkeypatch):
     """Dec 6: the offline cache kept running the old treadmill script after a deploy."""
-    page = signed_in(app, 'Mykal').get('/fitness').get_data(as_text=True)
+    page = signed_in(app, 'Mykal').get('/fitness?all=1').get_data(as_text=True)     # Mykal's /fitness is his Plan page now
     assert '/static/js/ifit_ble.js?v=' in page and '/static/js/fitness_treadmill.js?v=' in page
     monkeypatch.setenv('SW_CACHE_VERSION', 'dev')            # what the Docker image sets
     sw = app.test_client().get('/sw.js').get_data(as_text=True)

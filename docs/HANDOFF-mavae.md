@@ -643,3 +643,20 @@ like browsers), `lib/widgets/hub_alerts_layer.dart` in MaterialApp.builder (corn
 TV: "answer it on your phone…" + Dismiss/Decline). Launcher sets the profile. Android CAMERA permission (camera hardware
 optional); iOS/macOS camera + mic descriptions/entitlements. Not compiled here — the user builds.
 Tests: tests/test_call_rooms.py (+ test_calls.py for the pair endpoints).
+
+## 34. Mykal's program: athletic return, dog-walk check, meal plan (Dec 15, 2026)
+`app/fitness_programs/mykal.json` (built from a script; 3 × 4-week blocks from Wed Dec 16, Mon/Tue/Thu/Sat):
+Rhythm (Phase 1, sets [2,3,3,3], baseline tests Sat Dec 19, 1-mile walk test Tue Dec 22) → Engine (Phases 2–3, barbell
+lifts, sprints at 80% only after the checkpoint notes, week-8 light week) → Bounce (Phase 5: contrast/jumps/long jump, retest).
+Guardrails as Coach Mavae's host rules: PAR-Q all no (old 2005 MCL noted), stop on sharp pain + swap, double progression
+(top of range at RPE ≤7), deload, dumbbells capped at his 25–50 lb set, meals never under target, not a doctor/RD.
+Trainer-program schema is now richer but optional (Rachel's plan unchanged): per-exercise `sets` (int or by week), `reps`,
+`load` (barbell/dumbbell/machine/body/time), `hint/tempo/rest_s/note/cues`, `weeks` filter; day `warmup/cooldown/about/focus`,
+`treadmill_by_week` → `day.treadmill` (library id; the card's "Start on the treadmill" opens `/fitness?all=1&treadmill=<id>`,
+and `FitnessTreadmill.open(id)` runs it over iFit BLE — speed/incline only, never starts the belt); block `phase`,
+`light_weeks`; program `daily` checks (`POST /api/fitness/program/check`, today back 14 days), `equipment`, `start_weights`,
+`lower_families`, `health`, `meals` (`GET /api/fitness/program/meals`, MEALS tab), and `version` — a higher bundled version
+replaces the stored program keeping checks, swaps, day swaps and avoids. Meal plan avoids his listed allergies (tree nuts,
+broccoli); 2,555–2,690 kcal, 162–180 g protein a day vs the app's 2,147 / 127 (profile still says sedentary, 3 days).
+Coach Mavae's facts include the program's health note, today's per-move sets × reps and the treadmill session.
+Tests: tests/test_fitness_program.py (Mykal tests at the end).

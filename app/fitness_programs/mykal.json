@@ -1,0 +1,1475 @@
+{
+ "member": "Mykal",
+ "title": "Mykal · Back on the court and the track",
+ "style": "trainer",
+ "version": 1,
+ "sets": 3,
+ "reps_by_week": [
+  "12",
+  "12",
+  "12",
+  "12"
+ ],
+ "warmup": "8–10 min: 3 min easy treadmill walk, leg swings, walking lunge with reach, glute bridges, band side-steps, ankle rocks",
+ "cooldown": "5 min easy walk, then calf, hip-flexor and hamstring stretches",
+ "steps": 8000,
+ "weigh_in": "Mon",
+ "equipment": {
+  "dumbbell_min": 25,
+  "dumbbell_max": 50,
+  "dumbbell_step": 5
+ },
+ "lower_families": [
+  "m_squat",
+  "m_single_leg",
+  "m_hinge",
+  "m_hamstring",
+  "m_calf"
+ ],
+ "start_weights": {
+  "Goblet Box Squat": 35,
+  "Goblet Squat": 40,
+  "Single-Leg RDL, dumbbell": 25,
+  "Dumbbell Floor Press": 35,
+  "Dumbbell RDL": 35,
+  "Step-Ups, dumbbells": 25,
+  "Half-Kneeling One-Arm Press": 25,
+  "One-Arm Dumbbell Row": 35,
+  "Reverse Lunge, dumbbells": 25,
+  "Farmer Carry": 50,
+  "Barbell Back Squat": 95,
+  "Barbell RDL": 95,
+  "Barbell Floor Press": 95,
+  "Hip Thrust, barbell": 135,
+  "Rear-Foot-Elevated Split Squat, dumbbells": 25,
+  "Single-Leg Calf Raise, dumbbell": 25,
+  "Standing Dumbbell Press": 25
+ },
+ "rules": {
+  "avoid": [],
+  "no_spine_loading": false
+ },
+ "health": "Health screening all clear (Dec 2026). Old MCL tear (about 2005), healed: single-leg strength and landing control throughout; never through sharp knee pain.",
+ "daily": [
+  {
+   "key": "dog_walk",
+   "label": "🐕 Walk the dog",
+   "detail": "15–20 min, easy pace"
+  }
+ ],
+ "families": {
+  "m_squat": [
+   "Goblet Box Squat",
+   "Goblet Squat",
+   "Barbell Back Squat"
+  ],
+  "m_single_leg": [
+   "Rear-Foot-Elevated Split Squat",
+   "Rear-Foot-Elevated Split Squat, dumbbells",
+   "Reverse Lunge, dumbbells",
+   "Step-Ups, dumbbells"
+  ],
+  "m_hinge": [
+   "Single-Leg RDL, dumbbell",
+   "Dumbbell RDL",
+   "Barbell RDL",
+   "Hip Thrust, barbell"
+  ],
+  "m_hamstring": [
+   "Leg Curl (pulley machine)",
+   "Hamstring Walkouts",
+   "Nordic Curl, band-assisted"
+  ],
+  "m_calf": [
+   "Slow Calf Raises",
+   "Single-Leg Calf Raise, dumbbell"
+  ],
+  "m_push": [
+   "Dumbbell Floor Press",
+   "Barbell Floor Press",
+   "Push-Ups"
+  ],
+  "m_vertical_pull": [
+   "Lat Pulldown (pulley)",
+   "Band-Assisted Pull-Ups",
+   "Pull-Ups (band if needed)"
+  ],
+  "m_row": [
+   "Cable Row (pulley)",
+   "One-Arm Dumbbell Row"
+  ],
+  "m_press": [
+   "Half-Kneeling One-Arm Press",
+   "Standing Dumbbell Press"
+  ],
+  "m_core": [
+   "Dead Bug",
+   "Pallof Press, band"
+  ]
+ },
+ "blocks": [
+  {
+   "name": "Block 1 · Rhythm",
+   "phase": "Phase 1: Stabilization (get the rhythm back)",
+   "starts": "2026-12-16",
+   "weeks": 4,
+   "split": "Lower / speed / upper / athletic",
+   "days": [
+    {
+     "day": "Mon",
+     "title": "Strength A · Legs & knee",
+     "about": "Single-leg strength and knee control: the base for jumping, cutting and sprinting.",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Goblet Box Squat",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "dumbbell",
+       "hint": "start ~35 lb",
+       "tempo": "3-1-1",
+       "rest_s": 60,
+       "cues": [
+        "Sit back to the box, chest tall",
+        "Knees track over your toes",
+        "Stand up through your whole foot"
+       ]
+      },
+      {
+       "label": "B",
+       "name": "Rear-Foot-Elevated Split Squat",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/leg",
+       "load": "body",
+       "hint": "bodyweight; hold 25s once 10/leg feels easy",
+       "cues": [
+        "Front shin stays fairly upright",
+        "Drop the back knee straight down"
+       ]
+      },
+      {
+       "label": "C",
+       "name": "Single-Leg RDL, dumbbell",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/leg",
+       "load": "dumbbell",
+       "hint": "25 lb",
+       "cues": [
+        "Hips square to the floor",
+        "Long line from head to back heel",
+        "Soft standing knee"
+       ]
+      },
+      {
+       "label": "D1",
+       "name": "Leg Curl (pulley machine)",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "machine",
+       "tempo": "1-0-3",
+       "cues": [
+        "Slow on the way back: 3 seconds"
+       ]
+      },
+      {
+       "label": "D2",
+       "name": "Leg Extension, slow (machine)",
+       "sets": 2,
+       "reps": "15",
+       "load": "machine",
+       "hint": "light",
+       "note": "Knee-friendly: smooth, no snapping at the top. Any sharp knee pain → stop and swap."
+      },
+      {
+       "label": "E",
+       "name": "Slow Calf Raises",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "15",
+       "load": "body",
+       "tempo": "2-1-3",
+       "cues": [
+        "All the way up, 3 seconds down"
+       ]
+      },
+      {
+       "label": "F",
+       "name": "Tibialis Raises (wall)",
+       "sets": 2,
+       "reps": "20",
+       "load": "body"
+      },
+      {
+       "label": "G",
+       "name": "Short-Lever Copenhagen Plank",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "20",
+       "load": "time",
+       "hint": "seconds per side",
+       "cues": [
+        "Top knee on the bench, hips up in a straight line"
+       ]
+      },
+      {
+       "label": "H",
+       "name": "Snap-Downs (stick the landing)",
+       "sets": 3,
+       "reps": "5",
+       "load": "body",
+       "cues": [
+        "Land quiet, knees out over toes",
+        "Hold the landing 2 seconds"
+       ]
+      }
+     ]
+    },
+    {
+     "day": "Tue",
+     "title": "Speed, agility & conditioning",
+     "about": "Footwork, springy ankles, then the treadmill session below: it runs the speed and incline. Week 1 is the 1-mile walk test (your baseline); weeks 3–4 aim for 12+ minutes at 146+ bpm.",
+     "warmup": "Standard warm-up + A-skips 2 × 20 yd (from week 2)",
+     "treadmill_by_week": [
+      "mile",
+      "12330",
+      "ladder20",
+      "ladder20"
+     ],
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Ladder: In-and-Out",
+       "sets": 2,
+       "reps": "4",
+       "load": "body",
+       "hint": "4 lengths, quick and light",
+       "cues": [
+        "Stay on the balls of your feet"
+       ]
+      },
+      {
+       "label": "B",
+       "name": "Ladder: Lateral Shuffle",
+       "sets": 2,
+       "reps": "4",
+       "load": "body",
+       "hint": "4 lengths each way"
+      },
+      {
+       "label": "C",
+       "name": "Ladder: Icky Shuffle",
+       "sets": 2,
+       "reps": "4",
+       "load": "body",
+       "hint": "4 lengths"
+      },
+      {
+       "label": "D",
+       "name": "Pogo Hops",
+       "sets": 3,
+       "reps": "15",
+       "load": "body",
+       "cues": [
+        "Stiff ankles, bounce off the floor",
+        "Low and quick, not high"
+       ]
+      }
+     ]
+    },
+    {
+     "day": "Thu",
+     "title": "Strength B · Upper & back of the legs",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Dumbbell Floor Press",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "dumbbell",
+       "hint": "start ~35–40 lb each",
+       "cues": [
+        "Elbows about 45°",
+        "Pause when your arms touch the floor"
+       ]
+      },
+      {
+       "label": "B1",
+       "name": "Lat Pulldown (pulley)",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "machine",
+       "cues": [
+        "Pull elbows to your back pockets"
+       ]
+      },
+      {
+       "label": "B2",
+       "name": "Cable Row (pulley)",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "machine",
+       "cues": [
+        "Chest tall, squeeze shoulder blades"
+       ]
+      },
+      {
+       "label": "C",
+       "name": "Dumbbell RDL",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12",
+       "load": "dumbbell",
+       "hint": "~35–40 lb each",
+       "cues": [
+        "Push hips back, soft knees",
+        "Dumbbells slide down your thighs"
+       ]
+      },
+      {
+       "label": "D",
+       "name": "Step-Ups, dumbbells",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/leg",
+       "load": "dumbbell",
+       "hint": "25 lb each, knee-height box",
+       "cues": [
+        "Whole foot on the box, drive through the heel"
+       ]
+      },
+      {
+       "label": "E",
+       "name": "Half-Kneeling One-Arm Press",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/side",
+       "load": "dumbbell",
+       "hint": "25 lb"
+      },
+      {
+       "label": "F",
+       "name": "Band-Assisted Pull-Ups",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "6",
+       "load": "band",
+       "hint": "5–8 reps"
+      },
+      {
+       "label": "G1",
+       "name": "Dead Bug",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/side",
+       "load": "body"
+      },
+      {
+       "label": "G2",
+       "name": "Pallof Press, band",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10/side",
+       "load": "band"
+      }
+     ]
+    },
+    {
+     "day": "Sat",
+     "title": "Athletic day · Jumps, full body, hoops",
+     "about": "Landing like an athlete again, then a full-body circuit.",
+     "exercises": [
+      {
+       "label": "T1",
+       "name": "Test: Broad Jump (best of 3)",
+       "sets": 1,
+       "reps": "3",
+       "load": "body",
+       "weeks": [
+        1
+       ],
+       "note": "Measure toe line to the back heel. Write your best down: it's your baseline for week 12."
+      },
+      {
+       "label": "T2",
+       "name": "Test: Push-Ups (max, good form)",
+       "sets": 1,
+       "reps": "20",
+       "load": "body",
+       "weeks": [
+        1
+       ]
+      },
+      {
+       "label": "T3",
+       "name": "Test: Pull-Ups (max; band if needed)",
+       "sets": 1,
+       "reps": "3",
+       "load": "body",
+       "weeks": [
+        1
+       ]
+      },
+      {
+       "label": "A",
+       "name": "Squat Jump (stick the landing)",
+       "sets": 3,
+       "reps": "5",
+       "load": "body",
+       "cues": [
+        "Land soft, hold 2 seconds"
+       ]
+      },
+      {
+       "label": "B",
+       "name": "Lateral Bound (stick)",
+       "sets": 3,
+       "reps": "4/side",
+       "load": "body",
+       "cues": [
+        "Land on one leg, knee over toes"
+       ]
+      },
+      {
+       "label": "C",
+       "name": "Broad Jump (stick)",
+       "sets": 3,
+       "reps": "3",
+       "load": "body",
+       "weeks": [
+        3,
+        4
+       ]
+      },
+      {
+       "label": "E1",
+       "name": "Goblet Squat",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10",
+       "load": "dumbbell",
+       "hint": "35–40 lb"
+      },
+      {
+       "label": "E2",
+       "name": "Push-Ups",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "10",
+       "load": "body"
+      },
+      {
+       "label": "E3",
+       "name": "One-Arm Dumbbell Row",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "12/side",
+       "load": "dumbbell",
+       "hint": "35–40 lb"
+      },
+      {
+       "label": "E4",
+       "name": "Reverse Lunge, dumbbells",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "8/leg",
+       "load": "dumbbell",
+       "hint": "25 lb each"
+      },
+      {
+       "label": "E5",
+       "name": "Farmer Carry",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "40",
+       "load": "dumbbell",
+       "hint": "40 yd, 50s",
+       "cues": [
+        "Tall, quiet steps"
+       ]
+      },
+      {
+       "label": "F",
+       "name": "Hamstring Walkouts",
+       "sets": [
+        2,
+        3,
+        3,
+        3
+       ],
+       "reps": "6",
+       "load": "body"
+      },
+      {
+       "label": "G",
+       "name": "Form shooting + ball handling (court)",
+       "sets": 1,
+       "reps": "20",
+       "load": "body",
+       "weeks": [
+        3,
+        4
+       ],
+       "hint": "20 minutes, easy",
+       "note": "Shooting only, no games yet."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Block 2 · Engine",
+   "phase": "Phases 2–3: Strength (heavier lifts, first sprints)",
+   "starts": "2027-01-13",
+   "weeks": 4,
+   "light_weeks": [
+    4
+   ],
+   "split": "Lower / speed / upper / athletic",
+   "days": [
+    {
+     "day": "Mon",
+     "title": "Strength A · Squat & legs",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Barbell Back Squat",
+       "sets": 3,
+       "reps": "8",
+       "load": "barbell",
+       "hint": "start ~95 lb",
+       "rest_s": 120,
+       "cues": [
+        "Brace before every rep",
+        "Knees out, chest up",
+        "Add 10 lb when every set hits 8 at effort 7"
+       ]
+      },
+      {
+       "label": "B",
+       "name": "Rear-Foot-Elevated Split Squat, dumbbells",
+       "sets": 3,
+       "reps": "8/leg",
+       "load": "dumbbell",
+       "hint": "25–35 lb each"
+      },
+      {
+       "label": "C",
+       "name": "Barbell RDL",
+       "sets": 3,
+       "reps": "8",
+       "load": "barbell",
+       "hint": "start ~95 lb"
+      },
+      {
+       "label": "D",
+       "name": "Leg Curl (pulley machine)",
+       "sets": 3,
+       "reps": "10",
+       "load": "machine",
+       "tempo": "1-0-3"
+      },
+      {
+       "label": "E",
+       "name": "Single-Leg Calf Raise, dumbbell",
+       "sets": 3,
+       "reps": "12/leg",
+       "load": "dumbbell",
+       "hint": "25 lb"
+      },
+      {
+       "label": "F",
+       "name": "Box Jump (step down)",
+       "sets": 4,
+       "reps": "3",
+       "load": "body",
+       "cues": [
+        "Land soft and tall, step down every rep"
+       ]
+      },
+      {
+       "label": "G",
+       "name": "Copenhagen Plank",
+       "sets": 3,
+       "reps": "20",
+       "load": "time",
+       "hint": "seconds per side"
+      }
+     ]
+    },
+    {
+     "day": "Tue",
+     "title": "Speed & conditioning",
+     "about": "First real sprint work: fast, relaxed, never all-out yet. Then the treadmill session below.",
+     "treadmill_by_week": [
+      "ladder20",
+      "cruise25",
+      "sps30",
+      "12330"
+     ],
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Acceleration Sprint at 80%",
+       "sets": [
+        6,
+        6,
+        6,
+        4
+       ],
+       "reps": [
+        "20",
+        "20",
+        "30",
+        "20"
+       ],
+       "load": "body",
+       "hint": "meters, walk back to start",
+       "note": "Checkpoint first: pain-free tempo jogs and 20+ single-leg calf raises each side. Any hamstring tightness → stop for the day."
+      },
+      {
+       "label": "B",
+       "name": "Ladder series (in-out, lateral, icky)",
+       "sets": 2,
+       "reps": "3",
+       "load": "body"
+      },
+      {
+       "label": "C",
+       "name": "Pogo Hops",
+       "sets": 3,
+       "reps": "20",
+       "load": "body"
+      }
+     ]
+    },
+    {
+     "day": "Thu",
+     "title": "Strength B · Press, pull & hips",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Barbell Floor Press",
+       "sets": 3,
+       "reps": "8",
+       "load": "barbell",
+       "hint": "start ~95 lb",
+       "rest_s": 120
+      },
+      {
+       "label": "B",
+       "name": "Pull-Ups (band if needed)",
+       "sets": 4,
+       "reps": "5",
+       "load": "body"
+      },
+      {
+       "label": "C",
+       "name": "Cable Row (pulley)",
+       "sets": 3,
+       "reps": "10",
+       "load": "machine"
+      },
+      {
+       "label": "D",
+       "name": "Hip Thrust, barbell",
+       "sets": 3,
+       "reps": "10",
+       "load": "barbell",
+       "hint": "start ~135 lb",
+       "cues": [
+        "Chin tucked, ribs down",
+        "Squeeze 1 second at the top"
+       ]
+      },
+      {
+       "label": "E",
+       "name": "Reverse Lunge, dumbbells",
+       "sets": 3,
+       "reps": "8/leg",
+       "load": "dumbbell",
+       "hint": "30–35 lb each"
+      },
+      {
+       "label": "F",
+       "name": "Standing Dumbbell Press",
+       "sets": 3,
+       "reps": "8",
+       "load": "dumbbell",
+       "hint": "25–35 lb each"
+      },
+      {
+       "label": "G",
+       "name": "Pallof Press, band",
+       "sets": 3,
+       "reps": "10/side",
+       "load": "band"
+      }
+     ]
+    },
+    {
+     "day": "Sat",
+     "title": "Athletic day · Power & hoops",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Broad Jump (stick)",
+       "sets": 4,
+       "reps": "3",
+       "load": "body"
+      },
+      {
+       "label": "B",
+       "name": "Lateral Bound (stick)",
+       "sets": 3,
+       "reps": "5/side",
+       "load": "body"
+      },
+      {
+       "label": "C",
+       "name": "Snap-Down to Vertical Jump",
+       "sets": 3,
+       "reps": "4",
+       "load": "body"
+      },
+      {
+       "label": "D1",
+       "name": "Goblet Squat",
+       "sets": 3,
+       "reps": "10",
+       "load": "dumbbell",
+       "hint": "45–50 lb"
+      },
+      {
+       "label": "D2",
+       "name": "Push-Ups",
+       "sets": 3,
+       "reps": "12",
+       "load": "body"
+      },
+      {
+       "label": "D3",
+       "name": "One-Arm Dumbbell Row",
+       "sets": 3,
+       "reps": "10/side",
+       "load": "dumbbell",
+       "hint": "45–50 lb"
+      },
+      {
+       "label": "D4",
+       "name": "Farmer Carry",
+       "sets": 3,
+       "reps": "40",
+       "load": "dumbbell",
+       "hint": "40 yd, 50s"
+      },
+      {
+       "label": "E",
+       "name": "Nordic Curl, band-assisted",
+       "sets": 3,
+       "reps": "4",
+       "load": "band",
+       "cues": [
+        "Lower as slowly as you can",
+        "Push back up with your hands"
+       ]
+      },
+      {
+       "label": "F",
+       "name": "Half-court 3-on-3 (easy pace)",
+       "sets": 1,
+       "reps": "30",
+       "load": "body",
+       "weeks": [
+        2,
+        3
+       ],
+       "hint": "30 minutes",
+       "note": "First games: half court, moderate pace. Sit out if a knee or Achilles feels off."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Block 3 · Bounce",
+   "phase": "Phase 5: Power (sprint, jump, play)",
+   "starts": "2027-02-10",
+   "weeks": 4,
+   "split": "Power lower / speed / power upper / athletic",
+   "days": [
+    {
+     "day": "Mon",
+     "title": "Power A · Squat + jump",
+     "exercises": [
+      {
+       "label": "A1",
+       "name": "Barbell Back Squat",
+       "sets": 4,
+       "reps": "5",
+       "load": "barbell",
+       "hint": "heavier: last block's 8-rep weight + 10–20 lb",
+       "rest_s": 150
+      },
+      {
+       "label": "A2",
+       "name": "Broad Jump (right after each squat set)",
+       "sets": 4,
+       "reps": "2",
+       "load": "body",
+       "cues": [
+        "Rest 15 seconds after the squat, then jump for max distance"
+       ]
+      },
+      {
+       "label": "B",
+       "name": "Rear-Foot-Elevated Split Squat, dumbbells",
+       "sets": 3,
+       "reps": "6/leg",
+       "load": "dumbbell",
+       "hint": "40–50 lb each"
+      },
+      {
+       "label": "C",
+       "name": "Barbell RDL",
+       "sets": 3,
+       "reps": "6",
+       "load": "barbell"
+      },
+      {
+       "label": "D",
+       "name": "Single-Leg Calf Raise, dumbbell",
+       "sets": 3,
+       "reps": "10/leg",
+       "load": "dumbbell",
+       "hint": "35–50 lb"
+      },
+      {
+       "label": "E",
+       "name": "Bounding",
+       "sets": 3,
+       "reps": "20",
+       "load": "body",
+       "weeks": [
+        1,
+        2,
+        3
+       ],
+       "hint": "meters",
+       "cues": [
+        "Big, springy strides",
+        "Land under your hips"
+       ]
+      },
+      {
+       "label": "F",
+       "name": "Copenhagen Plank",
+       "sets": 3,
+       "reps": "25",
+       "load": "time",
+       "hint": "seconds per side"
+      }
+     ]
+    },
+    {
+     "day": "Tue",
+     "title": "Speed day",
+     "about": "Max velocity. Full rest between reps: quality over quantity. Week 12 ends with the 1-mile walk test again: compare with week 1.",
+     "treadmill_by_week": [
+      "sps30",
+      "ladder20",
+      "sps30",
+      "mile"
+     ],
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Acceleration Sprint at 90%",
+       "sets": 4,
+       "reps": "20",
+       "load": "body",
+       "hint": "meters, full walk-back rest"
+      },
+      {
+       "label": "B",
+       "name": "Flying 20s at 95%",
+       "sets": [
+        4,
+        5,
+        5,
+        3
+       ],
+       "reps": "20",
+       "load": "body",
+       "hint": "20 m build-up, then 20 m fast",
+       "note": "Stop the set the moment a rep feels slower or a hamstring talks."
+      },
+      {
+       "label": "C",
+       "name": "Ladder series (in-out, lateral, icky)",
+       "sets": 2,
+       "reps": "3",
+       "load": "body"
+      }
+     ]
+    },
+    {
+     "day": "Thu",
+     "title": "Power B · Press + pull",
+     "exercises": [
+      {
+       "label": "A1",
+       "name": "Barbell Floor Press",
+       "sets": 4,
+       "reps": "5",
+       "load": "barbell",
+       "rest_s": 150
+      },
+      {
+       "label": "A2",
+       "name": "Explosive Push-Ups",
+       "sets": 4,
+       "reps": "3",
+       "load": "body"
+      },
+      {
+       "label": "B",
+       "name": "Pull-Ups (band if needed)",
+       "sets": 4,
+       "reps": "5",
+       "load": "body"
+      },
+      {
+       "label": "C",
+       "name": "Hip Thrust, barbell",
+       "sets": 3,
+       "reps": "8",
+       "load": "barbell"
+      },
+      {
+       "label": "D",
+       "name": "Lateral Bound (stick)",
+       "sets": 3,
+       "reps": "4/side",
+       "load": "body"
+      },
+      {
+       "label": "E",
+       "name": "Pallof Press, band",
+       "sets": 3,
+       "reps": "10/side",
+       "load": "band"
+      }
+     ]
+    },
+    {
+     "day": "Sat",
+     "title": "Athletic day · Long jump & games",
+     "exercises": [
+      {
+       "label": "A",
+       "name": "Short-approach long jump (6 steps)",
+       "sets": 6,
+       "reps": "1",
+       "load": "body",
+       "weeks": [
+        1,
+        2,
+        3
+       ],
+       "hint": "sand pit at a track",
+       "note": "Checkpoint: clean single-leg hop landings both sides. Smooth approach, pop off the board, land feet first."
+      },
+      {
+       "label": "B",
+       "name": "Max sprint 40 m",
+       "sets": 3,
+       "reps": "40",
+       "load": "body",
+       "weeks": [
+        2,
+        3
+       ],
+       "hint": "full recovery between"
+      },
+      {
+       "label": "C",
+       "name": "Basketball: full-court runs / rec league",
+       "sets": 1,
+       "reps": "45",
+       "load": "body",
+       "weeks": [
+        2,
+        3
+       ],
+       "hint": "minutes"
+      },
+      {
+       "label": "T1",
+       "name": "Retest: Broad Jump (best of 3)",
+       "sets": 1,
+       "reps": "3",
+       "load": "body",
+       "weeks": [
+        4
+       ],
+       "note": "Compare with week 1."
+      },
+      {
+       "label": "T2",
+       "name": "Retest: Push-Ups (max)",
+       "sets": 1,
+       "reps": "20",
+       "load": "body",
+       "weeks": [
+        4
+       ]
+      },
+      {
+       "label": "T3",
+       "name": "Retest: Pull-Ups (max)",
+       "sets": 1,
+       "reps": "3",
+       "load": "body",
+       "weeks": [
+        4
+       ]
+      },
+      {
+       "label": "D1",
+       "name": "Goblet Squat",
+       "sets": 3,
+       "reps": "10",
+       "load": "dumbbell",
+       "weeks": [
+        1,
+        2,
+        3
+       ],
+       "hint": "50 lb"
+      },
+      {
+       "label": "D2",
+       "name": "One-Arm Dumbbell Row",
+       "sets": 3,
+       "reps": "10/side",
+       "load": "dumbbell",
+       "weeks": [
+        1,
+        2,
+        3
+       ],
+       "hint": "50 lb"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "meals": {
+  "targets": {
+   "kcal": "2,600–2,800",
+   "protein_g": 160,
+   "lines": [
+    "Protein: 160–180 g a day in this plan (your app minimum is 127 g; more suits sprint and power training). 2 palms a meal + a shake on training days.",
+    "Food: about 2,600–2,800 kcal a day keeps your weight steady while you train. This is fuel, not a diet.",
+    "Allergies (from your profile): no tree nuts, no broccoli. Check labels on granola, protein bars, sauces, pesto and frozen veg mixes.",
+    "Per meal (hands): 2 palms protein, 2 fists veg, 2 cupped hands carbs, 2 thumbs fats.",
+    "Water: about 100 oz (3 L) a day, more on training days.",
+    "6 AM sessions: a shake or yogurt before, a real meal after."
+   ]
+  },
+  "habits": [
+   {
+    "from_week": 1,
+    "title": "Protein + vegetables every time you eat",
+    "how": "Whatever and wherever you eat, start with a palm or two of protein and a fist of vegetables. Nothing else changes yet."
+   },
+   {
+    "from_week": 3,
+    "title": "Three real meals (or two meals and a shake)",
+    "how": "Eating once a day leaves you under-fuelled for training. Add a first meal by noon; the grab-and-go options in this plan count."
+   },
+   {
+    "from_week": 5,
+    "title": "Eating out: pick your number",
+    "how": "Choose how many meals out a week (e.g. 3) and order from your list. Fewer surprises, same fun."
+   },
+   {
+    "from_week": 7,
+    "title": "Sunday prep, every Sunday",
+    "how": "Two proteins, one grain, a tray of veg: the Monday–Wednesday lunches are done."
+   },
+   {
+    "from_week": 9,
+    "title": "Fuel the fast days",
+    "how": "Carbs before speed and power days (rice cakes, banana, oats). You sprint and jump on what you ate earlier."
+   }
+  ],
+  "days": [
+   {
+    "day": "Mon",
+    "note": "6 AM Strength A",
+    "meals": [
+     {
+      "when": "5:30 AM",
+      "what": "Shake: 1 scoop whey + water, banana",
+      "protein_g": 26,
+      "kcal": 230
+     },
+     {
+      "when": "7:45 AM",
+      "what": "3 eggs scrambled with spinach, 2 slices whole-grain toast, orange",
+      "protein_g": 28,
+      "kcal": 560
+     },
+     {
+      "when": "12:30 PM",
+      "what": "Chicken burrito bowl (prepped): 6 oz chicken, 1 cup rice, black beans, salsa, greens, cheese",
+      "protein_g": 58,
+      "kcal": 820
+     },
+     {
+      "when": "3:30 PM",
+      "what": "Greek yogurt + nut-free granola or oat cereal",
+      "protein_g": 20,
+      "kcal": 300
+     },
+     {
+      "when": "7:00 PM",
+      "what": "Salmon 6 oz, roasted potatoes, green beans with olive oil",
+      "protein_g": 40,
+      "kcal": 780
+     }
+    ]
+   },
+   {
+    "day": "Tue",
+    "note": "5 PM speed day",
+    "meals": [
+     {
+      "when": "9:00 AM",
+      "what": "Greek yogurt cup + banana + coffee",
+      "protein_g": 18,
+      "kcal": 265
+     },
+     {
+      "when": "12:00 PM",
+      "what": "Turkey & cheese sandwich on wheat (6 oz turkey), apple, baby carrots",
+      "protein_g": 48,
+      "kcal": 680
+     },
+     {
+      "when": "3:30 PM",
+      "what": "Pre-training: 2 rice cakes + sunflower-seed butter + banana",
+      "protein_g": 9,
+      "kcal": 380
+     },
+     {
+      "when": "7:00 PM",
+      "what": "Beef tacos: 6 oz 93% lean beef, corn tortillas, pico, avocado; black beans",
+      "protein_g": 50,
+      "kcal": 900
+     },
+     {
+      "when": "9:00 PM",
+      "what": "Shake with milk",
+      "protein_g": 38,
+      "kcal": 330
+     }
+    ]
+   },
+   {
+    "day": "Wed",
+    "note": "Rest + dog walk",
+    "meals": [
+     {
+      "when": "8:00 AM",
+      "what": "3 boiled eggs, fruit, 1 slice toast with sunflower-seed butter (grab-and-go)",
+      "protein_g": 25,
+      "kcal": 480
+     },
+     {
+      "when": "12:30 PM",
+      "what": "Leftover tacos as a bowl over rice and greens",
+      "protein_g": 48,
+      "kcal": 820
+     },
+     {
+      "when": "4:00 PM",
+      "what": "String cheese + beef jerky + pretzels",
+      "protein_g": 22,
+      "kcal": 330
+     },
+     {
+      "when": "7:00 PM",
+      "what": "Chicken stir-fry: 6 oz chicken, peppers, snap peas and carrots, 1 cup rice, soy-ginger sauce",
+      "protein_g": 50,
+      "kcal": 760
+     },
+     {
+      "when": "9:00 PM",
+      "what": "Cottage cheese + berries",
+      "protein_g": 26,
+      "kcal": 260
+     }
+    ]
+   },
+   {
+    "day": "Thu",
+    "note": "6 AM Strength B",
+    "meals": [
+     {
+      "when": "5:30 AM",
+      "what": "Shake: 1 scoop whey + water, banana",
+      "protein_g": 26,
+      "kcal": 230
+     },
+     {
+      "when": "7:45 AM",
+      "what": "Overnight oats: oats, milk, protein scoop, sunflower-seed butter, berries",
+      "protein_g": 36,
+      "kcal": 620
+     },
+     {
+      "when": "12:30 PM",
+      "what": "Chicken burrito bowl (prepped)",
+      "protein_g": 58,
+      "kcal": 820
+     },
+     {
+      "when": "7:00 PM",
+      "what": "Turkey burgers (2 patties, wheat buns), side salad, sweet-potato wedges",
+      "protein_g": 48,
+      "kcal": 900
+     }
+    ]
+   },
+   {
+    "day": "Fri",
+    "note": "Rest (eat-out night)",
+    "meals": [
+     {
+      "when": "9:00 AM",
+      "what": "Greek yogurt + nut-free granola or oat cereal",
+      "protein_g": 20,
+      "kcal": 300
+     },
+     {
+      "when": "12:30 PM",
+      "what": "Leftover stir-fry",
+      "protein_g": 48,
+      "kcal": 740
+     },
+     {
+      "when": "4:00 PM",
+      "what": "Apple + 2 string cheese",
+      "protein_g": 14,
+      "kcal": 260
+     },
+     {
+      "when": "7:30 PM",
+      "what": "Eating out: pick from your list (e.g. double-chicken bowl or 12 grilled nuggets + fruit)",
+      "protein_g": 60,
+      "kcal": 950
+     },
+     {
+      "when": "10:00 PM",
+      "what": "If hungry: shake with milk",
+      "protein_g": 38,
+      "kcal": 330
+     }
+    ]
+   },
+   {
+    "day": "Sat",
+    "note": "Athletic day",
+    "meals": [
+     {
+      "when": "9:00 AM",
+      "what": "Big breakfast: 3 eggs + 2 turkey sausage links, 2 pancakes or toast, fruit",
+      "protein_g": 40,
+      "kcal": 760
+     },
+     {
+      "when": "12:30 PM",
+      "what": "Shake with milk + banana right after",
+      "protein_g": 34,
+      "kcal": 400
+     },
+     {
+      "when": "3:00 PM",
+      "what": "Chicken wrap: 6 oz chicken, tortilla, veg, hummus",
+      "protein_g": 50,
+      "kcal": 650
+     },
+     {
+      "when": "7:30 PM",
+      "what": "Steak 6 oz, rice, green beans",
+      "protein_g": 46,
+      "kcal": 820
+     }
+    ]
+   },
+   {
+    "day": "Sun",
+    "note": "Prep day",
+    "meals": [
+     {
+      "when": "10:00 AM",
+      "what": "Breakfast tacos: 4 eggs, corn tortillas, salsa, cheese",
+      "protein_g": 32,
+      "kcal": 600
+     },
+     {
+      "when": "2:00 PM",
+      "what": "Prep-day plate: some of everything you cooked (chicken, rice, roasted veg)",
+      "protein_g": 50,
+      "kcal": 800
+     },
+     {
+      "when": "4:30 PM",
+      "what": "Greek yogurt + fruit",
+      "protein_g": 18,
+      "kcal": 230
+     },
+     {
+      "when": "7:00 PM",
+      "what": "Baked chicken thighs (6 oz), potatoes, salad",
+      "protein_g": 44,
+      "kcal": 800
+     },
+     {
+      "when": "9:00 PM",
+      "what": "Cottage cheese + berries",
+      "protein_g": 26,
+      "kcal": 260
+     }
+    ]
+   }
+  ],
+  "eating_out": [
+   "Chipotle-style bowl: double chicken or steak, rice, beans, fajita veg, salsa, light cheese.",
+   "Chick-fil-A: 12 grilled nuggets + fruit cup or side salad (skip the fried + fries combo most days).",
+   "Sub shop: turkey or chicken, double meat, all the veg; chips only sometimes.",
+   "Burgers: single or double patty with a side salad or fruit instead of fries half the time.",
+   "Wings: grilled or dry-rub, celery and carrots; skip the extra sauce cups.",
+   "Allergies: ask about tree nuts (pesto, some sauces and desserts) and say no broccoli in bowls and stir-fries.",
+   "Pizza night: 2 slices + a side salad + a protein (wings or chicken)."
+  ],
+  "prep": [
+   "3 lb chicken (season half taco-style, half lemon-pepper), baked or air-fried",
+   "2 lb 93% lean beef or turkey as taco meat",
+   "A big pot of rice (or a rice cooker batch)",
+   "A sheet pan of roasted veg (peppers, onions, zucchini, green beans)",
+   "Boil 12 eggs",
+   "Overnight oats in 2 jars for Thursday"
+  ],
+  "shopping": [
+   "Chicken breasts/thighs (3 lb)",
+   "Lean ground beef or turkey (2 lb)",
+   "Salmon (2 fillets)",
+   "Steak (1)",
+   "Eggs (2 dozen)",
+   "Greek yogurt (8 cups or a big tub)",
+   "Cottage cheese",
+   "String cheese",
+   "Whey protein",
+   "Milk",
+   "Turkey slices",
+   "Rice, oats, whole-grain bread, corn tortillas, wheat tortillas",
+   "Potatoes and sweet potatoes",
+   "Black beans (cans)",
+   "Bananas, apples, berries, oranges",
+   "Green beans, peppers, snap peas, zucchini, spinach, salad mix, baby carrots",
+   "Salsa, pico, avocados, hummus, sunflower-seed butter, olive oil, nut-free granola or oat cereal, beef jerky, pretzels, rice cakes"
+  ],
+  "note": "Built from your goal (active again, not weight loss). Coach Mavae isn't a doctor or registered dietitian: ask yours about anything medical. Not training at 9 PM, but late-night munchies? The cottage cheese or shake is your planned snack."
+ }
+}

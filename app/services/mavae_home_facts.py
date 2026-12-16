@@ -215,10 +215,17 @@ def training_plan_facts(actor: str) -> list[str]:
     program = _body(row)
     today = _day(program, date.today())
     rules = program.get('rules') or {}
-    bits = [f"{_first(actor)} follows a personal trainer's plan in Fitness › Plan ({today.get('block', '')} block, week {today.get('week', 0)}, "
-            f"{program.get('sets', 3)} sets × {tp.reps_for_week(program, today.get('week', 0))} reps)."]
+    own = any(e.get('reps') for e in today.get('exercises') or [])
+    scheme = today.get('phase') if own else f"{program.get('sets', 3)} sets × {tp.reps_for_week(program, today.get('week', 0))} reps"
+    bits = [f"{_first(actor)} follows a personal trainer's plan in Fitness › Plan ({today.get('block', '')} block, week {today.get('week', 0)}"
+            f"{', ' + scheme if scheme else ''})."]
+    if program.get('health'):
+        bits.append(str(program['health']))
     if today['kind'] == 'strength':
-        bits.append(f"Today: {today['title']} ({', '.join(e['name'] for e in today['exercises'])}).")
+        moves = ', '.join(f"{e['name']} {e['sets']}×{e['reps']}" if e.get('reps') else e['name'] for e in today['exercises'])
+        bits.append(f"Today: {today['title']} ({moves}).")
+        if today.get('treadmill'):
+            bits.append(f"It includes a treadmill session from their library ({today['treadmill']}) that controls the treadmill.")
     elif today['kind'] == 'cardio':
         bits.append(f"Today: {today['title']}, heart rate {today.get('hr_low')}-{today.get('hr_high')}.")
     rule = ['only swap a move for a similar one from Fitness › Plan › Swap', 'never change calories or macros']

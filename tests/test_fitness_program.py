@@ -137,3 +137,84 @@ def test_rachels_bundled_plan_checks_out():
     assert prog['member'] == 'Rachel' and prog['style'] == 'trainer'
     for b in prog['blocks']:
         assert tp.validate_block(prog, b) == [], b['name']
+
+
+# ---------------------------------------------------------------- Mykal's athletic-return program (Dec 2026)
+def _mykal():
+    import os
+    path = os.path.join(os.path.dirname(__file__), '..', 'app', 'fitness_programs', 'mykal.json')
+    return json.load(open(path, encoding='utf-8'))
+
+
+def test_mykals_program_follows_his_guardrails():
+    prog = _mykal()
+    assert prog['member'] == 'Mykal' and prog['style'] == 'trainer' and prog['version'] >= 1
+    text = json.dumps(prog).lower()
+    meals_text = json.dumps(prog['meals']['days']).lower()
+    for allergen in ('broccoli', 'almond', 'walnut', 'cashew', 'pecan', 'pistachio', 'trail mix', 'pesto', 'peanut'):
+        assert allergen not in meals_text, allergen                    # his profile: tree nuts, broccoli
+    target = 1790 * 1.55                                               # the app's sport/moderate burn for him
+    for d in prog['meals']['days']:
+        kcal = sum(m['kcal'] for m in d['meals']); protein = sum(m['protein_g'] for m in d['meals'])
+        assert kcal >= target * 0.9, d['day']                          # Mavae: never more than 10% under the target
+        assert protein >= 127, d['day']                                # at least the app's protein
+    assert 'crash' not in text and 'detox' not in text
+    week1 = [tp.day_plan(prog, date(2026, 12, 16) + timedelta(days=i)) for i in range(7)]
+    assert [d['kind'] for d in week1].count('strength') == 4 and all(d.get('daily') for d in week1)
+    sat = next(d for d in week1 if d['dow'] == 'Sat')
+    assert {e['name'] for e in sat['exercises'] if e['name'].startswith('Test:')}                # baseline tests in week 1
+    thu = next(d for d in week1 if d['dow'] == 'Thu')
+    assert thu['exercises'][0]['sets'] == 2                                                   # week 1 eases in
+    assert tp.day_plan(prog, date(2026, 12, 24))['exercises'][0]['sets'] == 3                 # week 2: 3 sets
+    assert next(d for d in week1 if d['dow'] == 'Tue')['treadmill'] == 'mile'                # baseline walk test
+    light = tp.day_plan(prog, date(2027, 2, 8))                                              # week 8
+    assert light['light'] is True and light['exercises'][0]['sets'] == 2
+    first_sprint = tp.day_plan(prog, date(2027, 1, 19))
+    assert 'Checkpoint' in first_sprint['exercises'][0]['note']                              # sprints only after the checks
+    assert tp.suggest(prog, 'Goblet Box Squat', '12', {'reps': '12', 'sets': [{'weight': 50, 'reps': 12}] * 3},
+                      ex={'load': 'dumbbell'})['weight'] == 50                                # his dumbbells stop at 50
+    assert tp.suggest(prog, 'Barbell Back Squat', '8', {'reps': '8', 'sets': [{'weight': 95, 'reps': 8}] * 3},
+                      ex={'load': 'barbell'})['weight'] == 105
+
+
+def test_mykal_ticks_the_dog_walk_and_sees_his_meals(app, monkeypatch):
+    from app.blueprints import fitness_program as fp
+    prog = _mykal()
+    start = monday(-1)
+    for i, b in enumerate(prog['blocks']):
+        b['starts'] = (start + timedelta(weeks=4 * i)).isoformat()
+    monkeypatch.setattr(fp, '_bundled', lambda member: json.loads(json.dumps(prog)) if member == 'Mykal' else None)
+    c = signed_in(app, 'Mykal')
+    assert c.get('/fitness').headers['Location'].endswith('/fitness/plan')
+    week = c.get('/api/fitness/program').get_json()
+    assert week['program']['week'] == 2 and week['program']['has_meals'] and 'Phase 1' in week['program']['phase']
+    today = date.today().isoformat()
+    assert week['upcoming'][0]['daily'][0]['key'] == 'dog_walk' and week['upcoming'][0]['checked'] == []
+    r = c.post('/api/fitness/program/check', json={'date': today, 'key': 'dog_walk'}).get_json()
+    assert r['checked'] == ['dog_walk']
+    assert c.get('/api/fitness/program').get_json()['upcoming'][0]['checked'] == ['dog_walk']
+    assert c.post('/api/fitness/program/check', json={'date': today, 'key': 'laundry'}).status_code == 400
+    assert c.post('/api/fitness/program/check', json={'date': (date.today() + timedelta(days=1)).isoformat(), 'key': 'dog_walk'}).status_code == 400
+    assert c.get('/api/fitness/program/week').get_json()['daily'][0]['done'] >= 0
+    m = c.get('/api/fitness/program/meals').get_json()
+    assert m['program_week'] == 2 and m['habit']['from_week'] == 1 and len(m['meals']['days']) == 7
+    tue = (start + timedelta(weeks=1, days=1)).isoformat()                                   # this week's Tuesday
+    s = c.get(f'/api/fitness/program/session?date={tue}').get_json()['day']
+    assert s['treadmill'] == '12330' and s['exercises'][0]['sets'] == 2                     # week 2: 12-3-30, ladder 2 sets
+    thu = (start + timedelta(weeks=1, days=3)).isoformat()
+    s = c.get(f'/api/fitness/program/session?date={thu}').get_json()['day']
+    press = s['exercises'][0]
+    assert press['reps'] == '12' and press['suggest']['weight'] == 35 and press['cues']
+    ok = c.post('/api/fitness/program/log', json={'date': thu, 'exercises': [
+        {'name': 'Dumbbell Floor Press', 'sets': [{'weight': 35, 'reps': 12}] * 3}]}).get_json()
+    assert ok['sets'] == 3
+
+    # A newer version of his program file arrives: his ticks and swaps stay.
+    c.post('/api/fitness/program/swap', json={'name': 'Dumbbell RDL', 'to': 'Barbell RDL', 'permanent': True})
+    prog2 = json.loads(json.dumps(prog)); prog2['version'] = prog['version'] + 1; prog2['title'] = 'Mykal v2'
+    monkeypatch.setattr(fp, '_bundled', lambda member: json.loads(json.dumps(prog2)) if member == 'Mykal' else None)
+    again = c.get('/api/fitness/program').get_json()
+    assert again['program']['title'] == 'Mykal v2' and again['upcoming'][0]['checked'] == ['dog_walk']
+    with app.app_context():
+        body = json.loads(FitnessPlan.query.filter_by(member_name='Mykal', active=True).first().body_json)
+        assert body['swaps'] == {'Dumbbell RDL': 'Barbell RDL'} and body['version'] == prog['version'] + 1

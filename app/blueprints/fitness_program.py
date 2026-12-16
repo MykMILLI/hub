@@ -7,6 +7,8 @@ POST /api/fitness/program/log              save the sets of a workout (weight, r
 POST /api/fitness/program/swap             swap a move (today only, or for good) within the person's rules
 POST /api/fitness/program/weighin          Monday weigh-in: weight, waist, hips
 POST /api/fitness/program/block            add the next block; refused with the reasons when it breaks the rules
+POST /api/fitness/program/check            tick a daily check (e.g. the dog walk) on or off for a date
+GET  /api/fitness/program/meals            the program's meal plan, with this week's habit
 """
 from __future__ import annotations
 
@@ -42,8 +44,9 @@ def _bundled(member: str) -> dict | None:
 def program_row(member: str, seed: bool = True) -> FitnessPlan | None:
     rows = FitnessPlan.query.filter_by(member_name=member, kind='training', active=True).order_by(FitnessPlan.id.desc()).all()
     for row in rows:
-        if (_body(row) or {}).get('style') == 'trainer':
-            return row
+        body = _body(row) or {}
+        if body.get('style') == 'trainer':
+            return _refresh(row, body, member) if seed else row
     if not seed:
         return None
     data = _bundled(member)
@@ -57,6 +60,30 @@ def program_row(member: str, seed: bool = True) -> FitnessPlan | None:
                       weeks=sum(int(b.get('weeks') or 4) for b in data.get('blocks') or []) or 4, body_json=json.dumps(data), active=True)
     db.session.add(row)
     db.session.commit()
+    return row
+
+
+KEEP = ('checks', 'swaps', 'day_swaps')         # the person's own changes survive a newer program file
+
+
+def _refresh(row, body: dict, member: str):
+    """A newer version of the shipped program file replaces the stored one, keeping the person's swaps and checks."""
+    data = _bundled(member)
+    if not data or int(data.get('version') or 0) <= int(body.get('version') or 0):
+        return row
+    for k in KEEP:
+        if body.get(k):
+            data[k] = body[k]
+    avoid = ((body.get('rules') or {}).get('avoid') or [])
+    if avoid:
+        rules = data.setdefault('rules', {})
+        rules['avoid'] = sorted(set(rules.get('avoid') or []) | set(avoid))
+    first = (data.get('blocks') or [{}])[0]
+    row.title = data.get('title') or row.title
+    row.weeks = sum(int(b.get('weeks') or 4) for b in data.get('blocks') or []) or row.weeks
+    if first.get('starts'):
+        row.starts_on = date.fromisoformat(first['starts'])
+    _save(row, data)
     return row
 
 
@@ -153,12 +180,17 @@ def api_fitness_program():
         if w:
             d['logged'] = _sets(w)
         past.append(d)
+    checks = program.get('checks') or {}
+    for d in upcoming + past:
+        if d.get('daily'):
+            d['checked'] = list(checks.get(d['date']) or [])
     head = _day(program, today)
     steps = FitnessDay.query.filter_by(member_name=member, day=today).first()
     return jsonify({'ok': True, 'program': {'title': row.title, 'block': head.get('block', ''), 'week': head.get('week', 0),
                                             'weeks': head.get('weeks', 4), 'reps': tp.reps_for_week(program, head.get('week', 0)),
                                             'sets': int(program.get('sets') or 3), 'steps_goal': int(program.get('steps') or 10000),
-                                            'steps_today': (steps.steps or 0) if steps else 0},
+                                            'steps_today': (steps.steps or 0) if steps else 0, 'phase': head.get('phase', ''),
+                                            'has_meals': bool(program.get('meals'))},
                     'upcoming': upcoming, 'past': past})
 
 
@@ -183,7 +215,7 @@ def api_fitness_program_session():
     for e in plan['exercises']:
         last = last_time(member, e['name'], day)
         e['last'] = last
-        e['suggest'] = tp.suggest(program, e['name'], plan['reps'], last)
+        e['suggest'] = tp.suggest(program, e['name'], e.get('reps') or plan['reps'], last, ex=e)
         e['swaps'] = tp.swap_options(program, e['name'])
         e['done_sets'] = [x for x in saved if x.get('name') == e['name']]
     return jsonify({'ok': True, 'day': plan})
@@ -206,12 +238,13 @@ def api_fitness_program_log():
     plan = _day(program, day)
     if plan['kind'] != 'strength':
         return jsonify({'ok': False, 'error': 'That day has no workout.'}), 400
-    names = {e['name'] for e in plan['exercises']}
+    names = {e['name']: e for e in plan['exercises']}
     sets = []
     for ex in data.get('exercises') or []:
         name = sanitize_text(str(ex.get('name') or ''))[:150]
         if name not in names:
             continue
+        target = names[name].get('reps') or plan['reps']
         for i, s in enumerate((ex.get('sets') or [])[:6], start=1):
             reps = int(s.get('reps') or 0) if str(s.get('reps') or '').isdigit() else 0
             if reps <= 0:
@@ -221,7 +254,7 @@ def api_fitness_program_log():
             except (TypeError, ValueError):
                 weight = None
             sets.append({'name': name, 'label': str(ex.get('label') or '')[:4], 'set': i, 'reps': min(reps, 100),
-                         'weight': weight if weight is None or 0 < weight <= 999 else None, 'unit': 'lb', 'target': plan['reps'],
+                         'weight': weight if weight is None or 0 < weight <= 999 else None, 'unit': 'lb', 'target': target,
                          'feel': str(ex.get('feel') or '')[:10]})
     w = _logged(member, day).get(day.isoformat())
     if w is None:
@@ -317,7 +350,9 @@ def api_fitness_program_week():
                     'strength_planned': sum(1 for d in days if d['kind'] == 'strength'),
                     'cardio_done': sum(1 for d in days if d['kind'] == 'cardio' and d['date'] in walks),
                     'cardio_planned': sum(1 for d in days if d['kind'] == 'cardio'),
-                    'avg_steps': round(sum(steps) / len(steps)) if steps else None, 'photos_today': photos})
+                    'avg_steps': round(sum(steps) / len(steps)) if steps else None, 'photos_today': photos,
+                    'daily': [{'label': c['label'], 'done': sum(1 for d in days if c['key'] in ((program.get('checks') or {}).get(d['date']) or [])),
+                               'days': len(days)} for c in (days[0].get('daily') or [])] if days else []})
 
 
 @main_bp.route('/api/fitness/program/block', methods=['POST'])
@@ -339,3 +374,60 @@ def api_fitness_program_block():
     program['blocks'] = sorted(blocks, key=lambda b: b.get('starts', ''))
     _save(row, program)
     return jsonify({'ok': True})
+
+
+@main_bp.route('/api/fitness/program/check', methods=['POST'])
+def api_fitness_program_check():
+    """Tick a daily habit (the morning dog walk) on or off for a date, today or the past week."""
+    data = request.get_json(silent=True) or {}
+    member, denied = _whose(data.get('member'))
+    if denied:
+        return denied
+    row = program_row(member)
+    if not row:
+        return jsonify({'ok': False, 'error': 'No plan yet.'}), 404
+    program = _body(row)
+    keys = {str(d.get('key')) for d in program.get('daily') or []}
+    key = str(data.get('key') or '')
+    if key not in keys:
+        return jsonify({'ok': False, 'error': 'That isn’t one of your daily checks.'}), 400
+    try:
+        day = date.fromisoformat(str(data.get('date') or date.today().isoformat())[:10])
+    except ValueError:
+        return jsonify({'ok': False, 'error': 'Bad date.'}), 400
+    if not date.today() - timedelta(days=14) <= day <= date.today():
+        return jsonify({'ok': False, 'error': 'Only today and the last two weeks can be ticked.'}), 400
+    checks = program.setdefault('checks', {})
+    done = set(checks.get(day.isoformat()) or [])
+    (done.add if data.get('done', True) else done.discard)(key)
+    if done:
+        checks[day.isoformat()] = sorted(done)
+    else:
+        checks.pop(day.isoformat(), None)
+    for old in [d for d in checks if d < (date.today() - timedelta(days=400)).isoformat()]:
+        checks.pop(old, None)                                # a year of history is plenty
+    _save(row, program)
+    return jsonify({'ok': True, 'date': day.isoformat(), 'checked': sorted(done)})
+
+
+@main_bp.route('/api/fitness/program/meals')
+def api_fitness_program_meals():
+    """The meal plan that comes with the program, and which food habit this week is about."""
+    member, denied = _whose(request.args.get('member'))
+    if denied:
+        return denied
+    row = program_row(member)
+    meals = (_body(row) or {}).get('meals') if row else None
+    if not meals:
+        return jsonify({'ok': True, 'meals': None})
+    program = _body(row)
+    first = (program.get('blocks') or [{}])[0]
+    try:
+        week = max(1, (date.today() - date.fromisoformat(first.get('starts', ''))).days // 7 + 1)
+    except ValueError:
+        week = 1
+    habit = None
+    for h in meals.get('habits') or []:
+        if int(h.get('from_week') or 1) <= week:
+            habit = h
+    return jsonify({'ok': True, 'meals': meals, 'program_week': week, 'habit': habit})

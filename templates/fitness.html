@@ -1354,4 +1354,13 @@
 <script src="{{ asset_url('js/ifit_ble.js') }}"></script>
 <script src="{{ asset_url('js/fitness_trainer.js') }}"></script>
 <script src="{{ asset_url('js/fitness_treadmill.js') }}"></script>
+<script>
+  // From the Plan page's "Start on the treadmill": open that session in the treadmill player (it drives speed and incline).
+  (() => {
+    const id = new URLSearchParams(location.search).get('treadmill');
+    if (!id) return;
+    const go = (n) => (window.FitnessTreadmill ? window.FitnessTreadmill.open(id) : n < 20 && setTimeout(() => go(n + 1), 250));
+    window.addEventListener('load', () => go(0));
+  })();
+</script>
 {% endblock %}

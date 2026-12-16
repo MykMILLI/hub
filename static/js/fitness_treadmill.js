@@ -100,7 +100,8 @@
     if (typeof w === 'string') {                   // from a plan day: find the workout by name
       if (!T.lib) await loadLib();
       const name = w.toLowerCase();
-      w = T.lib?.workouts.find((x) => name.includes(x.title.toLowerCase().split(' ')[0].toLowerCase()) || name.includes(x.title.toLowerCase())) || T.lib?.workouts[0];
+      w = T.lib?.workouts.find((x) => x.id === w)            // a plan's library id (e.g. "ladder20")
+        || T.lib?.workouts.find((x) => name.includes(x.title.toLowerCase().split(' ')[0].toLowerCase()) || name.includes(x.title.toLowerCase())) || T.lib?.workouts[0];
       if (!w) return;
     }
     Object.assign(T, { w, seg: 0, segT: 0, el: 0, run: false, dist: 0, zoneSec: 0, hrSum: 0, hrN: 0, hrMax: 0, over: {}, overrides: [], mileAt: null, warned: -1, laps: [], lapAt: 0, goalHit: false, runAt: 0 });

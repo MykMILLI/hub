@@ -27,6 +27,15 @@
   .tp .btn { min-height: 46px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; padding: 0 1rem; }
   .tp .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
   .tp .btn.sm { min-height: 40px; font-size: .88rem; }
+  .tp .daily { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .tp .daily button { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--text); font-weight: 600; padding: 0 .9rem; cursor: pointer; }
+  .tp .daily button[aria-pressed="true"] { background: #0f766e; border-color: #0f766e; color: #fff; }
+  .tp .tread { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; background: #ecfdf5; border-radius: 10px; padding: .55rem .75rem; color: #065f46; font-size: .9rem; }
+  .tp .tread a { min-height: 40px; display: inline-flex; align-items: center; border-radius: 10px; background: #0f766e; color: #fff; font-weight: 700; padding: 0 .9rem; text-decoration: none; }
+  .tp .cues { margin: .1rem 0 0; padding-left: 1.1rem; font-size: .86rem; color: #475569; }
+  .tp .meal { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+  .tp .meal:last-child { border-bottom: 0; }
+  .tp .meal small { color: #64748b; }
   .tp .note { background: #f1effe; border-radius: 10px; padding: .55rem .75rem; font-size: .86rem; color: #2f267a; }
   .tp .sets { display: grid; grid-template-columns: 2.2rem minmax(0,1fr) minmax(0,1fr) 46px; gap: .45rem; align-items: center; }
   .tp .sets small { color: var(--muted); font-size: .72rem; }
@@ -60,6 +69,7 @@
     <div class="tabs" role="tablist" id="tpTabs">
       <button type="button" role="tab" aria-selected="true" data-tab="up">UPCOMING</button>
       <button type="button" role="tab" aria-selected="false" data-tab="past">PAST</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="meals" id="tpMealsTab" hidden>MEALS</button>
     </div>
   </div>
   <div class="body" id="tpList"></div>
@@ -92,8 +102,11 @@
       d.done ? '<span class="tag done">✓ DONE</span>' : d.kind === 'cardio' ? '<span class="tag cardio">CARDIO</span>' : !upcoming && d.kind !== 'rest' ? '<span class="tag miss">NOT LOGGED</span>' : ''}</div>`;
     let body = '';
     if (d.kind === 'strength') {
-      const moves = d.exercises.map((e) => `<b>${esc(e.label)}:</b> ${esc(e.name)}`).join('<br>');
-      body = `<div class="t">${esc(d.title)}</div><div class="moves">${d.warmup ? `Warm Up: ${esc(d.warmup)}<br>` : ''}${moves}<br><span style="color:#64748b">All ${d.sets} × ${esc(d.light ? '12 (lighter week)' : d.reps)}${d.cooldown ? ` · cool-down: ${esc(d.cooldown.toLowerCase())}` : ''}</span></div>`
+      const own = d.exercises.some((e) => e.reps);
+      const moves = d.exercises.map((e) => `<b>${esc(e.label)}:</b> ${esc(e.name)}${e.reps ? ` <span style="color:#64748b">${e.sets} × ${esc(e.reps)}</span>` : ''}`).join('<br>');
+      const tail = own ? (d.light ? 'Lighter week: one set fewer, same weights' : '') : `All ${d.sets} × ${d.light ? '12 (lighter week)' : d.reps}`;
+      body = `<div class="t">${esc(d.title)}</div>${d.about ? `<div class="moves" style="color:#475569">${esc(d.about)}</div>` : ''}<div class="moves">${d.warmup ? `Warm Up: ${esc(d.warmup)}<br>` : ''}${moves}<br><span style="color:#64748b">${esc(tail)}${d.cooldown ? `${tail ? ' · ' : ''}cool-down: ${esc(d.cooldown.toLowerCase())}` : ''}</span></div>`
+        + treadRow(d)
         + (upcoming ? `<button type="button" class="btn" data-open="${d.date}">${d.done ? 'Open workout' : isToday ? 'Start workout' : 'Preview'}</button>` : '');
       if (!upcoming && d.logged) body += `<div class="moves" style="color:#64748b">${esc(summary(d.logged))}</div>`;
     } else if (d.kind === 'cardio') {
@@ -101,10 +114,20 @@
     } else {
       body = `<div class="t">Rest day</div>`;
     }
+    if (d.daily && d.daily.length && d.date <= todayIso()) {
+      body += `<div class="daily">${d.daily.map((c) => { const on = (d.checked || []).includes(c.key);
+        return `<button type="button" aria-pressed="${on}" data-check="${esc(c.key)}" data-date="${d.date}" title="${esc(c.detail)}">${on ? '✓' : '○'} ${esc(c.label)}</button>`; }).join('')}</div>`;
+    } else if (d.daily && d.daily.length) {
+      body += `<div class="moves" style="color:#64748b">${d.daily.map((c) => `○ ${esc(c.label)}${c.detail ? ` (${esc(c.detail)})` : ''}`).join(' · ')}</div>`;
+    }
     let weigh = '';
     if (upcoming && d.weigh_in && isToday) weigh = `<div class="card"><div class="c" style="grid-template-columns:1fr auto;align-items:center"><div><div class="t" style="font-size:1rem">Monday weigh-in &amp; photos</div><div class="moves">Weight, waist, hips, 3 photos</div></div><button type="button" class="btn ghost sm" data-weigh>Open</button></div></div>`;
     return `${weigh}<div class="card">${head}<div class="c">${body}</div></div>`;
   }
+  // A treadmill session from the library: opens the treadmill player, which drives speed and incline.
+  const TREAD = { mile: '1-mile walk test', '12330': '12-3-30 walk', ladder20: 'Interval ladder 20', cruise25: 'Heart-rate cruise 25',
+                  sps30: 'Steady / Push / Sprint 30', hill35: 'Hill climb 35', track: 'Track run' };
+  const treadRow = (d) => d.treadmill ? `<div class="tread"><span>🏃 Treadmill: <b>${esc(TREAD[d.treadmill] || d.treadmill)}</b> · it sets the speed and incline for you</span><a href="/fitness?all=1&treadmill=${encodeURIComponent(d.treadmill)}#train">Start on the treadmill</a></div>` : '';
   const summary = (sets) => {
     const by = {};
     sets.forEach((s) => { (by[s.name] = by[s.name] || []).push(s); });
@@ -114,6 +137,7 @@
   function renderList() {
     const d = S.data;
     if (!d || !d.program) { $('tpList').innerHTML = '<div class="empty">No plan yet. Ask Coach Mavae, or open <a href="/fitness?all=1">Fitness</a>.</div>'; return; }
+    if (S.tab === 'meals') { renderMeals(); return; }
     const list = S.tab === 'up' ? d.upcoming : d.past;
     $('tpList').innerHTML = list.length ? list.map((x) => card(x, S.tab === 'up')).join('') : '<div class="empty">Nothing here yet.</div>';
   }
@@ -122,7 +146,8 @@
     try { S.data = await api('/api/fitness/program'); } catch (err) { toast(err.message); return; }
     const p = S.data.program;
     if (p) {
-      $('tpSub').textContent = `${p.block} · Week ${p.week} of ${p.weeks} · ${p.sets} × ${p.reps === 'light' ? '12 (lighter week)' : p.reps}`;
+      $('tpSub').textContent = p.phase ? `${p.block} · Week ${p.week} of ${p.weeks} · ${p.phase}` : `${p.block} · Week ${p.week} of ${p.weeks} · ${p.sets} × ${p.reps === 'light' ? '12 (lighter week)' : p.reps}`;
+      $('tpMealsTab').hidden = !p.has_meals;
       $('tpSteps').textContent = Number(p.steps_today || 0).toLocaleString();
       $('tpStepsGoal').textContent = `of ${Number(p.steps_goal).toLocaleString()} steps`;
     } else {
@@ -137,7 +162,7 @@
     try { r = await api(`/api/fitness/program/session?date=${date}`); } catch (err) { toast(err.message); return; }
     S.session = r.day; S.started = Date.now();
     S.session.exercises.forEach((e) => {
-      e.rows = Array.from({ length: S.session.sets }, (_, i) => {
+      e.rows = Array.from({ length: e.sets || S.session.sets }, (_, i) => {
         const done = (e.done_sets || []).find((s) => s.set === i + 1);
         return { weight: done ? done.weight : e.suggest?.weight ?? '', reps: done ? done.reps : '', done: !!done };
       });
@@ -148,22 +173,27 @@
 
   function renderSession() {
     const s = S.session;
-    const head = `<div style="display:flex;align-items:center;gap:.6rem"><button type="button" class="btn ghost sm" data-back aria-label="Back to the week">‹ Back</button><div><div class="t" style="font-size:1.15rem;font-weight:700">${esc(s.title)}</div><div class="moves" style="color:#64748b">${esc(day(s.date))} · ${s.sets} × ${esc(s.light ? '12 (lighter week)' : s.reps)}</div></div></div>`;
-    const warm = s.warmup ? `<div class="note">Warm up first: ${esc(s.warmup)}.</div>` : '';
+    const own = s.exercises.some((e) => e.reps);
+    const head = `<div style="display:flex;align-items:center;gap:.6rem"><button type="button" class="btn ghost sm" data-back aria-label="Back to the week">‹ Back</button><div><div class="t" style="font-size:1.15rem;font-weight:700">${esc(s.title)}</div><div class="moves" style="color:#64748b">${esc(day(s.date))} · ${own ? (s.light ? 'lighter week' : `${s.exercises.length} moves`) : `${s.sets} × ${esc(s.light ? '12 (lighter week)' : s.reps)}`}</div></div></div>`;
+    const warm = (s.warmup ? `<div class="note">Warm up first: ${esc(s.warmup)}.</div>` : '') + treadRow(s);
     const moves = s.exercises.map((e, i) => {
       const unit = e.suggest?.unit === 'lb';
+      const target = e.reps || (s.light ? '12' : s.reps);
       const last = e.last ? `Last time (${esc(e.last.reps || '')} reps): ${e.last.sets.map((x) => x.weight ? `${x.weight} lb × ${x.reps}` : `${x.reps}`).join(', ')}` : 'First time in this plan.';
       const rows = e.rows.map((r, j) => `<span style="font-weight:600">${j + 1}</span>`
         + (unit ? `<input aria-label="${esc(e.name)} set ${j + 1} weight" inputmode="decimal" value="${esc(r.weight)}" data-w="${i}:${j}">` : `<span class="moves" style="color:#64748b">${e.suggest?.unit === 'band' ? 'band' : 'bodyweight'}</span>`)
-        + `<input aria-label="${esc(e.name)} set ${j + 1} reps" inputmode="numeric" placeholder="${esc(s.light ? '12' : s.reps)}" value="${esc(r.reps)}" data-r="${i}:${j}">`
+        + `<input aria-label="${esc(e.name)} set ${j + 1} ${e.suggest?.unit === 'time' ? 'seconds' : 'reps'}" inputmode="numeric" placeholder="${esc(String(parseInt(target, 10) || target))}" value="${esc(r.reps)}" data-r="${i}:${j}">`
         + `<button type="button" class="chk" aria-pressed="${r.done}" aria-label="${esc(e.name)} set ${j + 1} done" data-done="${i}:${j}">${r.done ? '✓' : ''}</button>`).join('');
       const feel = ['Easy', 'Good', 'Hard', 'Too hard'].map((f) => `<button type="button" aria-pressed="${e.feel === f}" data-feel="${i}:${f}">${f}</button>`).join('');
       return `<div class="card"><div class="c">
-        <div style="display:flex;justify-content:space-between;gap:.5rem"><div class="t"><span style="color:#4c3fb3">${esc(e.label)}</span> ${esc(e.name)}</div><span class="moves" style="color:#64748b">${s.sets} × ${esc(s.light ? '12' : s.reps)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:.5rem"><div class="t"><span style="color:#4c3fb3">${esc(e.label)}</span> ${esc(e.name)}</div><span class="moves" style="color:#64748b">${e.rows.length} × ${esc(target)}</span></div>
         ${e.was ? `<div class="moves" style="color:#64748b">In place of ${esc(e.was)}</div>` : ''}
+        ${e.hint || e.tempo || e.rest_s ? `<div class="moves" style="color:#475569">${[e.hint, e.tempo ? `tempo ${e.tempo}` : '', e.rest_s ? `rest ${e.rest_s}s` : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+        ${e.cues && e.cues.length ? `<ul class="cues">${e.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+        ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
         <div class="moves" style="color:#475569">${last}</div>
         ${e.suggest?.why ? `<div class="note">Coach Mavae: ${esc(e.suggest.why)}</div>` : ''}
-        <div class="sets"><small>SET</small><small>${unit ? 'LB' : ''}</small><small>REPS</small><span></span>${rows}</div>
+        <div class="sets"><small>SET</small><small>${unit ? 'LB' : ''}</small><small>${e.suggest?.unit === 'time' ? 'SEC' : 'REPS'}</small><span></span>${rows}</div>
         <div class="moves">How did it feel?</div><div class="feel">${feel}</div>
         ${e.swaps && e.swaps.length ? `<button type="button" class="btn ghost sm" data-swap="${i}">Swap move</button>` : ''}
         <div class="swaps" id="swap${i}" hidden></div>
@@ -194,7 +224,8 @@
     if (b.hasAttribute('data-back')) { show('list'); load(); return; }
     if (b.dataset.done) {
       const [i, j] = b.dataset.done.split(':').map(Number); const r = S.session.exercises[i].rows[j];
-      if (!r.done && r.reps === '') r.reps = String(S.session.light ? 12 : parseInt(S.session.reps, 10) || 0);
+      const ex = S.session.exercises[i];
+      if (!r.done && r.reps === '') r.reps = String(parseInt(ex.reps || (S.session.light ? '12' : S.session.reps), 10) || 0);
       r.done = !r.done; renderSession(); save(true); return;
     }
     if (b.dataset.feel) { const [i, f] = b.dataset.feel.split(':'); S.session.exercises[Number(i)].feel = f; renderSession(); save(true); return; }
@@ -202,7 +233,7 @@
       const i = Number(b.dataset.swap); const e = S.session.exercises[i]; const box = $(`swap${i}`);
       box.hidden = !box.hidden;
       box.innerHTML = `<div class="moves">Same muscles, from your exercise list:</div>` + e.swaps.map((m) => `<div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center"><span class="moves" style="flex:1 1 12rem">${esc(m)}</span><button type="button" class="btn ghost sm" data-to="${i}|${esc(m)}|0">Today</button><button type="button" class="btn ghost sm" data-to="${i}|${esc(m)}|1">For good</button></div>`).join('')
-        + `<label class="moves" style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="avoid${i}"> ${esc(e.name)} bothers my back (never use it again)</label>`;
+        + `<label class="moves" style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="avoid${i}"> ${esc(e.name)} bothers me (never use it again)</label>`;
       return;
     }
     if (b.dataset.to) {
@@ -215,6 +246,31 @@
     }
     if (b.hasAttribute('data-finish')) { await save(false); show('list'); load(); }
   });
+
+  // ---------------------------------------------------------------- the meal plan
+  async function renderMeals() {
+    if (!S.meals) { $('tpList').innerHTML = '<div class="empty">Loading your meal plan…</div>'; try { S.meals = await api('/api/fitness/program/meals'); } catch (err) { toast(err.message); return; } }
+    const m = S.meals.meals; if (!m) { $('tpList').innerHTML = '<div class="empty">No meal plan yet.</div>'; return; }
+    const card = (title, inner) => `<div class="card"><div class="h"><span>${esc(title)}</span></div><div class="c">${inner}</div></div>`;
+    const h = S.meals.habit;
+    let out = '';
+    if (m.targets) out += card('Every day', `<div class="moves">${(m.targets.lines || []).map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
+    if (h) out += card(`This week's habit (from week ${h.from_week})`, `<div class="t" style="font-size:1rem">${esc(h.title)}</div><div class="moves">${esc(h.how || '')}</div>`);
+    const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()];
+    const days = m.days || [];
+    const order = days.slice(days.findIndex((d) => d.day === dow)).concat(days.slice(0, Math.max(0, days.findIndex((d) => d.day === dow))));
+    for (const d of (order.length ? order : days)) {
+      const total = (d.meals || []).reduce((a, x) => ({ kcal: a.kcal + (x.kcal || 0), p: a.p + (x.protein_g || 0) }), { kcal: 0, p: 0 });
+      out += card(`${d.day === dow ? 'TODAY · ' : ''}${d.day}${d.note ? ` · ${d.note}` : ''}`,
+        (d.meals || []).map((x) => `<div class="meal"><small>${esc(x.when)}</small><span>${esc(x.what)}</span><small>${x.protein_g ? `${x.protein_g} g` : ''}</small></div>`).join('')
+        + `<div class="moves" style="color:#64748b">About ${total.kcal.toLocaleString()} kcal · ${total.p} g protein</div>`);
+    }
+    if (m.eating_out) out += card('Eating out', `<div class="moves">${m.eating_out.map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
+    if (m.prep) out += card('Sunday prep (about an hour)', `<div class="moves">${m.prep.map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
+    if (m.shopping) out += card('Shopping list', `<div class="moves">${m.shopping.map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
+    if (m.note) out += `<div class="note">${esc(m.note)}</div>`;
+    $('tpList').innerHTML = out;
+  }
 
   // ---------------------------------------------------------------- Monday weigh-in
   async function openWeigh() {
@@ -229,7 +285,7 @@
         <div class="grid3">${['Front', 'Side', 'Back'].map((p) => `<label class="photo">+ ${p}<input type="file" accept="image/*" capture="environment" data-photo="${p}" hidden></label>`).join('')}</div>
         <div class="moves" style="color:#64748b">Only you can see them.${w.photos_today ? ` ${w.photos_today} saved today.` : ''}</div></div></div>
       <div class="card"><div class="c"><div class="t" style="font-size:1rem">Your last 7 days</div><div class="grid3" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        ${stat('Strength', `${w.strength_done ?? 0} of ${w.strength_planned ?? 4}`)}${stat('Cardio walks', `${w.cardio_done ?? 0} of ${w.cardio_planned ?? 3}`)}${stat('Avg steps', w.avg_steps ? Number(w.avg_steps).toLocaleString() : '–')}</div></div></div>
+        ${stat('Strength', `${w.strength_done ?? 0} of ${w.strength_planned ?? 4}`)}${stat('Cardio walks', `${w.cardio_done ?? 0} of ${w.cardio_planned ?? 3}`)}${stat('Avg steps', w.avg_steps ? Number(w.avg_steps).toLocaleString() : '–')}${(w.daily || []).map((c) => stat(esc(c.label), `${c.done} of ${c.days}`)).join('')}</div></div></div>
       <button type="button" class="btn" data-saveweigh>Save this week</button>`;
     show('weigh');
   }
@@ -249,8 +305,17 @@
     }
   });
 
-  $('tp').addEventListener('click', (ev) => {
+  $('tp').addEventListener('click', async (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.check) {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      try {
+        const r = await api('/api/fitness/program/check', { method: 'POST', body: JSON.stringify({ date: b.dataset.date, key: b.dataset.check, done: on }) });
+        for (const list of [S.data.upcoming, S.data.past]) for (const d of list) if (d.date === r.date) d.checked = r.checked;
+        renderList(); if (on) toast('Nice. That counts.');
+      } catch (err) { toast(err.message); }
+      return;
+    }
     if (b.dataset.open && b.closest('#tpList')) openSession(b.dataset.open);
     if (b.hasAttribute('data-weigh')) openWeigh();
   });
