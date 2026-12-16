@@ -1,60 +1,63 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-  /* Fitness › Plan: looks like Rachel's trainer app, so switching over is easy. */
-  .tp { --accent: #4c3fb3; --head: #c9c1fb; --card: #fff; --cardhead: #edf1f6; --text: #1c1b29; --muted: #64748b; --line: #d6d3ea;
-        max-width: 760px; margin: 0 auto; color: var(--text); font-family: Inter, "Segoe UI", system-ui, sans-serif; background: #f7f7fb; border-radius: 1.2rem; overflow: hidden; }
+  /* Fitness › Plan: the same dark look and colours as the rest of Fitness (templates/fitness.html .fx). */
+  .tp { --bg: #0c0f1a; --card: #141a2b; --card2: #1b2338; --line: rgba(148,163,184,.16); --text: #eef2ff; --muted: #94a3b8;
+        --lime: #a3e635; --orange: #fb923c; --pink: #f472b6; --cyan: #22d3ee; --violet: #a78bfa; --green: #4ade80; --accent: var(--lime);
+        max-width: 760px; margin: 0 auto; color: var(--text); font-family: Inter, "Segoe UI", system-ui, sans-serif; background: var(--bg); border-radius: 1.5rem; overflow: hidden; }
   .tp * { box-sizing: border-box; }
   .tp [hidden] { display: none !important; }
   .tp button, .tp input { font: inherit; color: inherit; }
-  .tp .top { background: var(--head); padding: 1rem 1.2rem 0; }
+  .tp .top { padding: 1.1rem 1.2rem 0; border-bottom: 1px solid var(--line);
+             background: radial-gradient(circle at 88% 10%, rgba(251,146,60,.30), transparent 45%), radial-gradient(circle at 5% 110%, rgba(163,230,53,.22), transparent 50%), linear-gradient(135deg, #111827, #1e1b4b); }
   .tp .top .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-  .tp .top h1 { margin: 0; font-size: 1.6rem; }
-  .tp .sub { font-size: .85rem; color: #3b3460; }
-  .tp .steps { text-align: right; } .tp .steps b { font-size: 1rem; }
+  .tp .top h1 { margin: 0; font-size: 1.6rem; font-weight: 900; }
+  .tp .sub { font-size: .85rem; color: var(--muted); }
+  .tp .steps { text-align: right; } .tp .steps b { font-size: 1.1rem; color: var(--lime); }
   .tp .tabs { display: flex; margin-top: .6rem; }
-  .tp .tabs button { flex: 1; min-height: 44px; border: 0; background: transparent; font-weight: 600; letter-spacing: .12em; color: #5e5885; border-bottom: 3px solid transparent; cursor: pointer; }
-  .tp .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+  .tp .tabs button { flex: 1; min-height: 44px; border: 0; background: transparent; font-weight: 800; letter-spacing: .12em; color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; }
+  .tp .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--lime); }
   .tp .body { padding: 1rem; display: grid; gap: .8rem; }
-  .tp .card { background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); overflow: hidden; }
-  .tp .card .h { background: var(--cardhead); padding: .7rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--muted); }
+  .tp .card { background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; overflow: hidden; }
+  .tp .card .h { background: var(--card2); padding: .7rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--muted); border-bottom: 1px solid var(--line); }
   .tp .card .c { padding: .75rem 1rem; display: grid; gap: .35rem; }
-  .tp .card .t { font-size: 1.12rem; font-weight: 700; color: var(--text); }
-  .tp .today { background: var(--text); color: #fff; font-size: .7rem; font-weight: 700; padding: .2rem .45rem; border-radius: 6px; margin-right: .4rem; }
-  .tp .tag { font-size: .72rem; font-weight: 700; letter-spacing: .06em; }
-  .tp .tag.cardio { color: #0f766e; } .tp .tag.done { color: #0f766e; } .tp .tag.miss { color: #b45309; }
-  .tp .moves { font-size: .9rem; line-height: 1.55; color: #334155; }
-  .tp .btn { min-height: 46px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; padding: 0 1rem; }
-  .tp .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .tp .card .t { font-size: 1.12rem; font-weight: 800; color: var(--text); }
+  .tp .today { background: var(--lime); color: #0b1a05; font-size: .7rem; font-weight: 800; padding: .2rem .5rem; border-radius: 999px; margin-right: .4rem; }
+  .tp .tag { font-size: .72rem; font-weight: 800; letter-spacing: .06em; color: var(--violet); }
+  .tp .tag.cardio { color: var(--cyan); } .tp .tag.done { color: var(--green); } .tp .tag.miss { color: var(--orange); }
+  .tp .moves { font-size: .9rem; line-height: 1.55; color: #cbd5e1; }
+  .tp .moves b { color: var(--text); }
+  .tp .btn { min-height: 46px; border-radius: 999px; border: 0; background: linear-gradient(135deg, var(--lime), var(--green)); color: #0b1a05; font-weight: 800; cursor: pointer; padding: 0 1.1rem; }
+  .tp .btn.ghost { background: var(--card2); color: var(--text); border: 1px solid var(--line); }
   .tp .btn.sm { min-height: 40px; font-size: .88rem; }
   .tp .daily { display: flex; flex-wrap: wrap; gap: .4rem; }
-  .tp .daily button { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--text); font-weight: 600; padding: 0 .9rem; cursor: pointer; }
-  .tp .daily button[aria-pressed="true"] { background: #0f766e; border-color: #0f766e; color: #fff; }
-  .tp .tread { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; background: #ecfdf5; border-radius: 10px; padding: .55rem .75rem; color: #065f46; font-size: .9rem; }
-  .tp .tread a { min-height: 40px; display: inline-flex; align-items: center; border-radius: 10px; background: #0f766e; color: #fff; font-weight: 700; padding: 0 .9rem; text-decoration: none; }
-  .tp .cues { margin: .1rem 0 0; padding-left: 1.1rem; font-size: .86rem; color: #475569; }
+  .tp .daily button { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-weight: 700; padding: 0 .9rem; cursor: pointer; }
+  .tp .daily button[aria-pressed="true"] { background: rgba(74,222,128,.16); border-color: var(--green); color: var(--green); }
+  .tp .tread { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; background: rgba(34,211,238,.10); border: 1px solid rgba(34,211,238,.30); border-radius: 12px; padding: .55rem .75rem; color: #a5f3fc; font-size: .9rem; }
+  .tp .tread a { min-height: 40px; display: inline-flex; align-items: center; border-radius: 999px; background: linear-gradient(135deg, var(--cyan), #38bdf8); color: #04212a; font-weight: 800; padding: 0 1rem; text-decoration: none; }
+  .tp .cues { margin: .1rem 0 0; padding-left: 1.1rem; font-size: .86rem; color: var(--muted); }
   .tp .meal { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
   .tp .meal:last-child { border-bottom: 0; }
-  .tp .meal small { color: #64748b; }
-  .tp .note { background: #f1effe; border-radius: 10px; padding: .55rem .75rem; font-size: .86rem; color: #2f267a; }
+  .tp .meal small { color: var(--muted); }
+  .tp .note { background: rgba(167,139,250,.12); border: 1px solid rgba(167,139,250,.28); border-radius: 12px; padding: .55rem .75rem; font-size: .86rem; color: #ddd6fe; }
   .tp .sets { display: grid; grid-template-columns: 2.2rem minmax(0,1fr) minmax(0,1fr) 46px; gap: .45rem; align-items: center; }
   .tp .sets small { color: var(--muted); font-size: .72rem; }
-  .tp .sets input { height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 0 .6rem; width: 100%; background: #fff; }
-  .tp .chk { width: 46px; height: 46px; border-radius: 23px; border: 2px solid var(--line); background: #fff; cursor: pointer; }
-  .tp .chk[aria-pressed="true"] { background: #14b8a6; border-color: #14b8a6; color: #fff; }
+  .tp .sets input { height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 .6rem; width: 100%; background: var(--card2); color: var(--text); }
+  .tp .chk { width: 46px; height: 46px; border-radius: 23px; border: 2px solid var(--line); background: var(--card2); color: var(--text); cursor: pointer; }
+  .tp .chk[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: #0b1a05; }
   .tp .feel { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .35rem; }
-  .tp .feel button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: .85rem; }
-  .tp .feel button[aria-pressed="true"] { border: 2px solid var(--accent); background: #f1effe; font-weight: 700; }
+  .tp .feel button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); color: var(--text); cursor: pointer; font-size: .85rem; }
+  .tp .feel button[aria-pressed="true"] { border: 2px solid var(--lime); background: rgba(163,230,53,.12); font-weight: 800; }
   .tp .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .5rem; }
   .tp label.f { display: grid; gap: .25rem; font-size: .78rem; color: var(--muted); }
-  .tp label.f input { height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 0 .6rem; }
-  .tp .photo { min-height: 96px; border-radius: 10px; border: 1px dashed #b9b3e6; background: #f6f5fd; color: var(--accent); cursor: pointer; display: grid; place-items: center; font-size: .88rem; }
-  .tp .stat { background: #f6f5fd; border-radius: 10px; padding: .55rem .7rem; } .tp .stat b { display: block; font-size: 1.05rem; }
+  .tp label.f input { height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 .6rem; background: var(--card2); color: var(--text); }
+  .tp .photo { min-height: 96px; border-radius: 12px; border: 1px dashed rgba(163,230,53,.45); background: var(--card2); color: var(--lime); cursor: pointer; display: grid; place-items: center; font-size: .88rem; }
+  .tp .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; } .tp .stat b { display: block; font-size: 1.05rem; }
   .tp .swaps { display: grid; gap: .4rem; }
   .tp .empty { color: var(--muted); padding: 1rem; text-align: center; }
-  .tp .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #2e1065; color: #fff; padding: .6rem 1rem; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  .tp .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--card2); border: 1px solid var(--line); color: var(--text); padding: .6rem 1rem; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   .tp .toast.show { opacity: 1; }
-  .tp a.more { color: #2f267a; font-size: .85rem; }
+  .tp a.more { color: var(--lime); font-size: .85rem; }
 </style>
 
 <div class="tp" id="tp">
@@ -103,12 +106,12 @@
     let body = '';
     if (d.kind === 'strength') {
       const own = d.exercises.some((e) => e.reps);
-      const moves = d.exercises.map((e) => `<b>${esc(e.label)}:</b> ${esc(e.name)}${e.reps ? ` <span style="color:#64748b">${e.sets} × ${esc(e.reps)}</span>` : ''}`).join('<br>');
+      const moves = d.exercises.map((e) => `<b>${esc(e.label)}:</b> ${esc(e.name)}${e.reps ? ` <span style="color:var(--muted)">${e.sets} × ${esc(e.reps)}</span>` : ''}`).join('<br>');
       const tail = own ? (d.light ? 'Lighter week: one set fewer, same weights' : '') : `All ${d.sets} × ${d.light ? '12 (lighter week)' : d.reps}`;
-      body = `<div class="t">${esc(d.title)}</div>${d.about ? `<div class="moves" style="color:#475569">${esc(d.about)}</div>` : ''}<div class="moves">${d.warmup ? `Warm Up: ${esc(d.warmup)}<br>` : ''}${moves}<br><span style="color:#64748b">${esc(tail)}${d.cooldown ? `${tail ? ' · ' : ''}cool-down: ${esc(d.cooldown.toLowerCase())}` : ''}</span></div>`
+      body = `<div class="t">${esc(d.title)}</div>${d.about ? `<div class="moves" style="color:#cbd5e1">${esc(d.about)}</div>` : ''}<div class="moves">${d.warmup ? `Warm Up: ${esc(d.warmup)}<br>` : ''}${moves}<br><span style="color:var(--muted)">${esc(tail)}${d.cooldown ? `${tail ? ' · ' : ''}cool-down: ${esc(d.cooldown.toLowerCase())}` : ''}</span></div>`
         + treadRow(d)
         + (upcoming ? `<button type="button" class="btn" data-open="${d.date}">${d.done ? 'Open workout' : isToday ? 'Start workout' : 'Preview'}</button>` : '');
-      if (!upcoming && d.logged) body += `<div class="moves" style="color:#64748b">${esc(summary(d.logged))}</div>`;
+      if (!upcoming && d.logged) body += `<div class="moves" style="color:var(--muted)">${esc(summary(d.logged))}</div>`;
     } else if (d.kind === 'cardio') {
       body = `<div class="t">${esc(d.title)}</div><div class="moves">Heart rate ${d.hr_low}–${d.hr_high}. With your strap on, the treadmill keeps you in that range (Fitness › Train › Treadmill).</div>`;
     } else {
@@ -118,7 +121,7 @@
       body += `<div class="daily">${d.daily.map((c) => { const on = (d.checked || []).includes(c.key);
         return `<button type="button" aria-pressed="${on}" data-check="${esc(c.key)}" data-date="${d.date}" title="${esc(c.detail)}">${on ? '✓' : '○'} ${esc(c.label)}</button>`; }).join('')}</div>`;
     } else if (d.daily && d.daily.length) {
-      body += `<div class="moves" style="color:#64748b">${d.daily.map((c) => `○ ${esc(c.label)}${c.detail ? ` (${esc(c.detail)})` : ''}`).join(' · ')}</div>`;
+      body += `<div class="moves" style="color:var(--muted)">${d.daily.map((c) => `○ ${esc(c.label)}${c.detail ? ` (${esc(c.detail)})` : ''}`).join(' · ')}</div>`;
     }
     let weigh = '';
     if (upcoming && d.weigh_in && isToday) weigh = `<div class="card"><div class="c" style="grid-template-columns:1fr auto;align-items:center"><div><div class="t" style="font-size:1rem">Monday weigh-in &amp; photos</div><div class="moves">Weight, waist, hips, 3 photos</div></div><button type="button" class="btn ghost sm" data-weigh>Open</button></div></div>`;
@@ -180,24 +183,24 @@
   function renderSession() {
     const s = S.session;
     const own = s.exercises.some((e) => e.reps);
-    const head = `<div style="display:flex;align-items:center;gap:.6rem"><button type="button" class="btn ghost sm" data-back aria-label="Back to the week">‹ Back</button><div><div class="t" style="font-size:1.15rem;font-weight:700">${esc(s.title)}</div><div class="moves" style="color:#64748b">${esc(day(s.date))} · ${own ? (s.light ? 'lighter week' : `${s.exercises.length} moves`) : `${s.sets} × ${esc(s.light ? '12 (lighter week)' : s.reps)}`}</div></div></div>`;
+    const head = `<div style="display:flex;align-items:center;gap:.6rem"><button type="button" class="btn ghost sm" data-back aria-label="Back to the week">‹ Back</button><div><div class="t" style="font-size:1.15rem;font-weight:700">${esc(s.title)}</div><div class="moves" style="color:var(--muted)">${esc(day(s.date))} · ${own ? (s.light ? 'lighter week' : `${s.exercises.length} moves`) : `${s.sets} × ${esc(s.light ? '12 (lighter week)' : s.reps)}`}</div></div></div>`;
     const warm = (s.warmup ? `<div class="note">Warm up first: ${esc(s.warmup)}.</div>` : '') + treadRow(s);
     const moves = s.exercises.map((e, i) => {
       const unit = e.suggest?.unit === 'lb';
       const target = e.reps || (s.light ? '12' : s.reps);
       const last = e.last ? `Last time (${esc(e.last.reps || '')} reps): ${e.last.sets.map((x) => x.weight ? `${x.weight} lb × ${x.reps}` : `${x.reps}`).join(', ')}` : 'First time in this plan.';
       const rows = e.rows.map((r, j) => `<span style="font-weight:600">${j + 1}</span>`
-        + (unit ? `<input aria-label="${esc(e.name)} set ${j + 1} weight" inputmode="decimal" value="${esc(r.weight)}" data-w="${i}:${j}">` : `<span class="moves" style="color:#64748b">${e.suggest?.unit === 'band' ? 'band' : 'bodyweight'}</span>`)
+        + (unit ? `<input aria-label="${esc(e.name)} set ${j + 1} weight" inputmode="decimal" value="${esc(r.weight)}" data-w="${i}:${j}">` : `<span class="moves" style="color:var(--muted)">${e.suggest?.unit === 'band' ? 'band' : 'bodyweight'}</span>`)
         + `<input aria-label="${esc(e.name)} set ${j + 1} ${e.suggest?.unit === 'time' ? 'seconds' : 'reps'}" inputmode="numeric" placeholder="${esc(String(parseInt(target, 10) || target))}" value="${esc(r.reps)}" data-r="${i}:${j}">`
         + `<button type="button" class="chk" aria-pressed="${r.done}" aria-label="${esc(e.name)} set ${j + 1} done" data-done="${i}:${j}">${r.done ? '✓' : ''}</button>`).join('');
       const feel = ['Easy', 'Good', 'Hard', 'Too hard'].map((f) => `<button type="button" aria-pressed="${e.feel === f}" data-feel="${i}:${f}">${f}</button>`).join('');
       return `<div class="card"><div class="c">
-        <div style="display:flex;justify-content:space-between;gap:.5rem"><div class="t"><span style="color:#4c3fb3">${esc(e.label)}</span> ${esc(e.name)}</div><span class="moves" style="color:#64748b">${e.rows.length} × ${esc(target)}</span></div>
-        ${e.was ? `<div class="moves" style="color:#64748b">In place of ${esc(e.was)}</div>` : ''}
-        ${e.hint || e.tempo || e.rest_s ? `<div class="moves" style="color:#475569">${[e.hint, e.tempo ? `tempo ${e.tempo}` : '', e.rest_s ? `rest ${e.rest_s}s` : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+        <div style="display:flex;justify-content:space-between;gap:.5rem"><div class="t"><span style="color:var(--lime)">${esc(e.label)}</span> ${esc(e.name)}</div><span class="moves" style="color:var(--muted)">${e.rows.length} × ${esc(target)}</span></div>
+        ${e.was ? `<div class="moves" style="color:var(--muted)">In place of ${esc(e.was)}</div>` : ''}
+        ${e.hint || e.tempo || e.rest_s ? `<div class="moves" style="color:#cbd5e1">${[e.hint, e.tempo ? `tempo ${e.tempo}` : '', e.rest_s ? `rest ${e.rest_s}s` : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
         ${e.cues && e.cues.length ? `<ul class="cues">${e.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
         ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
-        <div class="moves" style="color:#475569">${last}</div>
+        <div class="moves" style="color:#cbd5e1">${last}</div>
         ${e.suggest?.why ? `<div class="note">Coach Mavae: ${esc(e.suggest.why)}</div>` : ''}
         <div class="sets"><small>SET</small><small>${unit ? 'LB' : ''}</small><small>${e.suggest?.unit === 'time' ? 'SEC' : 'REPS'}</small><span></span>${rows}</div>
         <div class="moves">How did it feel?</div><div class="feel">${feel}</div>
@@ -269,7 +272,7 @@
       const total = (d.meals || []).reduce((a, x) => ({ kcal: a.kcal + (x.kcal || 0), p: a.p + (x.protein_g || 0) }), { kcal: 0, p: 0 });
       out += card(`${d.day === dow ? 'TODAY · ' : ''}${d.day}${d.note ? ` · ${d.note}` : ''}`,
         (d.meals || []).map((x) => `<div class="meal"><small>${esc(x.when)}</small><span>${esc(x.what)}</span><small>${x.protein_g ? `${x.protein_g} g` : ''}</small></div>`).join('')
-        + `<div class="moves" style="color:#64748b">About ${total.kcal.toLocaleString()} kcal · ${total.p} g protein</div>`);
+        + `<div class="moves" style="color:var(--muted)">About ${total.kcal.toLocaleString()} kcal · ${total.p} g protein</div>`);
     }
     if (m.eating_out) out += card('Eating out', `<div class="moves">${m.eating_out.map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
     if (m.prep) out += card('Sunday prep (about an hour)', `<div class="moves">${m.prep.map((l) => `• ${esc(l)}`).join('<br>')}</div>`);
@@ -282,14 +285,14 @@
   async function openWeigh() {
     let w = {};
     try { w = await api('/api/fitness/program/week'); } catch (_) {}
-    const stat = (label, v) => `<div class="stat"><span class="moves" style="color:#64748b">${label}</span><b>${v}</b></div>`;
+    const stat = (label, v) => `<div class="stat"><span class="moves" style="color:var(--muted)">${label}</span><b>${v}</b></div>`;
     $('tpWeigh').innerHTML = `<div style="display:flex;align-items:center;gap:.6rem"><button type="button" class="btn ghost sm" data-back aria-label="Back to the week">‹ Back</button><div class="t" style="font-size:1.15rem;font-weight:700">Monday weigh-in</div></div>
       <div class="card"><div class="c"><div class="t" style="font-size:1rem">Weight and measurements</div>
         <div class="grid3"><label class="f">Weight (lb)<input id="wiW" inputmode="decimal"></label><label class="f">Waist (in)<input id="wiWaist" inputmode="decimal"></label><label class="f">Hips (in)<input id="wiHips" inputmode="decimal"></label></div>
-        <div class="moves" style="color:#64748b">Same time each Monday, before breakfast, for a fair comparison.</div></div></div>
+        <div class="moves" style="color:var(--muted)">Same time each Monday, before breakfast, for a fair comparison.</div></div></div>
       <div class="card"><div class="c"><div class="t" style="font-size:1rem">Progress photos</div>
         <div class="grid3">${['Front', 'Side', 'Back'].map((p) => `<label class="photo">+ ${p}<input type="file" accept="image/*" capture="environment" data-photo="${p}" hidden></label>`).join('')}</div>
-        <div class="moves" style="color:#64748b">Only you can see them.${w.photos_today ? ` ${w.photos_today} saved today.` : ''}</div></div></div>
+        <div class="moves" style="color:var(--muted)">Only you can see them.${w.photos_today ? ` ${w.photos_today} saved today.` : ''}</div></div></div>
       <div class="card"><div class="c"><div class="t" style="font-size:1rem">Your last 7 days</div><div class="grid3" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         ${stat('Strength', `${w.strength_done ?? 0} of ${w.strength_planned ?? 4}`)}${stat('Cardio walks', `${w.cardio_done ?? 0} of ${w.cardio_planned ?? 3}`)}${stat('Avg steps', w.avg_steps ? Number(w.avg_steps).toLocaleString() : '–')}${(w.daily || []).map((c) => stat(esc(c.label), `${c.done} of ${c.days}`)).join('')}</div></div></div>
       <button type="button" class="btn" data-saveweigh>Save this week</button>`;
