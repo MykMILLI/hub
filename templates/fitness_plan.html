@@ -146,7 +146,13 @@
     try { S.data = await api('/api/fitness/program'); } catch (err) { toast(err.message); return; }
     const p = S.data.program;
     if (p) {
-      $('tpSub').textContent = p.phase ? `${p.block} · Week ${p.week} of ${p.weeks} · ${p.phase}` : `${p.block} · Week ${p.week} of ${p.weeks} · ${p.sets} × ${p.reps === 'light' ? '12 (lighter week)' : p.reps}`;
+      const first = !p.week && (S.data.upcoming || []).find((x) => x.kind === 'strength');
+      if (first) {                                   // before the program starts: say when, not "Week 0"
+        const when = new Date(`${first.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+        $('tpSub').textContent = `${first.block || 'Your program'} · first session ${when}${first.phase ? ` · ${first.phase}` : ''}`;
+      } else {
+        $('tpSub').textContent = p.phase ? `${p.block} · Week ${p.week} of ${p.weeks} · ${p.phase}` : `${p.block} · Week ${p.week} of ${p.weeks} · ${p.sets} × ${p.reps === 'light' ? '12 (lighter week)' : p.reps}`;
+      }
       $('tpMealsTab').hidden = !p.has_meals;
       $('tpSteps').textContent = Number(p.steps_today || 0).toLocaleString();
       $('tpStepsGoal').textContent = `of ${Number(p.steps_goal).toLocaleString()} steps`;
