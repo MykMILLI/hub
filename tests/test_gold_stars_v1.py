@@ -491,3 +491,25 @@ def test_memo_notifications_deep_link_ack_by_signed_in_member_and_access(client,
     with app.app_context():
         seen = AppNotification.query.filter_by(event_type='memo_acknowledged', target_member='Rachel').one()
         assert 'Mykal' in seen.title and 'mobile' in seen.channels_json
+
+
+def test_memos_leave_the_board_once_everyone_saw_them_or_after_a_day(client, app):
+    """Dec 17: memos stayed up until their writer cleared them."""
+    from datetime import datetime, timedelta
+    from app.models import Note
+    as_member(client, 'Rachel')
+    seen = client.post('/api/home-screen/memos', json={'text': 'Dinner at 6', 'visibility': 'family'}).get_json()['memo']
+    old = client.post('/api/home-screen/memos', json={'text': 'Trash goes out', 'visibility': 'family'}).get_json()['memo']
+    fresh = client.post('/api/home-screen/memos', json={'text': 'Pick up milk', 'visibility': 'family'}).get_json()['memo']
+    board = lambda: [m['text'] for m in client.get('/api/home-screen/summary').get_json()['memos']]
+    assert {'Dinner at 6', 'Trash goes out', 'Pick up milk'} <= set(board())
+    with app.app_context():
+        db.session.get(Note, old['id']).timestamp = datetime.utcnow() - timedelta(hours=25)
+        db.session.commit()
+    as_member(client, 'Mykal')                       # the only other grown-up (kids aren't asked)
+    after = client.post(f"/api/home-screen/memos/{seen['id']}/ack", json={}).get_json()
+    assert after['memo']['acks'] and 'Dinner at 6' not in [m['text'] for m in after['memos']]
+    texts = board()
+    assert 'Dinner at 6' not in texts and 'Trash goes out' not in texts and 'Pick up milk' in texts
+    with app.app_context():
+        assert db.session.get(Note, seen['id']) is not None  # still in history

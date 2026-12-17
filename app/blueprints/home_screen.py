@@ -6,7 +6,7 @@ POST /api/home-screen/memos           add a memo (fridge-note style)
 POST /api/home-screen/memos/<id>/done remove a memo from the board (creator or admin)
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import current_app, jsonify, render_template, request, session
 
@@ -69,20 +69,40 @@ def _resolve_member(name) -> str:
     return row.name if row and not is_system_account(row.name) else ''
 
 
+MEMO_LIFETIME = timedelta(days=1)
+
+
+def memo_is_finished(note: Note, household: list[str] | None = None) -> bool:
+    """A memo leaves the board a day after it was posted, or as soon as every
+    grown-up in the household (other than its writer) has tapped "Got it"."""
+    if note.timestamp and datetime.utcnow() - note.timestamp >= MEMO_LIFETIME:
+        return True
+    others = [n for n in (household if household is not None else _household_names()) if n != (note.creator or '')]
+    if not others:
+        return False
+    seen = {a.member_name for a in MemoAck.query.filter_by(note_id=note.id).all()}
+    return all(n in seen for n in others)
+
+
 def _visible_memos(actor: str, limit: int = 12) -> list[dict]:
     """The home screen is shared by the whole family, so it only shows memos
     meant for everyone in the household (never someone's private memos), and
-    only what the signed-in account is allowed to see."""
+    only what the signed-in account is allowed to see. Memos everyone has seen,
+    and memos over a day old, drop off on their own (they stay in history)."""
     rows = (
         Note.query.filter(Note.note_type == 'memo')
         .filter(Note.is_task.is_(False))
+        .filter(Note.timestamp >= datetime.utcnow() - MEMO_LIFETIME)
         .order_by(Note.timestamp.desc())
         .limit(80)
         .all()
     )
+    household = _household_names() if rows else []
     out = []
     for row in rows:
         if (row.visibility or 'family') not in {'family', 'everyone'}:
+            continue
+        if memo_is_finished(row, household):
             continue
         if has_visibility_access(row.visibility or 'family', row.creator or '', row.allowed_members_json or '[]', actor):
             out.append(_memo_dict(row))

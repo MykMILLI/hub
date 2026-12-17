@@ -660,3 +660,10 @@ replaces the stored program keeping checks, swaps, day swaps and avoids. Meal pl
 broccoli); 2,555–2,690 kcal, 162–180 g protein a day vs the app's 2,147 / 127 (profile still says sedentary, 3 days).
 Coach Mavae's facts include the program's health note, today's per-move sets × reps and the treadmill session.
 Tests: tests/test_fitness_program.py (Mykal tests at the end).
+
+## 35. Memos drop off the board on their own (Dec 17, 2026)
+`home_screen.memo_is_finished`: a memo leaves the Home screen and Mavae memo boards (both read `_visible_memos`, as do
+Coach Mavae's facts) 24 hours after posting (`MEMO_LIFETIME`), or as soon as every grown-up in the household other than
+its writer has tapped "Got it" (same people as `ackers`; kids and extended family aren't asked). The row isn't deleted or
+archived, just filtered, so history stays. Tablet inbox copies (`MavaeMessage kind=memo`) are separate and unchanged.
+Test: `test_memos_leave_the_board_once_everyone_saw_them_or_after_a_day` in tests/test_gold_stars_v1.py.

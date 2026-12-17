@@ -1307,7 +1307,7 @@
       const params = new URLSearchParams(location.search); params.delete('memo');
       history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
       const m = (state.memos || {})[memoId];
-      if (!m) { toast('That memo was cleared.'); return; }
+      if (!m) { toast('That memo is off the board: everyone saw it, or it was over a day old.'); return; }
       const card = document.querySelector(`[data-memo-card="${memoId}"]`);
       if (card) { card.scrollIntoView({ block: 'center' }); card.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 600 }); }
       const seen = (m.acks || []).map((a) => a.name);
